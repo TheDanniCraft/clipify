@@ -17,14 +17,16 @@ function returnable(url: string) {
 	}
 }
 
-export function IdentityConsentForm({ clientName, account, action }: { clientName: string; account: Account; action: (data: FormData) => Promise<SignInResult> }) {
+const returnToApp = (url: string) => window.location.assign(url);
+
+export function IdentityConsentForm({ clientName, account, action, navigate = returnToApp }: { clientName: string; account: Account; action: (data: FormData) => Promise<SignInResult>; navigate?: (url: string) => void }) {
 	const [pending, setPending] = useState(false);
 	const [error, setError] = useState<string>();
 	const [handoff, setHandoff] = useState<{ callbackUrl: string; authorized: boolean }>();
 	useEffect(() => {
 		// Return straight to the app; the handoff card stays as a fallback if navigation is blocked.
-		if (handoff && returnable(handoff.callbackUrl)) window.location.assign(handoff.callbackUrl);
-	}, [handoff]);
+		if (handoff && returnable(handoff.callbackUrl)) navigate(handoff.callbackUrl);
+	}, [handoff, navigate]);
 	return (
 		<AuthorizationLayout>
 			{handoff ? (
