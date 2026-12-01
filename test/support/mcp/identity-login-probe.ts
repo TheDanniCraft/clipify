@@ -63,9 +63,46 @@ async function main() {
 		if (denied.status < 400 && deniedLocation) assert.notEqual(new URL(deniedLocation, origin).origin, "https://attacker.invalid");
 		const registration = await request("/oauth2/register", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ redirect_uris: [callback], scope: "openid profile email" }) });
 		assert.equal(registration.status, 400);
+		// Admin-provisioned sign-in clients do not skip consent; Clipify's consent bridge approves them.
+		const consentClientId = "identity-consent-test";
+		await fixture.db.insert(schema.oauthClient).values({ id: randomUUID(), clientId: consentClientId, name: "Awards sign-in", redirectUris: [callback], scopes: ["openid", "profile", "email"], clientCredentialsScopes: [], grantTypes: ["authorization_code"], responseTypes: ["code"], tokenEndpointAuthMethod: "none", requirePKCE: true });
+		const consentQuery = new URLSearchParams(query);
+		consentQuery.set("client_id", consentClientId);
+		consentQuery.set("state", "identity-consent-state");
+		const consentPage = async () => {
+			const response = await request("/oauth2/authorize?" + consentQuery, { headers: { Cookie: cookie } });
+			const location =
+				response.headers.get("location") ??
+				(
+					await response
+						.clone()
+						.json()
+						.catch(() => ({}))
+				).url;
+			assert.ok(location, `Consent redirect missing (${response.status})`);
+			const page = new URL(location, origin);
+			assert.equal(page.pathname, "/auth/mcp/consent");
+			assert.ok(page.searchParams.get("sig"));
+			return page.searchParams.toString();
+		};
+		const { approveMcpConsent } = await import("@/server/mcp/grants");
+		const consentHeaders = () => new Headers({ origin, cookie, "Content-Type": "application/json" });
+		const declined = await approveMcpConsent({ auth, origin, headers: consentHeaders(), oauthQuery: await consentPage(), accept: false, scopes: [], creators: [] });
+		const declinedBody = await declined.json();
+		assert.equal(new URL(declinedBody.url).searchParams.get("error"), "access_denied", JSON.stringify(declinedBody));
+		const approved = await approveMcpConsent({ auth, origin, headers: consentHeaders(), oauthQuery: await consentPage(), accept: true, scopes: [], creators: [] });
+		const approvedBody = await approved.json();
+		assert.equal(approved.status, 200, JSON.stringify(approvedBody));
+		const consentRedirect = new URL(approvedBody.url);
+		assert.equal(consentRedirect.searchParams.get("state"), "identity-consent-state");
+		const consentTokens = await (await request("/oauth2/token", { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ grant_type: "authorization_code", client_id: consentClientId, redirect_uri: callback, code: consentRedirect.searchParams.get("code")!, code_verifier: verifier, resource }) })).json();
+		assert.ok(consentTokens.access_token, JSON.stringify(consentTokens));
+		const consentUser = await (await request("/oauth2/userinfo", { headers: { Authorization: "Bearer " + consentTokens.access_token } })).json();
+		assert.equal(consentUser.sub, actor.user.id);
+		const consentedIdentity = true;
 		const grants = await fixture.pool.query("SELECT count(*)::int AS count FROM mcp_connection_grants");
 		assert.equal(grants.rows[0].count, 0);
-		console.log(JSON.stringify({ signedIdentity: true, userInfo: true, pkce: true, publicIdentityRegistrationDenied: true, noMcpGrant: true, foreignCallbackDenied: true }));
+		console.log(JSON.stringify({ signedIdentity: true, userInfo: true, pkce: true, publicIdentityRegistrationDenied: true, noMcpGrant: true, foreignCallbackDenied: true, consentedIdentity }));
 	} finally {
 		await (await import("@/db/client")).dbPool.end();
 		await fixture.close();

@@ -3,6 +3,7 @@ jest.mock("@heroui/react", () => require("../../support/mcp/heroui-fixture").com
 jest.mock("@/app/actions/twitch", () => ({ getAvatar: jest.fn(async () => "https://example.test/avatar.png") }));
 jest.mock("@better-auth/oauth-provider", () => ({ verifyOAuthQueryParams: jest.fn(async () => true) }));
 jest.mock("@/app/auth/mcp/consent/ConsentForm", () => ({ ConsentForm: jest.fn(() => null) }));
+jest.mock("@/app/auth/mcp/consent/IdentityConsentForm", () => ({ IdentityConsentForm: jest.fn(() => null) }));
 jest.mock("server-only", () => ({}));
 jest.mock("next/headers", () => ({ headers: jest.fn(async () => new Headers({ origin: "http://localhost:3000" })) }));
 jest.mock("next/navigation", () => ({
@@ -116,6 +117,41 @@ describe("consent server action forwards only validated choices", () => {
 		(approveMcpConsent as jest.Mock).mockResolvedValue(response());
 		const page = await Page({ searchParams: Promise.resolve(query) });
 		await expect(page.props.action(new FormData())).resolves.toEqual({ error: "The connection could not be approved. Restart the connection from your app." });
+	});
+});
+
+describe("identity-only sign-in consent", () => {
+	const identityQuery = { client_id: "awards-sign-in", scope: "openid profile email", sig: "signed", redirect_uri: "https://awards.example/api/auth/callback/clipify" };
+	beforeEach(() => {
+		jest.clearAllMocks();
+		(verifyOAuthQueryParams as jest.Mock).mockResolvedValue(true);
+		process.env.BETTER_AUTH_SECRET = "isolated-consent-page-secret-32chars";
+		(auth.api.getSession as unknown as jest.Mock).mockResolvedValue({ user: { id: "actor", name: "Actor", email: "actor@example.test", image: null }, session: { activeOrganizationId: null } });
+		(db.select as jest.Mock).mockReturnValue({ from: () => ({ where: () => ({ limit: async () => [{ name: "Babbler Awards sign-in" }] }) }) });
+		(approveMcpConsent as jest.Mock).mockResolvedValue(Response.json({ url: "https://awards.example/api/auth/callback/clipify?code=fixture" }));
+	});
+	test("renders sign-in consent without creator selection", async () => {
+		const result = await Page({ searchParams: Promise.resolve(identityQuery) });
+		// Admin-provisioned sign-in clients are stored as "<app> sign-in"; the heading names the app itself.
+		expect(result.props).toMatchObject({ clientName: "Babbler Awards", account: { name: "Actor", email: "actor@example.test" } });
+		expect(result.props.creators).toBeUndefined();
+		expect(listAuthorizedCreatorOperations).not.toHaveBeenCalled();
+	});
+	test("approval forwards the identity request without creators", async () => {
+		const page = await Page({ searchParams: Promise.resolve(identityQuery) });
+		const data = new FormData();
+		data.set("accept", "true");
+		await expect(page.props.action(data)).resolves.toEqual({ callbackUrl: "https://awards.example/api/auth/callback/clipify?code=fixture", authorized: true });
+		expect(approveMcpConsent).toHaveBeenCalledWith(expect.objectContaining({ accept: true, scopes: [], creators: [] }));
+	});
+	test("requires a login before showing sign-in consent", async () => {
+		(auth.api.getSession as unknown as jest.Mock).mockResolvedValue(null);
+		await expect(Page({ searchParams: Promise.resolve(identityQuery) })).rejects.toThrow("REDIRECT:/login?client_id=awards-sign-in");
+	});
+	test.each(["openid creator:read", "profile email"])("rejects mixed or incomplete identity scopes %s", async (scope) => {
+		const result = await Page({ searchParams: Promise.resolve({ ...identityQuery, scope }) });
+		expect(renderToStaticMarkup(result)).toContain('role="alert"');
+		expect(auth.api.getSession).not.toHaveBeenCalled();
 	});
 });
 

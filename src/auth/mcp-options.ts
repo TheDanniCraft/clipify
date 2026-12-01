@@ -6,7 +6,7 @@ import { cimd } from "@better-auth/cimd";
 import { fetchClientMetadataResource } from "@better-auth/cimd/node";
 import type { BetterAuthPlugin } from "better-auth";
 
-import { MCP_SCOPES } from "@/server/mcp/scopes";
+import { IDENTITY_SCOPES as IDENTITY_SCOPE_LIST, isIdentityRequest as identityOnly, MCP_SCOPES } from "@/server/mcp/scopes";
 import { connectedAppResource, CONNECTED_APP_SCOPE, requireConnectedAppAdmin } from "@/server/connected-apps/oauth-policy";
 export { MCP_SCOPES } from "@/server/mcp/scopes";
 
@@ -46,8 +46,7 @@ const boundedClientMetadataFetch: typeof fetchClientMetadataResource = async (in
 	}
 };
 
-const IDENTITY_SCOPES = ["openid", "profile", "email"];
-const identityOnly = (scopes: string[]) => scopes.includes("openid") && scopes.every((scope) => IDENTITY_SCOPES.includes(scope));
+const IDENTITY_SCOPES: string[] = [...IDENTITY_SCOPE_LIST];
 
 const MAX_REGISTRATION_BYTES = 256 * 1024;
 

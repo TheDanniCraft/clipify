@@ -8,7 +8,7 @@ import { db } from "@/db/client";
 import { mcpConnectionGrantsTable, mcpGrantCreatorsTable } from "@/db/schema";
 import { authorizeTrustedCreatorOperation } from "@/auth/authorize-operation";
 import type { Permission } from "@/auth/permissions";
-import { validateSelectedScopes } from "./scopes";
+import { isIdentityRequest, validateSelectedScopes } from "./scopes";
 
 const consentContext = new AsyncLocalStorage<{ id: string; authUserId: string; scopes: string[] }>();
 
@@ -43,6 +43,17 @@ export async function approveMcpConsent(input: { auth: ConsentAuth; origin: stri
 	const session = await input.auth.api.getSession({ headers: input.headers });
 	if (!session) return deny(401, "login_required");
 	const query = new URLSearchParams(input.oauthQuery);
+	const requestedScopes = (query.get("scope") ?? "").split(" ").filter(Boolean);
+	if (isIdentityRequest(requestedScopes)) {
+		// Sign-in only: no creator selection or connection grant. The provider issues identity tokens without a reference.
+		if (!query.get("client_id") || !query.has("sig")) return deny(400, "invalid_request");
+		if (input.accept && (input.creators.length || input.scopes.some((scope) => !requestedScopes.includes(scope)))) return deny(400, "invalid_scope");
+		try {
+			return await input.auth.handler(new Request(`${new URL(input.origin).origin}/api/auth/oauth2/consent`, { method: "POST", headers: input.headers, body: JSON.stringify({ accept: input.accept, ...(input.accept ? { scope: requestedScopes.join(" ") } : {}), oauth_query: input.oauthQuery }) }));
+		} catch {
+			return deny(503, "temporarily_unavailable");
+		}
+	}
 	let scopes: string[];
 	try {
 		scopes = input.accept ? validateSelectedScopes(input.scopes, (query.get("scope") ?? "").split(" ")) : [];
