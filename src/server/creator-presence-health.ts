@@ -23,14 +23,19 @@ export type CreatorPresenceHealth = {
 	onlineUsingClipify: number | null;
 };
 
-/** Shared Twitch observations, with distinct active player owners on this instance. */
-export async function getCreatorPresenceHealth(db: QueryClient, enabledCreators: number, now = new Date()): Promise<CreatorPresenceHealth> {
+/**
+ * Shared Twitch observations, with distinct active player owners on this instance.
+ * Age is measured when the snapshot is read: a refresh that lands while a longer
+ * health aggregation is running must not look like a snapshot from the future.
+ */
+export async function getCreatorPresenceHealth(db: QueryClient, enabledCreators: number, clock: () => Date = () => new Date()): Promise<CreatorPresenceHealth> {
 	const activeOwners = getActiveOverlayOwnerIds();
 	const [cached] = await db
 		.select({ value: twitchCacheTable.value, expiresAt: twitchCacheTable.expiresAt })
 		.from(twitchCacheTable)
 		.where(and(eq(twitchCacheTable.type, TwitchCacheType.User), eq(twitchCacheTable.key, COMMUNITY_SNAPSHOT_CACHE_KEY)))
 		.limit(1);
+	const now = clock();
 	let snapshot: z.infer<typeof snapshotSchema> | undefined;
 	try {
 		const parsed = snapshotSchema.safeParse(JSON.parse(cached?.value ?? "null"));
