@@ -121,11 +121,38 @@ jobs:
           path: ~/.cache/ms-playwright
           key: ${{ steps.compute-browser-key.outputs.key }}
 
+  distro-debs:
+    name: 📦 Prepare distro package cache
+    runs-on: ubuntu-latest
+    steps:
+      - name: 📥 Check out repository
+        uses: actions/checkout@v7
+      # One job per runner image fills the cache so matrix shards never all hit the mirror at once.
+      - name: ♻️ Look up FFmpeg packages for this runner image
+        id: cache
+        uses: ./.github/actions/distro-deb-cache
+        with:
+          lookup-only: "true"
+      - name: 🎞️ Download FFmpeg packages from the mirror
+        id: download
+        if: steps.cache.outputs.cache-hit != 'true'
+        # Consumers fall back to the mirror themselves, so a slow mirror here must not block them.
+        continue-on-error: true
+        timeout-minutes: 10
+        run: bash scripts/install-cached-debs.sh --download-only ffmpeg
+      - name: 💾 Save FFmpeg packages for this runner image
+        if: steps.cache.outputs.cache-hit != 'true' && steps.download.outcome == 'success'
+        continue-on-error: true
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ steps.cache.outputs.path }}
+          key: ${{ steps.cache.outputs.key }}
+
   draft-tests:
     name: 🧪 Scoped draft checks
     if: needs.changes.outputs.full != 'true'
     runs-on: ubuntu-latest
-    needs: [deps, changes]
+    needs: [deps, changes, distro-debs]
     env:
       MCP_PROBE_RUNTIME: node
       MCP_TEST_DATABASE_URL: postgresql://clipify_e2e:clipify_e2e@127.0.0.1:5432/clipify_e2e
@@ -164,6 +191,8 @@ jobs:
             **/node_modules
           key: ${{ needs.deps.outputs.cache-key }}
 
+      - name: ♻️ Restore FFmpeg packages for this runner image
+        uses: ./.github/actions/distro-deb-cache
       - name: 🎞️ Install portrait rendering dependencies
         timeout-minutes: 7
         run: bash scripts/install-frame-deps.sh
@@ -471,7 +500,7 @@ jobs:
     name: 🧪 Coverage (${{ matrix.lane }})
     if: needs.changes.outputs.full == 'true'
     runs-on: ubuntu-latest
-    needs: [deps, changes, validation-plan]
+    needs: [deps, changes, validation-plan, distro-debs]
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.validation-plan.outputs.coverage_matrix) }}
@@ -539,6 +568,9 @@ jobs:
         working-directory: packages/runner
         timeout-minutes: 5
         run: node test/support/prepare-media.mjs
+      - name: ♻️ Restore FFmpeg packages for this runner image
+        if: startsWith(matrix.lane, 'workflows-media') || startsWith(matrix.lane, 'unit')
+        uses: ./.github/actions/distro-deb-cache
       - name: 🎞️ Install workflow media dependencies
         if: startsWith(matrix.lane, 'workflows-media')
         timeout-minutes: 10
@@ -575,7 +607,7 @@ jobs:
     if: needs.changes.outputs.full == 'true'
     name: 🌐 Browser tests (${{ matrix.label }})
     runs-on: ubuntu-latest
-    needs: [deps, changes, browser-build, validation-plan]
+    needs: [deps, changes, browser-build, validation-plan, distro-debs]
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.validation-plan.outputs.browser_matrix) }}
@@ -643,6 +675,9 @@ jobs:
         timeout-minutes: 7
         run: bash scripts/install-playwright-chromium.sh
 
+      - name: ♻️ Restore FFmpeg packages for this runner image
+        if: matrix.ffmpeg == true || matrix.native_media == true
+        uses: ./.github/actions/distro-deb-cache
       - name: 📦 Install BDD native presentation dependencies
         if: matrix.native_media == true
         working-directory: packages/runner
@@ -767,7 +802,7 @@ jobs:
   runner:
     name: 🏃 Runner tests (${{ matrix.label }})
     runs-on: ubuntu-latest
-    needs: [changes, deps, validation-plan]
+    needs: [changes, deps, validation-plan, distro-debs]
     if: needs.changes.outputs.runner == 'true' && needs.changes.outputs.full == 'true'
     strategy:
       fail-fast: false
@@ -813,6 +848,8 @@ jobs:
         working-directory: packages/runner
         timeout-minutes: 5
         run: node test/support/prepare-media.mjs
+      - name: ♻️ Restore FFmpeg packages for this runner image
+        uses: ./.github/actions/distro-deb-cache
       - name: 🎞️ Install native media test system dependencies
         timeout-minutes: 10
         run: bash scripts/install-runner-media-deps.sh
