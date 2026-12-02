@@ -88,6 +88,15 @@ test("system-package and browser bootstrap work is bounded without weakening the
 	assert.equal(ci.jobs["browser-tests"].steps.find((step) => step.name === "📦 Upload successful browser timing evidence").if, "success()");
 });
 
+test("merge queue groups run complete validation and every workflow behind a required check", () => {
+	const yaml = require("yaml"),
+		{ fullValidationRequired } = require("./test-execution.cjs");
+	for (const file of ["ci.yml", "pr-title.yml"]) assert.ok("merge_group" in yaml.parse(readFileSync(`.github/workflows/${file}`, "utf8")).on, file);
+	assert.equal(fullValidationRequired({ merge_group: {} }, "merge_group"), true);
+	const ci = yaml.parse(readFileSync(".github/workflows/ci.yml", "utf8"));
+	assert.equal(ci.concurrency["cancel-in-progress"], "${{ github.event_name == 'pull_request' }}", "queued groups are never cancelled by a later push");
+});
+
 test("CI follows the latest Ubuntu image across planning, execution and evidence collection", () => {
 	const ci = require("yaml").parse(readFileSync(".github/workflows/ci.yml", "utf8"));
 	for (const [name, job] of Object.entries(ci.jobs)) {
