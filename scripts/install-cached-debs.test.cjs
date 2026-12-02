@@ -12,11 +12,7 @@ function fixture() {
 	const bin = join(dir, "bin");
 	fs.mkdirSync(bin);
 	fs.writeFileSync(join(bin, "sudo"), '#!/bin/sh\nexec "$@"\n', { mode: 0o755 });
-	fs.writeFileSync(
-		join(bin, "apt-get"),
-		'#!/bin/sh\necho "apt-get $*" >> "$CALL_LOG"\narchives=""\nfor arg in "$@";do case "$arg" in Dir::Cache::Archives=*) archives="${arg#*=}";; esac;done\nif [ -n "$archives" ];then [ -d "$archives/partial" ] || exit 7; : > "$archives/lock"; : > "$archives/libavcodec62_8.0.1_amd64.deb"; : > "$archives/ffmpeg_8.0.1_amd64.deb";fi\n',
-		{ mode: 0o755 },
-	);
+	fs.writeFileSync(join(bin, "apt-get"), '#!/bin/sh\necho "apt-get $*" >> "$CALL_LOG"\narchives=""\nfor arg in "$@";do case "$arg" in Dir::Cache::Archives=*) archives="${arg#*=}";; esac;done\nif [ -n "$archives" ];then [ -d "$archives/partial" ] || exit 7; : > "$archives/lock"; : > "$archives/libavcodec62_8.0.1_amd64.deb"; : > "$archives/ffmpeg_8.0.1_amd64.deb";fi\n', { mode: 0o755 });
 	fs.writeFileSync(join(bin, "dpkg"), '#!/bin/sh\necho "dpkg $*" >> "$CALL_LOG"\n[ -n "$DPKG_FAIL" ] && [ "$1" = --install ] && exit 1\nexit 0\n', { mode: 0o755 });
 	const log = join(dir, "log"),
 		cache = join(dir, "cache"),
