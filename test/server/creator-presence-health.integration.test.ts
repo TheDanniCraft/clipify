@@ -100,3 +100,14 @@ test("measures snapshot age when it is read, so a refresh during health aggregat
 		await fixture.close();
 	}
 });
+
+test("defaults to the current time when the snapshot is read", async () => {
+	const fixture = await createMcpPostgresFixture();
+	try {
+		const refreshedAt = new Date();
+		await fixture.pool.query("INSERT INTO \"twitchCache\"(type,key,value,expires_at) VALUES('user',$1,$2,$3)", [COMMUNITY_SNAPSHOT_CACHE_KEY, JSON.stringify({ ...snapshot(), updatedAt: refreshedAt.toISOString() }), new Date(refreshedAt.getTime() + 120000)]);
+		expect(await getCreatorPresenceHealth(fixture.db, 4)).toMatchObject({ twitchOnline: 2, twitchOffline: 1, twitchUnknown: 1, twitchSnapshotFresh: 1 });
+	} finally {
+		await fixture.close();
+	}
+});
