@@ -3,6 +3,8 @@ name: 🏷️ Pull request title
 on:
   pull_request:
     types: [opened, edited, synchronize, reopened, ready_for_review]
+  # Required checks must also report for merge queue groups.
+  merge_group:
 
 permissions:
   contents: read

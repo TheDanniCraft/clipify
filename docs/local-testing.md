@@ -382,6 +382,11 @@ must pass complete validation, coverage, type checks, lint, build and applicable
 platform journeys before a squash merge. The Gitmoji PR-title check is mandatory
 and title edits do not restart the expensive pipeline.
 
+Pull requests land through GitHub's merge queue. The queue runs the same complete
+CI (`merge_group`) on the pull request squashed onto the latest master and queued
+changes, so a pull request no longer has to be rebased and fully revalidated after
+every unrelated merge. The title check validates the queued squash subject.
+
 Parallelize independent work, not shared timing-sensitive resources. Application
 coverage plans unit/database/timing lanes from measured work. Native workflows
 plan protocol and isolated media jobs from elapsed work, preserving shared fixture

@@ -9,9 +9,17 @@ function validatePullRequestTitle(title) {
 	}
 }
 
-module.exports = { validatePullRequestTitle };
+// A merge queue group carries the prepared squash commit instead of a pull request.
+// Its subject is the PR title plus GitHub's " (#123)" suffix, so validate the title part.
+function titleFromEvent(event) {
+	if (event.pull_request) return event.pull_request.title;
+	const subject = event.merge_group?.head_commit?.message?.split("\n")[0];
+	return typeof subject === "string" ? subject.replace(/ \(#\d+\)$/, "") : undefined;
+}
+
+module.exports = { validatePullRequestTitle, titleFromEvent };
 if (require.main === module) {
 	const event = JSON.parse(require("node:fs").readFileSync(process.env.GITHUB_EVENT_PATH, "utf8"));
-	validatePullRequestTitle(event.pull_request?.title);
+	validatePullRequestTitle(titleFromEvent(event));
 	console.log("PR title is suitable for the squash commit.");
 }
