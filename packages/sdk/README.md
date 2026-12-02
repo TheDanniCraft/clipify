@@ -50,3 +50,23 @@ use a separately registered authorization-code/PKCE identity client for login.
 Category discovery is covered by the existing `search_clips` grant. It returns
 only Twitch category IDs, names and validated public Twitch artwork URLs; it does
 not expose another creator resource or require Twitch credentials in the client.
+
+## Team access for signed-in people
+
+A connected application never keeps its own team list. After someone signs in
+through the application's identity client, ask Clipify which permissions they
+hold for the granted creator, using the `sub` of their Clipify identity:
+
+```ts
+const access = await client.access.check({ creatorId, subject: identity.sub });
+// access.accessPath: "owner" | "direct" | null
+// access.permissions: e.g. ["creator:read", "gallery:update", ...]
+```
+
+The answer uses the creator's own Clipify team: the owner holds every
+permission, and team members hold their role's permissions while the creator
+has Pro. Map each feature of the application to the Clipify permission that
+best matches it, and check again regularly so that removing someone in Clipify
+takes effect. Clipify answers only for people who signed in to this
+application; anyone else is refused with `SUBJECT_NOT_SIGNED_IN`. No separate
+grant is needed.

@@ -7,6 +7,13 @@ export type ClipSearchResult = { creatorId: string; items: Clip[]; complete: boo
 export type CategorySearchInput = { creatorId: string; query: string; limit?: number };
 export type TwitchCategory = { id: string; name: string; artworkUrl: string | null };
 export type CategorySearchResult = { creatorId: string; items: TwitchCategory[] };
+export type MemberAccessInput = { creatorId: string; subject: string };
+/**
+ * The Clipify permissions a person who signed in to this application holds for
+ * its creator. accessPath is null when they have none; team members other than
+ * the owner count only while the creator has Pro.
+ */
+export type MemberAccessResult = { creatorId: string; subject: string; accessPath: "owner" | "direct" | null; permissions: string[] };
 export type ClipifyClientOptions = { baseUrl: string; clientId: string; clientSecret: string; fetch?: typeof fetch; timeoutMs?: number; allowInsecureHttp?: boolean };
 export class ClipifySdkError extends Error {
 	constructor(
@@ -19,7 +26,7 @@ export class ClipifySdkError extends Error {
 	}
 }
 const record = (value: unknown): value is Record<string, unknown> => !!value && typeof value === "object" && !Array.isArray(value);
-const errorCodes = new Set(["ACCESS_DENIED", "AUTHENTICATION_REQUIRED", "PERMISSION_DENIED", "ACCOUNT_SUSPENDED", "INVALID_INPUT", "INVALID_CURSOR", "REQUEST_TOO_LARGE", "CONFLICT", "RATE_LIMITED", "SERVICE_UNAVAILABLE", "RESOURCE_UNAVAILABLE", "NOT_FOUND"]);
+const errorCodes = new Set(["ACCESS_DENIED", "AUTHENTICATION_REQUIRED", "PERMISSION_DENIED", "ACCOUNT_SUSPENDED", "INVALID_INPUT", "INVALID_CURSOR", "REQUEST_TOO_LARGE", "CONFLICT", "RATE_LIMITED", "SERVICE_UNAVAILABLE", "RESOURCE_UNAVAILABLE", "NOT_FOUND", "SUBJECT_NOT_SIGNED_IN"]);
 function origin(options: ClipifyClientOptions) {
 	let url: URL;
 	try {
@@ -44,7 +51,7 @@ export function createClipifyClient(options: ClipifyClientOptions) {
 	const base = origin(options);
 	const fetcher = options.fetch ?? globalThis.fetch;
 	let token: { value: string; until: number } | undefined;
-	async function execute<T>(operation: string, input: ClipSearchInput | ClipReferenceInput | CategorySearchInput, validate: (value: unknown, creatorId: string) => T, request?: { signal?: AbortSignal }): Promise<T> {
+	async function execute<T>(operation: string, input: ClipSearchInput | ClipReferenceInput | CategorySearchInput | MemberAccessInput, validate: (value: unknown, creatorId: string) => T, request?: { signal?: AbortSignal }): Promise<T> {
 		if (!input || typeof input.creatorId !== "string" || !input.creatorId || input.creatorId.length > 200) throw new ClipifySdkError("INVALID_INPUT");
 		const deadline = new AbortController();
 		const timer = setTimeout(() => deadline.abort(), options.timeoutMs ?? 10000);
@@ -194,5 +201,17 @@ export function createClipifyClient(options: ClipifyClientOptions) {
 			request,
 		);
 	};
-	return { clips: { search, resolve, playback }, categories: { search: searchCategories } };
+	const checkAccess = (input: MemberAccessInput, request?: { signal?: AbortSignal }) => {
+		if (!input || typeof input.subject !== "string" || !input.subject || input.subject.length > 200) return Promise.reject(new ClipifySdkError("INVALID_INPUT"));
+		return execute(
+			"get_member_access",
+			input,
+			(value, creatorId): MemberAccessResult => {
+				if (!record(value) || value.creatorId !== creatorId || value.subject !== input.subject || (value.accessPath !== null && value.accessPath !== "owner" && value.accessPath !== "direct") || !Array.isArray(value.permissions) || value.permissions.length > 200 || !value.permissions.every((permission) => typeof permission === "string" && /^[a-z-]+:[a-z-]+$/.test(permission))) throw new ClipifySdkError("INVALID_RESPONSE");
+				return value as MemberAccessResult;
+			},
+			request,
+		);
+	};
+	return { clips: { search, resolve, playback }, categories: { search: searchCategories }, access: { check: checkAccess } };
 }
