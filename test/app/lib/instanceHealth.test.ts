@@ -234,6 +234,9 @@ describe("lib/instanceHealth", () => {
 		const { getInstanceHealthSnapshot } = await import("@/app/lib/instanceHealth");
 		const snapshot = await getInstanceHealthSnapshot();
 		expect(snapshot.presence).toMatchObject({ twitchOnline: 2, twitchOffline: 3, connectedCreators: 1, onlineUsingClipify: 1 });
+		// Presence measures snapshot age at read time; the aggregation start time would make refreshes during aggregation look like future snapshots.
+		const { getCreatorPresenceHealth } = jest.requireMock("@/server/creator-presence-health") as { getCreatorPresenceHealth: jest.Mock };
+		expect(getCreatorPresenceHealth).toHaveBeenLastCalledWith(expect.anything(), expect.any(Number));
 
 		expect(snapshot.mcp.calls.started_total).toBeGreaterThanOrEqual(0);
 		expect(snapshot.mcp.processStartedAt).toEqual(expect.any(String));

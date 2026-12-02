@@ -576,7 +576,7 @@ async function buildInstanceHealthSnapshot<TExclude extends keyof InstanceHealth
 	const mcpClients = await getMcpClientHealthStats(db).catch(() => null);
 	const onboarding = await getUserTourHealthStats(db, usersTotal);
 	const conversion = await getConversionHealth(db, now);
-	const presence = await getCreatorPresenceHealth(db, usersTotal - disabledUsers, now);
+	const presence = await getCreatorPresenceHealth(db, usersTotal - disabledUsers);
 	const healthAggregationMs = Date.now() - started;
 
 	let status: HealthStatus = "ok";
