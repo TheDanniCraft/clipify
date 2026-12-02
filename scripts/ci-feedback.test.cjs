@@ -97,6 +97,26 @@ test("merge queue groups run complete validation and every workflow behind a req
 	assert.equal(ci.concurrency["cancel-in-progress"], "${{ github.event_name == 'pull_request' }}", "queued groups are never cancelled by a later push");
 });
 
+test("FFmpeg installs restore the runner image's package cache, filled once before the matrices", () => {
+	const ci = require("yaml").parse(readFileSync(".github/workflows/ci.yml", "utf8"));
+	const warm = ci.jobs["distro-debs"].steps;
+	const download = warm.find((step) => step.run?.includes("install-cached-debs.sh --download-only ffmpeg"));
+	assert.ok(download["timeout-minutes"] > 0 && download["timeout-minutes"] <= 10);
+	assert.equal(download["continue-on-error"], true, "a slow mirror in the warm-up job must not block consumers, which fall back themselves");
+	assert.ok(warm.some((step) => step.uses === "actions/cache/save@v6"));
+	for (const [name, job] of Object.entries(ci.jobs)) {
+		const steps = job.steps ?? [];
+		const install = steps.findIndex((step) => /install-(frame|runner-media)-deps\.sh/.test(step.run ?? ""));
+		if (install < 0) continue;
+		assert.ok(job.needs.includes("distro-debs"), name);
+		const restore = steps.findIndex((step) => step.uses === "./.github/actions/distro-deb-cache");
+		assert.ok(restore >= 0 && restore < install, name);
+	}
+	const action = require("yaml").parse(readFileSync(".github/actions/distro-deb-cache/action.yml", "utf8"));
+	assert.match(action.runs.steps[0].run, /ImageOS.*ImageVersion/);
+	assert.match(action.runs.steps[0].env.SCRIPTS, /install-cached-debs\.sh/);
+});
+
 test("CI follows the latest Ubuntu image across planning, execution and evidence collection", () => {
 	const ci = require("yaml").parse(readFileSync(".github/workflows/ci.yml", "utf8"));
 	for (const [name, job] of Object.entries(ci.jobs)) {
