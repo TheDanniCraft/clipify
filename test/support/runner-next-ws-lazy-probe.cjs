@@ -5,7 +5,7 @@
 	const { join } = await import("node:path");
 	const { default: lazyModule } = await import("next/dist/server/lib/lazy-module.js");
 	const { LazyModule } = lazyModule;
-	const { default: adapter } = await import("next-ws/server");
+	const adapter = await import("next-ws/server");
 	const variant = process.argv[2];
 	const directory = mkdtempSync(join(tmpdir(), "clipify-nextws-lazy-"));
 	let resolveLoad,
@@ -46,6 +46,7 @@
 	});
 	adapter.setupWebSocketServer({
 		serverOptions: { httpServer: server, conf: {} },
+		async prepare() {},
 		getAppPathRoutes() {
 			return { "/ws": ["/ws/route"] };
 		},
@@ -54,29 +55,37 @@
 			return filename;
 		},
 	});
-	const message = Object.assign(new EventEmitter(), { headers: { host: "localhost" }, socket: {}, url: "/ws", method: "GET" });
-	const callback = server.listeners("upgrade")[0];
+	const message = Object.assign(new EventEmitter(), { headers: { host: "localhost" }, socket: new EventEmitter(), url: "/ws", method: "GET" });
 	let error = null;
-	const outcome = Promise.resolve(
-		callback(
-			message,
-			{
-				end() {
-					ended++;
-				},
-			},
-			Buffer.alloc(0),
-		),
-	).catch((cause) => {
-		error = cause.message;
+	process.on("unhandledRejection", (cause) => {
+		error = cause instanceof Error ? cause.message : String(cause);
 	});
+	// next-ws 3 handles the upgrade in the background, so settle on observed outcomes.
+	const settle = async () => {
+		for (let turn = 0; turn < 50 && upgraded + ended === 0; turn++) await new Promise((resolve) => setImmediate(resolve));
+	};
+	server.emit(
+		"upgrade",
+		message,
+		{
+			writable: true,
+			end() {
+				ended++;
+			},
+			destroy() {
+				ended++;
+			},
+		},
+		Buffer.alloc(0),
+	);
+	await new Promise((resolve) => setImmediate(resolve));
 	await new Promise((resolve) => setImmediate(resolve));
 	const openedBeforeReady = upgraded;
 	if (variant === "failure") rejectLoad(new Error("CLIPIFY_EXPECTED_ROUTE_LOAD_FAILURE"));
 	else resolveLoad(userland);
 	// Legacy modules never use the deferred fixture promise.
 	if (variant === "legacy") load.catch(() => {});
-	await outcome;
+	await settle();
 	rmSync(directory, { recursive: true, force: true });
 	console.log(JSON.stringify({ variant, error, ensureCalls, openedBeforeReady, upgraded, ended }));
 })().catch((cause) => {
