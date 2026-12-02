@@ -10,7 +10,26 @@ export async function seedCreatorLibrary({ page, request, tourWorld }: { page: P
 	await page.context().addCookies([owner.cookie]);
 	const creatorId = tourWorld.owner!.creatorId;
 	const id = `RunnerPresentation_${creatorId.slice("e2e-creator-".length)}`;
-	const clip = { id, title: "Last night's clutch", broadcaster_id: creatorId, broadcaster_name: "Browser creator", creator_id: "maker", creator_name: "Clip maker", view_count: 42, duration: 12, created_at: "2026-11-02T12:00:00Z", thumbnail_url: "https://static-cdn.jtvnw.net/clip-library-fixture.png", game_id: "123", video_id: "12345", vod_offset: 10, language: "en", url: `https://clips.twitch.tv/${id}`, embed_url: `https://clips.twitch.tv/embed?clip=${id}`, is_featured: false };
+	// Relative date: the creator overview counts clips from the last 30 calendar days.
+	const clip = {
+		id,
+		title: "Last night's clutch",
+		broadcaster_id: creatorId,
+		broadcaster_name: "Browser creator",
+		creator_id: "maker",
+		creator_name: "Clip maker",
+		view_count: 42,
+		duration: 12,
+		created_at: new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString(),
+		thumbnail_url: "https://static-cdn.jtvnw.net/clip-library-fixture.png",
+		game_id: "123",
+		video_id: "12345",
+		vod_offset: 10,
+		language: "en",
+		url: `https://clips.twitch.tv/${id}`,
+		embed_url: `https://clips.twitch.tv/embed?clip=${id}`,
+		is_featured: false,
+	};
 	await tourWorld.fixture.pool.query('INSERT INTO "twitchCache" (type,key,value) VALUES ($1,$2,$3)', ["clip", `clip:${creatorId}:${id}`, JSON.stringify({ clip, lastValidatedAt: new Date().toISOString() })]);
 	await tourWorld.fixture.pool.query('INSERT INTO "twitchCache" (type,key,value) VALUES ($1,$2,$3)', ["game", "123", JSON.stringify({ id: "123", name: "Strategy" })]);
 	await tourWorld.fixture.pool.query("INSERT INTO playlist_clips (playlist_id,clip_id,position,clip_data) VALUES ($1,$2,0,$3)", [tourWorld.owner!.playlistId, id, JSON.stringify(clip)]);
