@@ -126,6 +126,7 @@
 		"@fast-check/jest": "^2.3.0",
 		"@modelcontextprotocol/client": "2.4.0",
 		"@playwright/test": "^1.65.1",
+		"@sentry/bun": "11.17.0",
 		"@tailwindcss/postcss": "^4.3.5",
 		"@testing-library/dom": "^10.4.2",
 		"@testing-library/jest-dom": "^8.0.0",
