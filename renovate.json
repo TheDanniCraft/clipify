@@ -20,6 +20,12 @@
 	"commitMessageExtra": " to {{newVersion}}",
 	"packageRules": [
 		{
+			"description": "The SDK engine range is a consumer compatibility promise; its packed tarball is pinned by the Babbler Awards lockfile",
+			"matchFileNames": ["packages/sdk/package.json"],
+			"matchDepTypes": ["engines"],
+			"enabled": false
+		},
+		{
 			"description": "Give Bun npm updates a package-specific group",
 			"matchManagers": ["bun"],
 			"matchDatasources": ["npm"],
