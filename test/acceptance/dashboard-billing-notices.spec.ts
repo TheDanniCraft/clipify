@@ -13,7 +13,8 @@ test("An ending trial opens Keep Pro from the dashboard on mobile", async ({ pag
 
 	await page.goto(`${tourWorld.origin}/dashboard`);
 	const consent = page.getByRole("button", { name: "Reject optional", exact: true });
-	await consent.click();
+	// Saving consent reloads the page; wait so the reload cannot land mid-assertion.
+	await Promise.all([page.waitForEvent("load"), consent.click()]);
 	const notice = page.getByRole("dialog", { name: /^Your Pro trial ends (today|tomorrow)$/ });
 	await expect(notice).toBeVisible();
 	await expect(notice.locator("time")).toBeVisible();
@@ -39,7 +40,8 @@ test("Overdue Pro remains actionable in Billing after dismissing the desktop not
 
 	await page.goto(`${tourWorld.origin}/dashboard/settings?tab=billing`);
 	const consent = page.getByRole("button", { name: "Reject optional", exact: true });
-	await consent.click();
+	// Saving consent reloads the page; wait so the reload cannot land mid-assertion.
+	await Promise.all([page.waitForEvent("load"), consent.click()]);
 	const notice = page.getByRole("dialog", { name: "Your Pro payment is overdue" });
 	await expect(notice).toBeVisible();
 	await notice.screenshot({ path: info.outputPath("payment-notice.png"), animations: "disabled" });
@@ -63,7 +65,8 @@ test("Returning from cancelled Stripe checkout offers optional feedback", async 
 	const billing = `${tourWorld.origin}/dashboard/settings?tab=billing`;
 	await page.goto(`${billing}&checkout=cancelled`);
 	const consent = page.getByRole("button", { name: "Reject optional", exact: true });
-	await consent.click();
+	// Saving consent reloads the page; wait so the reload cannot land mid-assertion.
+	await Promise.all([page.waitForEvent("load"), consent.click()]);
 	const prompt = page.getByRole("dialog", { name: "How was checkout?" });
 	await expect(prompt).toBeVisible();
 	await expect(prompt.getByRole("link", { name: "Send feedback" })).toHaveAttribute("href", /^mailto:contact@clipify\.us/);
