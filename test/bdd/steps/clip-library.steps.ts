@@ -116,6 +116,9 @@ async function seedFilterInventory(world: { page: Page; request: APIRequestConte
 	const state = cases.get(tourWorld)!;
 	const result = await tourWorld.fixture.pool.query('SELECT value FROM "twitchCache" WHERE type=$1 AND key=$2', ["clip", `clip:${creatorId}:${state.ids[0]}`]);
 	const raw = typeof result.rows[0].value === "string" ? JSON.parse(result.rows[0].value) : result.rows[0].value;
+	// The shared seed clip is dated recently for the overview; the boundary examples need it at a fixed instant.
+	raw.clip.created_at = "2026-11-02T12:00:00Z";
+	await tourWorld.fixture.pool.query('UPDATE "twitchCache" SET value=$3 WHERE type=$1 AND key=$2', ["clip", `clip:${creatorId}:${state.ids[0]}`, JSON.stringify(raw)]);
 	for (const [index, overrides] of [
 		{ title: "Another moment", game_id: "456", created_at: "2026-11-01T12:00:00Z", view_count: 5, duration: 5 },
 		{ title: "Another clutch", game_id: "456", created_at: "2026-11-03T12:00:00Z", view_count: 100, duration: 30 },
