@@ -165,7 +165,7 @@ jobs:
           key: ${{ needs.deps.outputs.cache-key }}
 
       - name: 🎞️ Install portrait rendering dependencies
-        timeout-minutes: 7
+        timeout-minutes: 20
         run: bash scripts/install-frame-deps.sh
       - name: 🧪 Run affected tests
         env:
@@ -541,11 +541,11 @@ jobs:
         run: node test/support/prepare-media.mjs
       - name: 🎞️ Install workflow media dependencies
         if: startsWith(matrix.lane, 'workflows-media')
-        timeout-minutes: 10
+        timeout-minutes: 20
         run: bash scripts/install-runner-media-deps.sh
       - name: 🎞️ Install portrait rendering dependencies
         if: startsWith(matrix.lane, 'unit')
-        timeout-minutes: 7
+        timeout-minutes: 20
         run: bash scripts/install-frame-deps.sh
       - name: 🧪 Run owning coverage lane
         run: node scripts/run-coverage-lane.mjs ${{ matrix.lane }}
@@ -657,11 +657,11 @@ jobs:
         run: node test/support/prepare-media.mjs
       - name: 🎞️ Install BDD native media system dependencies
         if: matrix.native_media == true
-        timeout-minutes: 10
+        timeout-minutes: 20
         run: bash scripts/install-runner-media-deps.sh
       - name: 🎞️ Prepare frame decoding only where required
         if: matrix.ffmpeg == true && matrix.native_media != true
-        timeout-minutes: 7
+        timeout-minutes: 20
         run: bash scripts/install-frame-deps.sh
       - name: 🧩 Compile native application probes once
         run: |
@@ -814,7 +814,7 @@ jobs:
         timeout-minutes: 5
         run: node test/support/prepare-media.mjs
       - name: 🎞️ Install native media test system dependencies
-        timeout-minutes: 10
+        timeout-minutes: 20
         run: bash scripts/install-runner-media-deps.sh
       - name: 📥 Download immutable native shard plan
         uses: actions/download-artifact@v8
