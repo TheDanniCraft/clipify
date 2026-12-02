@@ -54,7 +54,7 @@ async function main() {
 		const callback = "http://127.0.0.1:49999/api/auth/callback/clipify";
 		await fixture.db.insert(schema.oauthClient).values([
 			{ id: randomUUID(), clientId: appClientId, name: "Awards", redirectUris: [], scopes: ["creator:read"], clientCredentialsScopes: ["creator:read"], grantTypes: ["client_credentials"], responseTypes: [], tokenEndpointAuthMethod: "client_secret_basic", metadata: { connectedAppIdentityClientId: identityClientId } },
-			{ id: randomUUID(), clientId: identityClientId, name: "Awards sign-in", redirectUris: [callback], scopes: ["openid", "profile", "email"], clientCredentialsScopes: [], grantTypes: ["authorization_code"], responseTypes: ["code"], tokenEndpointAuthMethod: "none", requirePKCE: true, skipConsent: true },
+			{ id: randomUUID(), clientId: identityClientId, name: "Awards sign-in", redirectUris: [callback], scopes: ["openid", "profile", "email"], clientCredentialsScopes: [], grantTypes: ["authorization_code"], responseTypes: ["code"], tokenEndpointAuthMethod: "none", requirePKCE: true },
 		]);
 		const [grant] = await fixture.db
 			.insert(domain.connectedAppGrantsTable)
@@ -62,6 +62,9 @@ async function main() {
 			.returning();
 
 		// Real sign-ins to the app through its sign-in client (not the stranger).
+		// Provisioned sign-in clients do not skip consent: Clipify's consent
+		// bridge approves the identity-only request, as for Babbler Awards.
+		const { approveMcpConsent } = await import("@/server/mcp/grants");
 		async function signIn(user: { cookie: string }) {
 			const verifier = `member-access-pkce-${randomUUID()}-${randomUUID()}`;
 			const resource = origin + "/api/auth/oauth2/userinfo";
@@ -76,8 +79,13 @@ async function main() {
 						.catch(() => ({}))
 				).url;
 			assert.ok(location, `authorize ${authorization.status}`);
-			const code = new URL(location, origin).searchParams.get("code");
-			assert.ok(code, location);
+			const consentPage = new URL(location, origin);
+			assert.equal(consentPage.pathname, "/auth/mcp/consent");
+			const approved = await approveMcpConsent({ auth, origin, headers: new Headers({ origin, cookie: user.cookie, "Content-Type": "application/json" }), oauthQuery: consentPage.searchParams.toString(), accept: true, scopes: [], creators: [] });
+			const approvedBody = await approved.json();
+			assert.equal(approved.status, 200, JSON.stringify(approvedBody));
+			const code = new URL(approvedBody.url).searchParams.get("code");
+			assert.ok(code, approvedBody.url);
 			const token = await request("/oauth2/token", { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ grant_type: "authorization_code", client_id: identityClientId, redirect_uri: callback, code, code_verifier: verifier, resource }) });
 			assert.equal(token.status, 200, await token.clone().text());
 		}
