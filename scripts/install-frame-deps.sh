@@ -7,8 +7,8 @@ if ! test -f "$font_dir/DejaVuSans.ttf"; then
   sudo install -m 644 "$script_dir"/../public/fonts/brand/*.ttf "$font_dir/"
 fi
 if ! command -v ffmpeg >/dev/null 2>&1 || ! command -v ffprobe >/dev/null 2>&1; then
-  bash "$script_dir/install-ci-deps.sh" apt-get update
-  bash "$script_dir/install-ci-deps.sh" apt-get install -y --no-install-recommends ffmpeg
+  # CI restores the runner image's resolved FFmpeg .deb set into CLIPIFY_DEB_CACHE.
+  bash "$script_dir/install-cached-debs.sh" ffmpeg
 fi
 ffmpeg -version
 ffprobe -version

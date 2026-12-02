@@ -1,0 +1,36 @@
+name: Distro package cache
+description: >-
+  Restores the FFmpeg .deb set resolved for this exact runner image and points
+  scripts/install-cached-debs.sh at it through CLIPIFY_DEB_CACHE. A different
+  image version or install script gets a different key and falls back to the mirror.
+inputs:
+  lookup-only:
+    description: Only report whether the entry exists, without downloading it.
+    default: "false"
+outputs:
+  cache-hit:
+    description: Whether an entry for this runner image exists.
+    value: ${{ steps.restore.outputs.cache-hit }}
+  key:
+    description: The cache key for this runner image and install scripts.
+    value: ${{ steps.key.outputs.key }}
+  path:
+    description: The cache directory.
+    value: ${{ steps.key.outputs.path }}
+runs:
+  using: composite
+  steps:
+    - id: key
+      shell: bash
+      env:
+        SCRIPTS: ${{ hashFiles('scripts/install-cached-debs.sh', 'scripts/install-frame-deps.sh', 'scripts/install-ci-deps.sh') }}
+      run: |
+        echo "key=distro-debs-${ImageOS:-unknown}-${ImageVersion:-unknown}-${RUNNER_ARCH}-${SCRIPTS}" >> "$GITHUB_OUTPUT"
+        echo "path=$RUNNER_TEMP/distro-debs" >> "$GITHUB_OUTPUT"
+        echo "CLIPIFY_DEB_CACHE=$RUNNER_TEMP/distro-debs" >> "$GITHUB_ENV"
+    - id: restore
+      uses: actions/cache/restore@v6
+      with:
+        path: ${{ steps.key.outputs.path }}
+        key: ${{ steps.key.outputs.key }}
+        lookup-only: ${{ inputs.lookup-only }}

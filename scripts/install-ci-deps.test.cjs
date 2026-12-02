@@ -40,7 +40,7 @@ test("frame bootstrap uses the bundled fonts without a package update on prepare
 			fonts = join(dir, "fonts");
 		fs.writeFileSync(join(dir, "sudo"), '#!/bin/sh\necho "$*" >> "$CALL_LOG"\nexec "$@"\n', { mode: 0o755 });
 		for (const name of ["ffmpeg", "ffprobe"]) fs.writeFileSync(join(dir, name), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
-		const env = { ...process.env, GITHUB_ACTIONS: "false", PATH: dir + ":" + process.env.PATH, CALL_LOG: log };
+		const env = { ...process.env, GITHUB_ACTIONS: "false", CLIPIFY_DEB_CACHE: "", PATH: dir + ":" + process.env.PATH, CALL_LOG: log };
 		let r = spawnSync("bash", ["scripts/install-frame-deps.sh", fonts], { encoding: "utf8", env });
 		assert.equal(r.status, 0, r.stderr);
 		assert.deepEqual(fs.readFileSync(join(fonts, "DejaVuSans.ttf")), fs.readFileSync("public/fonts/brand/DejaVuSans.ttf"));
@@ -66,7 +66,7 @@ test("missing frame binaries install through the bounded package helper", () => 
 		for (const command of ["bash", "dirname", "mktemp", "cat", "rm", "env", "timeout", "chmod"]) fs.symlinkSync("/usr/bin/" + command, join(bin, command));
 		fs.writeFileSync(join(bin, "sudo"), '#!/bin/sh\nexec "$@"\n', { mode: 0o755 });
 		fs.writeFileSync(join(bin, "apt-get"), '#!/bin/sh\necho "$*" >> "$CALL_LOG"\nif [ "$1" = install ];then\n for name in ffmpeg ffprobe;do printf "#!/bin/sh\\nexit 0\\n" > "$TEST_BIN/$name";chmod 755 "$TEST_BIN/$name";done\nfi\n', { mode: 0o755 });
-		const result = spawnSync("/bin/bash", ["scripts/install-frame-deps.sh", fonts], { encoding: "utf8", env: { ...process.env, GITHUB_ACTIONS: "false", PATH: bin, CALL_LOG: log, TEST_BIN: bin } });
+		const result = spawnSync("/bin/bash", ["scripts/install-frame-deps.sh", fonts], { encoding: "utf8", env: { ...process.env, GITHUB_ACTIONS: "false", CLIPIFY_DEB_CACHE: "", PATH: bin, CALL_LOG: log, TEST_BIN: bin } });
 		assert.equal(result.status, 0, result.stderr);
 		const calls = fs.readFileSync(log, "utf8");
 		assert.match(calls, /update/);
