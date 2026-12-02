@@ -4,7 +4,7 @@
 import { UseSend } from "usesend-js";
 import { tryRateLimit } from "@actions/rateLimit";
 import { RateLimitError } from "@types";
-import { verifyTurnstile } from "nextjs-turnstile";
+import { verifyTurnstile } from "nextjs-turnstile/server";
 
 const USESEND_BASE_URL = process.env.USESEND_BASE_URL;
 const USESEND_API_KEY = process.env.USESEND_API_KEY;

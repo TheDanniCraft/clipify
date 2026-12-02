@@ -24,7 +24,7 @@ jest.mock("@actions/rateLimit", () => ({
 	tryRateLimit: (...args: unknown[]) => tryRateLimit(...args),
 }));
 
-jest.mock("nextjs-turnstile", () => ({
+jest.mock("nextjs-turnstile/server", () => ({
 	verifyTurnstile: (...args: unknown[]) => verifyTurnstile(...args),
 }));
 
