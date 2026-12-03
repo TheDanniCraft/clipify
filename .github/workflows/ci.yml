@@ -654,13 +654,25 @@ jobs:
       - name: 🧪 Run owning coverage lane
         run: node scripts/run-coverage-lane.mjs ${{ matrix.lane }}
 
-      - name: 📦 Upload coverage artifact
-        if: always()
+      # Only a passing lane publishes gate evidence. "Re-run failed jobs" keeps
+      # earlier attempts' artifacts, so a failed lane's partial upload would
+      # otherwise shadow the passing re-run in the gate's pattern download.
+      - name: 📦 Upload passing coverage evidence
+        if: success()
         uses: actions/upload-artifact@v7
         with:
           name: coverage-${{ matrix.lane }}
           path: coverage/${{ matrix.lane }}/
+          if-no-files-found: error
           retention-days: 30
+      - name: 📦 Upload failed coverage diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: failed-coverage-${{ matrix.lane }}-attempt-${{ github.run_attempt }}
+          path: coverage/${{ matrix.lane }}/
+          if-no-files-found: ignore
+          retention-days: 7
 
       - name: 🧹 Remove job-owned schema template
         if: always()
