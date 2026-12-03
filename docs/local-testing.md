@@ -391,10 +391,18 @@ must pass complete validation, coverage, type checks, lint, build and applicable
 platform journeys before a squash merge. The Gitmoji PR-title check is mandatory
 and title edits do not restart the expensive pipeline.
 
-Pull requests land through GitHub's merge queue. The queue runs the same complete
-CI (`merge_group`) on the pull request squashed onto the latest master and queued
-changes, so a pull request no longer has to be rebased and fully revalidated after
-every unrelated merge. The title check validates the queued squash subject.
+GitHub's merge queue is unavailable for this user-owned repository. The `ci.yml` and
+`pr-title.yml` `merge_group` triggers stay dormant and cost nothing; they take effect
+if the repository moves to an organization. Instead, [Kodiak](https://kodiakhq.com)
+runs the merge queue, configured in `.kodiak.toml`. Add the `automerge` label to queue
+a ready pull request. Kodiak takes one queued pull request at a time: it updates it
+with master, waits for the required checks and squash-merges it with its Gitmoji
+title, number and description. A queued pull request that is already up to date and
+green merges first, without a new run. Otherwise the queue is first come, first
+served. Kodiak never updates Renovate branches, because only Renovate can regenerate
+its lockfile. A behind Renovate pull request leaves the queue until Renovate rebases
+it, on a conflict (`rebaseWhen: "conflicted"`) or when its rebase checkbox is ticked.
+Renovate no longer rebases every dependency pull request on each master push.
 
 Parallelize independent work, not shared timing-sensitive resources. Application
 coverage plans unit/database/timing lanes from measured work. Native workflows

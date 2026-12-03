@@ -109,6 +109,19 @@ test("merge queue groups run complete validation and every workflow behind a req
 	assert.equal(ci.concurrency["cancel-in-progress"], "${{ github.event_name == 'pull_request' }}", "queued groups are never cancelled by a later push");
 });
 
+test("Kodiak squash-merges one labelled pull request at a time and never updates Renovate branches", () => {
+	const kodiak = readFileSync(".kodiak.toml", "utf8");
+	const setting = (key) => kodiak.match(new RegExp(`^${key.replaceAll(".", "\\.")} = (.+)$`, "m"))?.[1];
+	assert.equal(setting("version"), "1");
+	assert.equal(setting("method"), '"squash"', "the ruleset allows squash merges only");
+	assert.equal(setting("automerge_label"), '"automerge"', "only explicitly queued pull requests merge");
+	assert.equal(setting("require_automerge_label"), undefined, "green pull requests must not merge without being queued");
+	assert.equal(setting("message.title"), '"pull_request_title"', "squash subjects keep the checked Gitmoji title");
+	assert.equal(setting("ignored_usernames"), '["renovate"]', "Renovate regenerates its own lockfile");
+	assert.equal(setting("always"), undefined, "updating every queued branch on each push recreates the CI churn");
+	assert.equal(JSON.parse(readFileSync("renovate.json", "utf8")).rebaseWhen, "conflicted");
+});
+
 test("FFmpeg installs restore the runner image's package cache, filled once before the matrices", () => {
 	const ci = require("yaml").parse(readFileSync(".github/workflows/ci.yml", "utf8"));
 	const warm = ci.jobs["distro-debs"].steps;
