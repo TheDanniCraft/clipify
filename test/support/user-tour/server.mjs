@@ -1,4 +1,4 @@
-// Each guide browser case owns this server and a disposable loopback database.
+// Each browser worker owns this server and a disposable loopback database.
 import { createServer } from "node:http";
 import next from "next";
 if (process.env.E2E_TEST_MODE !== "true" || process.env.APP_ENV !== "test") throw new Error("Test server requires E2E mode");
