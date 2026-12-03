@@ -260,6 +260,10 @@ describe("access.check", () => {
 		await expect(createClipifyClient({ ...config, fetch: fetcher }).access.check({ creatorId: "owner", subject: "user-1" })).resolves.toEqual(data);
 		expect(JSON.parse(fetcher.mock.calls[1][1].body)).toEqual({ operation: "get_member_access", input: { creatorId: "owner", subject: "user-1" } });
 	});
+	it("accepts Clipify admin access", async () => {
+		const data = { creatorId: "owner", subject: "user-1", accessPath: "admin", permissions: ["creator:read", "gallery:delete"] };
+		await expect(createClipifyClient({ ...config, fetch: answer(data) }).access.check({ creatorId: "owner", subject: "user-1" })).resolves.toEqual(data);
+	});
 	it("returns no access for someone outside the creator's team", async () => {
 		const data = { creatorId: "owner", subject: "user-1", accessPath: null, permissions: [] };
 		await expect(createClipifyClient({ ...config, fetch: answer(data) }).access.check({ creatorId: "owner", subject: "user-1" })).resolves.toEqual(data);
@@ -273,7 +277,7 @@ describe("access.check", () => {
 		null,
 		{ creatorId: "other", subject: "user-1", accessPath: "owner", permissions: [] },
 		{ creatorId: "owner", subject: "user-2", accessPath: "owner", permissions: [] },
-		{ creatorId: "owner", subject: "user-1", accessPath: "admin", permissions: [] },
+		{ creatorId: "owner", subject: "user-1", accessPath: "superuser", permissions: [] },
 		{ creatorId: "owner", subject: "user-1", accessPath: "owner", permissions: "creator:read" },
 		{ creatorId: "owner", subject: "user-1", accessPath: "owner", permissions: ["Creator Read"] },
 		{ creatorId: "owner", subject: "user-1", accessPath: "owner", permissions: Array.from({ length: 201 }, () => "creator:read") },
