@@ -22,6 +22,12 @@ When("its owner opens the Runner appearance settings", async ({ page, mcpWorld }
 	await openRunnerAppearance(page);
 });
 
+// After a saved choice is checked in the generated presentation, the owner returns to the same settings.
+When("its owner returns to the Runner appearance settings", async ({ page, mcpWorld }) => {
+	await page.goto(`http://127.0.0.1:3107/dashboard/runners/${state(mcpWorld.input).runnerId}`);
+	await openRunnerAppearance(page);
+});
+
 async function expectCornerAttribution(badge: Locator, selectedCorner: string) {
 	await expect(badge).toBeVisible();
 	await expect(badge.getByText("Livestream powered", { exact: true })).toBeVisible();

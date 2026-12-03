@@ -1,17 +1,12 @@
 @BDD @US1 @runner-manual-browser @shard:scenario
 Feature: Manual Runner configuration
 
-  @FR-005 @BDD-US1-FR005
-  Scenario: A Free creator configures manual live fallback without scheduling
+  @FR-005 @BDD-US1-FR005 @FR-002 @BDD-US1-FR002
+  Scenario: A Free creator configures manual live fallback and a denied second Start explains the occupied slot
     Given a Free creator is configuring a local Runner in the browser
     When they choose Live fallback with Manual control and save its destination
     Then the browser retains manual fallback and keeps scheduling unavailable
-
-  @FR-002 @BDD-US1-FR002
-  Scenario: A denied second Start explains the occupied Free slot
-    Given a Free creator is configuring a local Runner in the browser
-    When they choose Live fallback with Manual control and save its destination
-    And another Runner already occupies their Free broadcast slot
+    When another Runner already occupies their Free broadcast slot
     And they request Start for this Runner
     Then the browser explains the denied Start and this broadcast remains stopped
 
@@ -109,10 +104,11 @@ Feature: Manual Runner configuration
     Then its day segments retain one event with editable true start and end dates
 
   @US3 @FR-010 @FR-011 @BDD-US3-DEC009 @runner-agenda-browser
-  Scenario: Desktop week segments follow the installed calendar locale
+  Scenario: Desktop week segments follow the installed calendar locale and expose full continuation dates
     Given a Pro creator is authoring a Runner schedule in the browser
     When they view a vacation spanning the first day of a desktop week
     Then the first displayed day retains its vacation segment
+    And the continuation has no resize end and its full end date can be edited by keyboard
 
   @US3 @FR-010 @BDD-US3-FR010 @BDD-US3-OPT020 @runner-agenda-browser
   Scenario: Pointer creation opens equivalent explicit schedule controls
@@ -121,16 +117,11 @@ Feature: Manual Runner configuration
     Then the explicit editor persists the selected pointer calendar range
 
   @US3 @FR-010 @FR-011 @FR-015 @BDD-US3-DEC007 @runner-agenda-browser
-  Scenario: An active scheduled occurrence is visibly locked for editing
+  Scenario: An active scheduled occurrence is visibly locked for editing until its output drain closes
     Given a Pro creator is authoring a Runner schedule in the browser
     And their scheduled occurrence is inside its original active window
     Then its schedule editor is locked while broadcast controls remain available
-
-  @US3 @FR-010 @FR-011 @FR-015 @BDD-US3-DEC007 @runner-agenda-browser
-  Scenario: Output drain keeps an ended occurrence locked
-    Given a Pro creator is authoring a Runner schedule in the browser
-    And their scheduled occurrence is inside its original active window
-    And that window ended while its captured output is still draining
+    Given that window ended while its captured output is still draining
     Then its schedule stays locked until the draining outputs close
 
   @US3 @FR-010 @runner-agenda-browser
@@ -174,12 +165,6 @@ Feature: Manual Runner configuration
     Examples: Keyboard
       | interaction |
       | keyboard    |
-
-  @US3 @FR-010 @FR-011 @BDD-US3-DEC009 @runner-agenda-browser
-  Scenario: A continuation segment exposes full dates instead of a clipped resize end
-    Given a Pro creator is authoring a Runner schedule in the browser
-    When they view a vacation spanning the first day of a desktop week
-    Then the continuation has no resize end and its full end date can be edited by keyboard
 
   @US3 @FR-010 @BDD-US3-OPT021 @runner-agenda-browser
   Scenario: A schedule can be created with keyboard activation of the explicit editor
@@ -238,16 +223,12 @@ Feature: Manual Runner configuration
     When they submit an event overlapping an existing saved event
     Then the overlap explanation appears and the original schedule remains authoritative after reload
 
-  @US4 @FR-018 @BDD-US4-FR018 @runner-presentation-browser @runner-pro-appearance-browser
-  Scenario: A Pro owner chooses a clean generated presentation
+  @US4 @FR-018 @BDD-US4-FR018 @BDD-US4-OPT093 @runner-presentation-browser @runner-pro-appearance-browser
+  Scenario: A Pro owner chooses a clean generated presentation and then voluntarily shows Clipify branding
     Given a Pro Runner has an active broadcast with playable clips
     When its owner opens the Runner appearance settings
     Then choosing branding off persists clean preview and generated playback
-
-  @US4 @FR-018 @BDD-US4-OPT093 @runner-presentation-browser @runner-pro-appearance-browser
-  Scenario: A Pro owner voluntarily shows Clipify branding
-    Given a Pro Runner has an active broadcast with playable clips
-    When its owner opens the Runner appearance settings
+    When its owner returns to the Runner appearance settings
     Then choosing branding on persists branded preview and generated playback
 
   @US4 @FR-018 @FR-022 @BDD-US4-EXP001 @runner-presentation-browser @runner-pro-appearance-expiry-browser
