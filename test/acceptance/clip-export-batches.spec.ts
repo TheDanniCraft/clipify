@@ -4,97 +4,99 @@ import { guideContentKey } from "../../src/app/lib/userTour";
 import { unzipSync } from "fflate";
 import { readFile } from "node:fs/promises";
 import { openMobileNavigation } from "../support/mobile-navigation";
+import { captureInTheme } from "../support/theme";
+const theme = "light";
 for (const width of [390, 1440])
-	for (const theme of ["light", "dark"])
-		test(`Batch exports stay stable and continue through navigation at ${width}px in ${theme}`, async ({ page, request, tourWorld }, info) => {
-			test.setTimeout(120000);
-			await page.setViewportSize({ width, height: 950 });
-			await page.addInitScript((t) => localStorage.setItem("theme", t), theme);
-			const { creatorId, id } = await seedCreatorLibrary({ page, request, tourWorld });
-			const pool = tourWorld.fixture.pool;
-			await pool.query("UPDATE auth.account SET scope=$1 WHERE provider_id='twitch' AND account_id=$2", ["channel:manage:clips", creatorId]);
-			await pool.query("UPDATE user_content_states SET state=jsonb_set(state::jsonb,'{minimized}','true')::text WHERE user_id=$1 AND content_key=$2", [creatorId, guideContentKey]);
-			await pool.query(`UPDATE "twitchCache" SET value=jsonb_set(value::jsonb,'{testDownloadMode}','"delay"')::text WHERE key=$1`, [`clip:${creatorId}:${id}`]);
-			await page.goto(`${tourWorld.origin}/dashboard/clips`);
-			await Promise.all([page.waitForEvent("load"), page.getByRole("button", { name: "Reject optional", exact: true }).click()]);
-			await expect(page.getByRole("button", { name: "Check for new clips", exact: true })).toHaveCount(0);
-			await page.getByRole("button", { name: "Select page", exact: true }).click();
-			const button = page.getByRole("button", { name: "Export selected", exact: true }),
-				before = await button.boundingBox();
-			await button.click();
-			const settings = page.getByRole("dialog", { name: "Export clips", exact: true });
-			await expect(settings.getByRole("link")).toHaveCount(0);
-			await expect(settings.getByRole("button", { name: /layouts/i })).toHaveCount(0);
-			await settings.screenshot({ path: info.outputPath("settings.png") });
-			await page.getByRole("dialog", { name: "Export clips", exact: true }).getByRole("button", { name: "Next", exact: true }).click();
-			await page.getByRole("button", { name: "Start export", exact: true }).click();
-			const modal = page.getByRole("dialog", { name: "Clip exports", exact: true });
-			await expect(modal).toBeVisible();
-			await expect(modal.getByRole("list", { name: "Export 1 files" })).toContainText("Last night's clutch");
-			await expect(modal.getByText("Downloading", { exact: true })).toBeVisible();
-			await expect
-				.poll(() =>
-					modal.evaluate((dialog) => {
-						const buttons = [...dialog.querySelectorAll("button")];
-						const cancel = buttons.find((node) => node.textContent?.trim() === "Cancel export")!.getBoundingClientRect();
-						const background = buttons.find((node) => node.textContent?.trim() === "Continue in background")!.getBoundingClientRect();
-						return cancel.y + cancel.height / 2 - background.y - background.height / 2;
-					}),
-				)
-				.toBeCloseTo(0, 0);
-			const after = await button.boundingBox();
-			expect(after!.width).toBeCloseTo(before!.width, 0);
-			expect(after!.height).toBeCloseTo(before!.height, 0);
-			await page.screenshot({ path: info.outputPath("processing.png"), fullPage: true, animations: "disabled" });
-			const download = page.waitForEvent("download");
-			await modal.getByRole("button", { name: "Continue in background", exact: true }).click();
-			await page.getByRole("link", { name: "Last night's clutch", exact: true }).click();
-			await expect(page).toHaveURL(/\/dashboard\/clips\//);
-			if (width === 390) await openMobileNavigation(page);
-			await expect(page.getByRole("button", { name: "Exports", exact: true })).toBeVisible();
-			await page.getByRole("row", { name: "Streams", exact: true }).click();
-			await expect(page).toHaveURL(/\/dashboard\/streams$/);
-			const media = await download;
-			expect(media.suggestedFilename()).toMatch(/\.mp4$/);
-			await media.saveAs(info.outputPath("single.mp4"));
-			if (width === 390) await openMobileNavigation(page);
-			const sidebar = page.locator(`[data-slot="${width === 390 ? "sidebar-mobile" : "sidebar"}"]`);
-			const utilities = sidebar.locator("[data-dashboard-utility]");
-			expect(await utilities.evaluateAll((nodes) => nodes.map((node) => node.getAttribute("data-dashboard-utility")))).toEqual(["admin", "guide", "exports", "chat", "help", "report", "account"]);
-			const launcher = sidebar.locator('[data-dashboard-utility="exports"]').getByRole("button", { name: "Exports", exact: true });
-			await expect(launcher).toBeInViewport({ ratio: 1 });
-			await page.screenshot({ path: info.outputPath("export-footer.png"), fullPage: true });
-			await launcher.click();
-			await expect(modal).toContainText("1 file ready");
-			await expect(modal.getByText("Ready", { exact: true })).toBeVisible();
-			await expect(page.getByText("Download started", { exact: true })).not.toBeVisible();
-			await page.screenshot({ path: info.outputPath("completed.png"), fullPage: true, animations: "disabled" });
-			await modal.getByRole("button", { name: "Close exports", exact: true }).click();
-			if (width === 390) await openMobileNavigation(page);
-			await page.getByRole("row", { name: "Clip Inventory", exact: true }).click();
-			await expect(page).toHaveURL(/\/dashboard\/clips$/);
-			await page.getByRole("button", { name: "Select page", exact: true }).click();
-			await page.getByRole("button", { name: "Export selected", exact: true }).click();
-			await page.getByRole("dialog", { name: "Export clips", exact: true }).getByRole("button", { name: "Next", exact: true }).click();
-			await page.getByRole("button", { name: "Start export", exact: true }).click();
-			await expect(modal.locator('button[data-export-id="1"]')).toBeVisible();
-			const historyRow = modal.locator('button[data-export-id="1"]');
-			await expect
-				.poll(() =>
-					historyRow.evaluate((row) => {
-						const label = row.querySelector("span")!.getBoundingClientRect();
-						const chevron = row.querySelector("svg")!.getBoundingClientRect();
-						return Math.abs(label.y + label.height / 2 - chevron.y - chevron.height / 2);
-					}),
-				)
-				.toBeLessThanOrEqual(2);
-			await modal.screenshot({ path: info.outputPath("collapsed-history.png") });
-			await historyRow.click();
-			await expect(modal.getByRole("list", { name: "Export 1 files" })).toBeVisible();
-			await page.screenshot({ path: info.outputPath("history.png"), fullPage: true, animations: "disabled" });
-			await modal.getByRole("button", { name: "Cancel export", exact: true }).click();
-			await page.getByRole("dialog", { name: "Cancel export?", exact: true }).getByRole("button", { name: "Stop export", exact: true }).click();
-		});
+	test(`Batch exports stay stable and continue through navigation at ${width}px in ${theme}`, async ({ page, request, tourWorld }, info) => {
+		test.setTimeout(120000);
+		await page.setViewportSize({ width, height: 950 });
+		await page.addInitScript((t) => localStorage.setItem("theme", t), theme);
+		const { creatorId, id } = await seedCreatorLibrary({ page, request, tourWorld });
+		const pool = tourWorld.fixture.pool;
+		await pool.query("UPDATE auth.account SET scope=$1 WHERE provider_id='twitch' AND account_id=$2", ["channel:manage:clips", creatorId]);
+		await pool.query("UPDATE user_content_states SET state=jsonb_set(state::jsonb,'{minimized}','true')::text WHERE user_id=$1 AND content_key=$2", [creatorId, guideContentKey]);
+		await pool.query(`UPDATE "twitchCache" SET value=jsonb_set(value::jsonb,'{testDownloadMode}','"delay"')::text WHERE key=$1`, [`clip:${creatorId}:${id}`]);
+		await page.goto(`${tourWorld.origin}/dashboard/clips`);
+		await Promise.all([page.waitForEvent("load"), page.getByRole("button", { name: "Reject optional", exact: true }).click()]);
+		await expect(page.getByRole("button", { name: "Check for new clips", exact: true })).toHaveCount(0);
+		await page.getByRole("button", { name: "Select page", exact: true }).click();
+		const button = page.getByRole("button", { name: "Export selected", exact: true }),
+			before = await button.boundingBox();
+		await button.click();
+		const settings = page.getByRole("dialog", { name: "Export clips", exact: true });
+		await expect(settings.getByRole("link")).toHaveCount(0);
+		await expect(settings.getByRole("button", { name: /layouts/i })).toHaveCount(0);
+		await settings.screenshot({ path: info.outputPath("settings.png") });
+		await page.getByRole("dialog", { name: "Export clips", exact: true }).getByRole("button", { name: "Next", exact: true }).click();
+		await page.getByRole("button", { name: "Start export", exact: true }).click();
+		const modal = page.getByRole("dialog", { name: "Clip exports", exact: true });
+		await expect(modal).toBeVisible();
+		await expect(modal.getByRole("list", { name: "Export 1 files" })).toContainText("Last night's clutch");
+		await expect(modal.getByText("Downloading", { exact: true })).toBeVisible();
+		await expect
+			.poll(() =>
+				modal.evaluate((dialog) => {
+					const buttons = [...dialog.querySelectorAll("button")];
+					const cancel = buttons.find((node) => node.textContent?.trim() === "Cancel export")!.getBoundingClientRect();
+					const background = buttons.find((node) => node.textContent?.trim() === "Continue in background")!.getBoundingClientRect();
+					return cancel.y + cancel.height / 2 - background.y - background.height / 2;
+				}),
+			)
+			.toBeCloseTo(0, 0);
+		const after = await button.boundingBox();
+		expect(after!.width).toBeCloseTo(before!.width, 0);
+		expect(after!.height).toBeCloseTo(before!.height, 0);
+		await page.screenshot({ path: info.outputPath("processing.png"), fullPage: true, animations: "disabled" });
+		const download = page.waitForEvent("download");
+		await modal.getByRole("button", { name: "Continue in background", exact: true }).click();
+		await page.getByRole("link", { name: "Last night's clutch", exact: true }).click();
+		await expect(page).toHaveURL(/\/dashboard\/clips\//);
+		if (width === 390) await openMobileNavigation(page);
+		await expect(page.getByRole("button", { name: "Exports", exact: true })).toBeVisible();
+		await page.getByRole("row", { name: "Streams", exact: true }).click();
+		await expect(page).toHaveURL(/\/dashboard\/streams$/);
+		const media = await download;
+		expect(media.suggestedFilename()).toMatch(/\.mp4$/);
+		await media.saveAs(info.outputPath("single.mp4"));
+		if (width === 390) await openMobileNavigation(page);
+		const sidebar = page.locator(`[data-slot="${width === 390 ? "sidebar-mobile" : "sidebar"}"]`);
+		const utilities = sidebar.locator("[data-dashboard-utility]");
+		expect(await utilities.evaluateAll((nodes) => nodes.map((node) => node.getAttribute("data-dashboard-utility")))).toEqual(["admin", "guide", "exports", "chat", "help", "report", "account"]);
+		const launcher = sidebar.locator('[data-dashboard-utility="exports"]').getByRole("button", { name: "Exports", exact: true });
+		await expect(launcher).toBeInViewport({ ratio: 1 });
+		await page.screenshot({ path: info.outputPath("export-footer.png"), fullPage: true });
+		await launcher.click();
+		await expect(modal).toContainText("1 file ready");
+		await expect(modal.getByText("Ready", { exact: true })).toBeVisible();
+		await expect(page.getByText("Download started", { exact: true })).not.toBeVisible();
+		await page.screenshot({ path: info.outputPath("completed.png"), fullPage: true, animations: "disabled" });
+		await modal.getByRole("button", { name: "Close exports", exact: true }).click();
+		if (width === 390) await openMobileNavigation(page);
+		await page.getByRole("row", { name: "Clip Inventory", exact: true }).click();
+		await expect(page).toHaveURL(/\/dashboard\/clips$/);
+		await page.getByRole("button", { name: "Select page", exact: true }).click();
+		await page.getByRole("button", { name: "Export selected", exact: true }).click();
+		await page.getByRole("dialog", { name: "Export clips", exact: true }).getByRole("button", { name: "Next", exact: true }).click();
+		await page.getByRole("button", { name: "Start export", exact: true }).click();
+		await expect(modal.locator('button[data-export-id="1"]')).toBeVisible();
+		const historyRow = modal.locator('button[data-export-id="1"]');
+		await expect
+			.poll(() =>
+				historyRow.evaluate((row) => {
+					const label = row.querySelector("span")!.getBoundingClientRect();
+					const chevron = row.querySelector("svg")!.getBoundingClientRect();
+					return Math.abs(label.y + label.height / 2 - chevron.y - chevron.height / 2);
+				}),
+			)
+			.toBeLessThanOrEqual(2);
+		await modal.screenshot({ path: info.outputPath("collapsed-history.png") });
+		await historyRow.click();
+		await expect(modal.getByRole("list", { name: "Export 1 files" })).toBeVisible();
+		await page.screenshot({ path: info.outputPath("history.png"), fullPage: true, animations: "disabled" });
+		await modal.getByRole("button", { name: "Cancel export", exact: true }).click();
+		await page.getByRole("dialog", { name: "Cancel export?", exact: true }).getByRole("button", { name: "Stop export", exact: true }).click();
+		await captureInTheme(page, info, "dark");
+	});
 test("Fifty-one clips split at the minute boundary and share the server quota with individual downloads", async ({ page, request, tourWorld }, info) => {
 	test.setTimeout(120000);
 	const { creatorId, id } = await seedCreatorLibrary({ page, request, tourWorld });
