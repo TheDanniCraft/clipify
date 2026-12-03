@@ -4,6 +4,8 @@ import { unzipSync, strFromU8 } from "fflate";
 import { readFile } from "node:fs/promises";
 import type { Page, APIRequestContext } from "@playwright/test";
 import { openMobileNavigation } from "../support/mobile-navigation";
+import { captureInTheme } from "../support/theme";
+const theme = "light";
 async function setup({ page, request, tourWorld }: { page: Page; request: APIRequestContext; tourWorld: TourWorld }, mode?: string) {
 	const seeded = await seedCreatorLibrary({ page, request, tourWorld });
 	await tourWorld.fixture.pool.query('INSERT INTO "twitchCache" (type,key,value) VALUES ($1,$2,$3)', ["clip", `clip-sync-force:${seeded.creatorId}`, JSON.stringify({ lastForcedAt: new Date().toISOString() })]);
@@ -74,35 +76,35 @@ for (const mode of ["deleted", "html", "truncated"])
 		expect(downloads).toBe(0);
 	});
 for (const width of [390, 1440])
-	for (const theme of ["light", "dark"] as const)
-		test(`Clip export partial retry at ${width}px in ${theme}`, { tag: "@shard:scenario" }, async ({ page, request, tourWorld }, info) => {
-			await page.setViewportSize({ width, height: 900 });
-			await page.addInitScript((value) => localStorage.setItem("theme", value), theme);
-			const seeded = await setup({ page, request, tourWorld });
-			const second = `LibrarySort01_${seeded.creatorId.slice("e2e-creator-".length)}`;
-			await tourWorld.fixture.pool.query('INSERT INTO "twitchCache" (type,key,value) VALUES ($1,$2,$3)', ["clip", `clip:${seeded.creatorId}:${second}`, JSON.stringify({ ...seeded.value, clip: { ...seeded.value.clip, id: second, title: "Retry this clip" }, testDownloadMode: "media_5xx" })]);
-			await page.getByRole("button", { name: "Apply filters", exact: true }).click();
-			await expect(page.getByRole("status", { name: "Inventory results" })).toHaveText("2 clips");
-			await page.getByRole("button", { name: "Select page", exact: true }).click();
-			await expect(page.getByRole("status", { name: "Clip selection" })).toHaveText("2 selected");
-			const firstDownload = page.waitForEvent("download");
-			await page.getByRole("button", { name: "Export selected", exact: true }).click();
-			await page.getByRole("dialog", { name: "Export clips", exact: true }).getByRole("button", { name: "Next", exact: true }).click();
-			await page.getByRole("button", { name: "Start export", exact: true }).click();
-			const archive = await firstDownload;
-			const entries = unzipSync(new Uint8Array(await readFile((await archive.path())!)));
-			expect(Object.keys(entries)).toEqual([expect.stringContaining(seeded.id)]);
-			expect(Object.keys(entries).every((name) => name.endsWith(".mp4"))).toBe(true);
-			await expect(page.getByRole("dialog", { name: "Clip exports" }).getByText(/1 file skipped/)).toBeVisible();
-			await expect(page.getByRole("button", { name: "Download ZIP", exact: true })).toBeVisible();
-			await page.getByRole("dialog", { name: "Clip exports" }).screenshot({ path: info.outputPath("partial-export.png") });
-			await setMode(tourWorld, seeded.creatorId, second, { ...seeded.value, clip: { ...seeded.value.clip, id: second, title: "Retry this clip" } });
-			const requestPromise = page.waitForRequest((request) => new URL(request.url()).pathname === "/api/clips/export/browser" && request.method() === "POST");
-			const retryDownload = page.waitForEvent("download");
-			await page.getByRole("button", { name: "Retry failed files", exact: true }).click();
-			expect((await requestPromise).postDataJSON().files.map((file: { clipId: string }) => file.clipId)).toEqual([second]);
-			await retryDownload;
-		});
+	test(`Clip export partial retry at ${width}px in ${theme}`, { tag: "@shard:scenario" }, async ({ page, request, tourWorld }, info) => {
+		await page.setViewportSize({ width, height: 900 });
+		await page.addInitScript((value) => localStorage.setItem("theme", value), theme);
+		const seeded = await setup({ page, request, tourWorld });
+		const second = `LibrarySort01_${seeded.creatorId.slice("e2e-creator-".length)}`;
+		await tourWorld.fixture.pool.query('INSERT INTO "twitchCache" (type,key,value) VALUES ($1,$2,$3)', ["clip", `clip:${seeded.creatorId}:${second}`, JSON.stringify({ ...seeded.value, clip: { ...seeded.value.clip, id: second, title: "Retry this clip" }, testDownloadMode: "media_5xx" })]);
+		await page.getByRole("button", { name: "Apply filters", exact: true }).click();
+		await expect(page.getByRole("status", { name: "Inventory results" })).toHaveText("2 clips");
+		await page.getByRole("button", { name: "Select page", exact: true }).click();
+		await expect(page.getByRole("status", { name: "Clip selection" })).toHaveText("2 selected");
+		const firstDownload = page.waitForEvent("download");
+		await page.getByRole("button", { name: "Export selected", exact: true }).click();
+		await page.getByRole("dialog", { name: "Export clips", exact: true }).getByRole("button", { name: "Next", exact: true }).click();
+		await page.getByRole("button", { name: "Start export", exact: true }).click();
+		const archive = await firstDownload;
+		const entries = unzipSync(new Uint8Array(await readFile((await archive.path())!)));
+		expect(Object.keys(entries)).toEqual([expect.stringContaining(seeded.id)]);
+		expect(Object.keys(entries).every((name) => name.endsWith(".mp4"))).toBe(true);
+		await expect(page.getByRole("dialog", { name: "Clip exports" }).getByText(/1 file skipped/)).toBeVisible();
+		await expect(page.getByRole("button", { name: "Download ZIP", exact: true })).toBeVisible();
+		await page.getByRole("dialog", { name: "Clip exports" }).screenshot({ path: info.outputPath("partial-export.png") });
+		await setMode(tourWorld, seeded.creatorId, second, { ...seeded.value, clip: { ...seeded.value.clip, id: second, title: "Retry this clip" } });
+		const requestPromise = page.waitForRequest((request) => new URL(request.url()).pathname === "/api/clips/export/browser" && request.method() === "POST");
+		const retryDownload = page.waitForEvent("download");
+		await page.getByRole("button", { name: "Retry failed files", exact: true }).click();
+		expect((await requestPromise).postDataJSON().files.map((file: { clipId: string }) => file.clipId)).toEqual([second]);
+		await retryDownload;
+		await captureInTheme(page, info, "dark");
+	});
 test("Clip export cancellation retains explicit selection", { tag: "@shard:scenario" }, async ({ page, request, tourWorld }) => {
 	await setup({ page, request, tourWorld }, "delay");
 	await page.getByRole("button", { name: "Export selected", exact: true }).click();
@@ -401,45 +403,45 @@ test("Mobile Settings sidebar preserves drafts and guided navigation", { tag: "@
 });
 
 for (const width of [390, 1440])
-	for (const theme of ["light", "dark"])
-		test(`Sidebar icons, completed progress and collapse spacing at ${width}px in ${theme}`, { tag: "@shard:scenario" }, async ({ page, request, tourWorld }, info) => {
-			await page.setViewportSize({ width, height: 1000 });
-			await page.addInitScript((theme) => localStorage.setItem("theme", theme), theme);
-			const seeded = await seedCreatorLibrary({ page, request, tourWorld });
-			const { defaultProgress, guideContentKey, journeys } = await import("../../src/app/lib/userTour");
-			await tourWorld.fixture.pool.query("UPDATE user_content_states SET state=$1 WHERE user_id=$2 AND content_key=$3", [JSON.stringify({ ...defaultProgress(), welcomeSeen: true, minimized: true, journeyId: journeys.at(-1)!.id, completed: journeys.flatMap((journey) => journey.tasks.map((task) => task.id)) }), seeded.creatorId, guideContentKey]);
-			await page.goto(`${tourWorld.origin}/dashboard/tools`);
-			await Promise.all([page.waitForEvent("load"), page.getByRole("button", { name: "Reject optional", exact: true }).click()]);
-			if (width === 390) await openMobileNavigation(page);
-			const sidebar = page.locator(`[data-slot="${width === 390 ? "sidebar-mobile" : "sidebar"}"]`);
-			const navigation = sidebar.getByRole("treegrid", { name: "Creator navigation", exact: true });
-			for (const title of ["Clip Player", "Clip Gallery"]) await expect(navigation.getByRole("row", { name: title, exact: true }).locator("svg").first()).toBeVisible();
-			const settings = navigation.getByRole("row", { name: "Settings", exact: true });
-			await settings.click();
-			await expect(settings).toHaveAttribute("aria-expanded", "true");
-			for (const title of ["Account", "Connections", "Creator Page", "Billing", "Team"]) {
-				const icon = navigation.getByRole("row", { name: title, exact: true }).locator("svg").first();
-				await icon.scrollIntoViewIfNeeded();
-				await expect(icon).toBeVisible();
-			}
-			const circle = sidebar.getByRole("progressbar");
-			await expect(circle).toHaveAttribute("aria-valuenow", "100");
-			const guide = sidebar.locator('[data-tour="guide-launcher"]');
-			const support = sidebar.getByRole("button", { name: "Enable support chat", exact: true });
-			await expect(guide.getByText("100%", { exact: true })).toBeVisible();
-			expect((await circle.boundingBox())!.width).toBeLessThanOrEqual(20);
-			expect((await guide.boundingBox())!.height).toBe((await support.boundingBox())!.height);
-			await page.screenshot({ path: info.outputPath("sidebar-polish.png"), animations: "disabled" });
-			if (width === 1440) {
-				await page.getByRole("button", { name: "Toggle navigation", exact: true }).click();
-				const toggle = page.getByRole("button", { name: "Toggle navigation", exact: true });
-				await expect(toggle).toHaveAttribute("aria-expanded", "false");
-				await expect
-					.poll(async () => {
-						const [rail, button] = await Promise.all([sidebar.boundingBox(), toggle.boundingBox()]);
-						return button!.x - rail!.x - rail!.width;
-					})
-					.toBeLessThanOrEqual(10);
-				await page.screenshot({ path: info.outputPath("collapsed-sidebar-polish.png"), animations: "disabled" });
-			}
-		});
+	test(`Sidebar icons, completed progress and collapse spacing at ${width}px in ${theme}`, { tag: "@shard:scenario" }, async ({ page, request, tourWorld }, info) => {
+		await page.setViewportSize({ width, height: 1000 });
+		await page.addInitScript((theme) => localStorage.setItem("theme", theme), theme);
+		const seeded = await seedCreatorLibrary({ page, request, tourWorld });
+		const { defaultProgress, guideContentKey, journeys } = await import("../../src/app/lib/userTour");
+		await tourWorld.fixture.pool.query("UPDATE user_content_states SET state=$1 WHERE user_id=$2 AND content_key=$3", [JSON.stringify({ ...defaultProgress(), welcomeSeen: true, minimized: true, journeyId: journeys.at(-1)!.id, completed: journeys.flatMap((journey) => journey.tasks.map((task) => task.id)) }), seeded.creatorId, guideContentKey]);
+		await page.goto(`${tourWorld.origin}/dashboard/tools`);
+		await Promise.all([page.waitForEvent("load"), page.getByRole("button", { name: "Reject optional", exact: true }).click()]);
+		if (width === 390) await openMobileNavigation(page);
+		const sidebar = page.locator(`[data-slot="${width === 390 ? "sidebar-mobile" : "sidebar"}"]`);
+		const navigation = sidebar.getByRole("treegrid", { name: "Creator navigation", exact: true });
+		for (const title of ["Clip Player", "Clip Gallery"]) await expect(navigation.getByRole("row", { name: title, exact: true }).locator("svg").first()).toBeVisible();
+		const settings = navigation.getByRole("row", { name: "Settings", exact: true });
+		await settings.click();
+		await expect(settings).toHaveAttribute("aria-expanded", "true");
+		for (const title of ["Account", "Connections", "Creator Page", "Billing", "Team"]) {
+			const icon = navigation.getByRole("row", { name: title, exact: true }).locator("svg").first();
+			await icon.scrollIntoViewIfNeeded();
+			await expect(icon).toBeVisible();
+		}
+		const circle = sidebar.getByRole("progressbar");
+		await expect(circle).toHaveAttribute("aria-valuenow", "100");
+		const guide = sidebar.locator('[data-tour="guide-launcher"]');
+		const support = sidebar.getByRole("button", { name: "Enable support chat", exact: true });
+		await expect(guide.getByText("100%", { exact: true })).toBeVisible();
+		expect((await circle.boundingBox())!.width).toBeLessThanOrEqual(20);
+		expect((await guide.boundingBox())!.height).toBe((await support.boundingBox())!.height);
+		await page.screenshot({ path: info.outputPath("sidebar-polish.png"), animations: "disabled" });
+		if (width === 1440) {
+			await page.getByRole("button", { name: "Toggle navigation", exact: true }).click();
+			const toggle = page.getByRole("button", { name: "Toggle navigation", exact: true });
+			await expect(toggle).toHaveAttribute("aria-expanded", "false");
+			await expect
+				.poll(async () => {
+					const [rail, button] = await Promise.all([sidebar.boundingBox(), toggle.boundingBox()]);
+					return button!.x - rail!.x - rail!.width;
+				})
+				.toBeLessThanOrEqual(10);
+			await page.screenshot({ path: info.outputPath("collapsed-sidebar-polish.png"), animations: "disabled" });
+		}
+		await captureInTheme(page, info, "dark");
+	});

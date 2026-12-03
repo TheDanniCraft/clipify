@@ -10,13 +10,9 @@ Feature: Browser playlist drag keeps the intended shared resource revision
     When the owner follows Manage from the linked overlay settings
     Then the owned playlist editor shows its saved name and both clips
 
-  Scenario: Quick playlist edits stay in the overlay settings
+  Scenario: Quick playlist edits stay in the overlay settings and preserve the dragged order
     Given a native playlist editor contains two saved clips for dragging
     When the owner opens quick editing from the linked overlay settings
     Then the owned playlist opens in an inline dialog without leaving overlay settings
-
-  Scenario: Quick playlist drag preserves the saved item order
-    Given a native playlist editor contains two saved clips for dragging
-    When the owner opens quick editing from the linked overlay settings
-    And the owner drags the first clip below the second and drops it
+    When the owner drags the first clip below the second and drops it
     Then the quick-edited order saves and appears in the full playlist editor

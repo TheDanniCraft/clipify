@@ -80,7 +80,7 @@
       "devDependencies": {
         "@effect/sql-sqlite-node": "4.1.5",
         "@electric-sql/pglite": "^0.6.0",
-        "@fast-check/jest": "^2.3.0",
+        "@fast-check/jest": "^3.0.0",
         "@modelcontextprotocol/client": "2.4.0",
         "@playwright/test": "^1.65.1",
         "@sentry/bun": "11.18.0",
@@ -402,7 +402,7 @@
 
     "@eslint/plugin-kit": ["@eslint/plugin-kit@0.7.3", "", { "dependencies": { "@eslint/core": "^1.2.1", "levn": "^0.4.1" } }, "sha512-IkO+/KEUvwbVpiURZg+P7zF74z5Jxe0UgJxVni+RtoHQ6IZieXaO02kmadomap/q+l6bc/jdPGGqTjhuZnuz1Q=="],
 
-    "@fast-check/jest": ["@fast-check/jest@2.3.0", "", { "dependencies": { "fast-check": "^3.0.0 || ^4.0.0" }, "peerDependencies": { "@fast-check/worker": ">=0.0.7 <0.7.0", "@jest/expect": ">=28.0.0", "@jest/globals": ">=25.5.2" }, "optionalPeers": ["@fast-check/worker", "@jest/expect"] }, "sha512-JBh3xE686u0vkYOLcWeQfrdJBZbfF7eHsEIidtHSuxyYWQC6ZqLgtdAe1Q6pdHAiRha8rI9dAyla5FPcM9HyCw=="],
+    "@fast-check/jest": ["@fast-check/jest@3.0.0", "", { "dependencies": { "fast-check": "^4.10.3 || >=5.0.0-alpha <5.0.0 || ^5.0.0" }, "peerDependencies": { "@fast-check/worker": ">=0.7.0 <0.8.0", "@jest/expect": ">=28.0.0", "@jest/globals": ">=25.5.2" }, "optionalPeers": ["@fast-check/worker", "@jest/expect"] }, "sha512-Qv9nXCJv1xQYA7ruHtznuJW5VkQ/ObDbnw2FSkzEXjNWZ3rbFp4vGk18mFqVdGiBhQnzkeL8BJkBw538rpA8eg=="],
 
     "@floating-ui/core": ["@floating-ui/core@1.8.0", "", { "dependencies": { "@floating-ui/utils": "^0.2.12" } }, "sha512-0CIZ5itps/8x7BG8dEIhs53BvCUH2PCoogtakwRTut+Arm58sJooJ0AuZhLw2HJYIR5cMLNPBSS728sPho2khQ=="],
 
