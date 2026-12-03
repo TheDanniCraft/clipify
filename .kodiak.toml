@@ -1,0 +1,21 @@
+# Kodiak merge queue: https://kodiakhq.com/docs/config-reference
+# GitHub's merge queue is unavailable for this user-owned repository. Kodiak merges pull requests
+# labelled `automerge` one at a time: it updates the first queued pull request with master, waits
+# for its required checks and squash-merges it, so complete CI runs for one candidate at a time.
+version = 1
+
+[merge]
+automerge_label = "automerge"
+method = "squash"
+# A queued pull request that is already up to date and green merges first, without a new run.
+prioritize_ready_to_merge = true
+# The squash commit keeps the Gitmoji pull request title, its number and its description.
+message.title = "pull_request_title"
+message.include_pr_number = true
+message.body = "pull_request_body"
+message.strip_html_comments = true
+
+[update]
+# Renovate regenerates its own lockfile: Kodiak never updates its branches. A behind Renovate
+# pull request leaves the queue until Renovate rebases it (on conflict, or its rebase checkbox).
+ignored_usernames = ["renovate"]
