@@ -11,9 +11,10 @@ export type MemberAccessInput = { creatorId: string; subject: string };
 /**
  * The Clipify permissions a person who signed in to this application holds for
  * its creator. accessPath is null when they have none; team members other than
- * the owner count only while the creator has Pro.
+ * the owner count only while the creator has Pro. Clipify admins ("admin")
+ * hold every permission for every creator.
  */
-export type MemberAccessResult = { creatorId: string; subject: string; accessPath: "owner" | "direct" | null; permissions: string[] };
+export type MemberAccessResult = { creatorId: string; subject: string; accessPath: "owner" | "direct" | "admin" | null; permissions: string[] };
 export type ClipifyClientOptions = { baseUrl: string; clientId: string; clientSecret: string; fetch?: typeof fetch; timeoutMs?: number; allowInsecureHttp?: boolean };
 export class ClipifySdkError extends Error {
 	constructor(
@@ -207,7 +208,7 @@ export function createClipifyClient(options: ClipifyClientOptions) {
 			"get_member_access",
 			input,
 			(value, creatorId): MemberAccessResult => {
-				if (!record(value) || value.creatorId !== creatorId || value.subject !== input.subject || (value.accessPath !== null && value.accessPath !== "owner" && value.accessPath !== "direct") || !Array.isArray(value.permissions) || value.permissions.length > 200 || !value.permissions.every((permission) => typeof permission === "string" && /^[a-z-]+:[a-z-]+$/.test(permission))) throw new ClipifySdkError("INVALID_RESPONSE");
+				if (!record(value) || value.creatorId !== creatorId || value.subject !== input.subject || (value.accessPath !== null && value.accessPath !== "owner" && value.accessPath !== "direct" && value.accessPath !== "admin") || !Array.isArray(value.permissions) || value.permissions.length > 200 || !value.permissions.every((permission) => typeof permission === "string" && /^[a-z-]+:[a-z-]+$/.test(permission))) throw new ClipifySdkError("INVALID_RESPONSE");
 				return value as MemberAccessResult;
 			},
 			request,

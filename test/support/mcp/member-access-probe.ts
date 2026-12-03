@@ -34,7 +34,7 @@ async function main() {
 				.join("; ");
 			return { id: body.user.id as string, cookie };
 		}
-		const [owner, manager, analyst, outsider, stranger] = await Promise.all(["owner", "manager", "analyst", "outsider", "stranger"].map(account));
+		const [owner, manager, analyst, outsider, stranger, admin] = await Promise.all(["owner", "manager", "analyst", "outsider", "stranger", "admin"].map(account));
 
 		// The creator: an organization with its owner and two team members.
 		const creatorId = "41245072";
@@ -47,6 +47,13 @@ async function main() {
 			{ id: randomUUID(), organizationId, userId: manager.id, role: "content-manager", createdAt: new Date() },
 			{ id: randomUUID(), organizationId, userId: analyst.id, role: "analyst", createdAt: new Date() },
 		]);
+
+		// A Clipify admin: their own linked creator account has the Admin role.
+		const adminCreatorId = "50000001";
+		await fixture.db.insert(domain.usersTable).values({ id: adminCreatorId, email: "admin-creator@example.invalid", username: "clipifyadmin", avatar: "", role: Role.Admin, plan: Plan.Free });
+		await fixture.db.insert(schema.organization).values({ id: `creator:${adminCreatorId}`, name: "clipifyadmin", slug: `creator-${adminCreatorId}`, createdAt: new Date(), metadata: JSON.stringify({ kind: "creator" }) });
+		await fixture.db.insert(domain.creatorAccountsTable).values({ organizationId: `creator:${adminCreatorId}`, creatorId: adminCreatorId });
+		await fixture.db.insert(domain.creatorIdentityLinksTable).values({ creatorId: adminCreatorId, authUserId: admin.id, source: "twitch_onboarding" });
 
 		// A provisioned connected app: a machine client linked to its sign-in client.
 		const appClientId = "awards-app";
@@ -89,7 +96,7 @@ async function main() {
 			const token = await request("/oauth2/token", { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ grant_type: "authorization_code", client_id: identityClientId, redirect_uri: callback, code, code_verifier: verifier, resource }) });
 			assert.equal(token.status, 200, await token.clone().text());
 		}
-		await Promise.all([owner, manager, analyst, outsider].map(signIn));
+		await Promise.all([owner, manager, analyst, outsider, admin].map(signIn));
 
 		// The same path the gateway takes for get_member_access.
 		const { withConnectedAppGrant } = await import("@/server/connected-apps/storage");
@@ -114,12 +121,21 @@ async function main() {
 		// Never signed in to this app: the app may not ask about them.
 		assert.equal(await code(check(stranger.id)), "SUBJECT_NOT_SIGNED_IN");
 
+		// A Clipify admin holds every permission without being on the team.
+		const adminAccess = await check(admin.id);
+		assert.equal(adminAccess.accessPath, "admin");
+		assert.deepEqual([...adminAccess.permissions].sort(), [...STANDARD_ROLES.owner].sort());
+
 		// Team members count only while the creator has Pro; the owner always does.
 		await fixture.db.update(domain.usersTable).set({ plan: Plan.Free }).where(eq(domain.usersTable.id, creatorId));
 		const freeOwner = await check(owner.id);
 		assert.equal(freeOwner.accessPath, "owner");
 		assert.ok(freeOwner.permissions.length > 0);
 		assert.deepEqual(await check(manager.id), { creatorId, subject: manager.id, accessPath: null, permissions: [] });
+		assert.equal((await check(admin.id)).accessPath, "admin");
+		// A disabled admin account loses it.
+		await fixture.db.update(domain.usersTable).set({ disabled: true }).where(eq(domain.usersTable.id, adminCreatorId));
+		assert.deepEqual(await check(admin.id), { creatorId, subject: admin.id, accessPath: null, permissions: [] });
 
 		// Another creator: the app's grant does not cover it.
 		assert.equal(await code(withConnectedAppGrant({ clientId: appClientId, creatorId: "99999999", operation: "get_member_access" }, () => readConnectedMemberAccess(appClientId, "99999999", owner.id))), "ACCESS_DENIED");
@@ -127,7 +143,7 @@ async function main() {
 		await fixture.db.update(domain.connectedAppGrantsTable).set({ revokedAt: new Date() }).where(eq(domain.connectedAppGrantsTable.id, grant.id));
 		assert.equal(await code(check(owner.id)), "ACCESS_DENIED");
 
-		console.log(JSON.stringify({ owner: true, teamRoles: true, outsider: true, strangerRefused: true, proRule: true, otherCreatorRefused: true, revokedRefused: true }));
+		console.log(JSON.stringify({ owner: true, teamRoles: true, outsider: true, strangerRefused: true, admin: true, proRule: true, otherCreatorRefused: true, revokedRefused: true }));
 	} finally {
 		await (await import("@/db/client")).dbPool.end();
 		await fixture.close();

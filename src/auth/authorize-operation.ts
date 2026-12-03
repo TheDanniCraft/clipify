@@ -3,7 +3,8 @@ import "server-only";
 import { and, eq, inArray } from "drizzle-orm";
 import { member as authMemberTable, organizationRole as authOrganizationRoleTable } from "@/db/auth-schema";
 import { db, type QueryClient } from "@/db/client";
-import { agencyCreatorLinksTable, creatorAccountsTable, usersTable } from "@/db/schema";
+import { agencyCreatorLinksTable, creatorAccountsTable, creatorIdentityLinksTable, usersTable } from "@/db/schema";
+import { Role } from "@/app/lib/types";
 import { resolveUserEntitlements } from "@lib/entitlements";
 import { resolveAgencyAccess } from "@/server/agencies/access";
 import { authorize, resolveDirectAccessGrant, type AuthorizationDecision } from "./authorize";
@@ -190,7 +191,7 @@ export async function listAuthorizedCreatorOperations(input: { permission: Permi
  * direct team members their role's permissions while the creator has Pro.
  * Agency access needs an agency context and is not resolved here.
  */
-export async function resolveCreatorMemberPermissions(input: { creatorId: string; authUserId: string; now?: Date; client?: QueryClient }): Promise<{ accessPath: "owner" | "direct" | null; permissions: Permission[] }> {
+export async function resolveCreatorMemberPermissions(input: { creatorId: string; authUserId: string; now?: Date; client?: QueryClient }): Promise<{ accessPath: "owner" | "direct" | "admin" | null; permissions: Permission[] }> {
 	const client = input.client ?? db;
 	const none = { accessPath: null, permissions: [] as Permission[] };
 	const [accountRows, creatorRows] = await Promise.all([client.select().from(creatorAccountsTable).where(eq(creatorAccountsTable.creatorId, input.creatorId)).limit(1), client.select().from(usersTable).where(eq(usersTable.id, input.creatorId)).limit(1)]);
@@ -202,6 +203,9 @@ export async function resolveCreatorMemberPermissions(input: { creatorId: string
 		.from(authMemberTable)
 		.where(and(eq(authMemberTable.organizationId, account.organizationId), eq(authMemberTable.userId, input.authUserId)))
 		.limit(1);
+	// Clipify admins may view every creator's account (admin view), so they hold
+	// every permission, like the owner, regardless of team membership or Pro.
+	if (membership?.role !== "owner" && (await isActiveClipifyAdmin(input.authUserId, client))) return { accessPath: "admin", permissions: [...PERMISSIONS] };
 	if (!membership) return none;
 	const owner = membership.role === "owner";
 	const access = resolveDirectAccessGrant({ owner, activeMember: true, memberPermissions: await rolePermissions(account.organizationId, membership.role, client), ownerPermissions: STANDARD_ROLES.owner });
@@ -223,4 +227,10 @@ export async function resolveCreatorMemberPermissions(input: { creatorId: string
 	);
 	if (!permissions.length) return none;
 	return { accessPath: owner ? "owner" : "direct", permissions };
+}
+
+/** Whether the auth user is linked to an active, enabled Clipify admin account. */
+async function isActiveClipifyAdmin(authUserId: string, client: QueryClient) {
+	const [admin] = await client.select({ role: usersTable.role, disabled: usersTable.disabled, status: creatorAccountsTable.status }).from(creatorIdentityLinksTable).innerJoin(usersTable, eq(usersTable.id, creatorIdentityLinksTable.creatorId)).innerJoin(creatorAccountsTable, eq(creatorAccountsTable.creatorId, creatorIdentityLinksTable.creatorId)).where(eq(creatorIdentityLinksTable.authUserId, authUserId)).limit(1);
+	return !!admin && admin.role === Role.Admin && !admin.disabled && admin.status === "active";
 }

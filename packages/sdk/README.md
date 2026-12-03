@@ -59,13 +59,14 @@ hold for the granted creator, using the `sub` of their Clipify identity:
 
 ```ts
 const access = await client.access.check({ creatorId, subject: identity.sub });
-// access.accessPath: "owner" | "direct" | null
+// access.accessPath: "owner" | "direct" | "admin" | null
 // access.permissions: e.g. ["creator:read", "gallery:update", ...]
 ```
 
 The answer uses the creator's own Clipify team: the owner holds every
-permission, and team members hold their role's permissions while the creator
-has Pro. Map each feature of the application to the Clipify permission that
+permission, team members hold their role's permissions while the creator
+has Pro, and Clipify admins ("admin") hold every permission for every creator.
+Map each feature of the application to the Clipify permission that
 best matches it, and check again regularly so that removing someone in Clipify
 takes effect. Clipify answers only for people who signed in to this
 application; anyone else is refused with `SUBJECT_NOT_SIGNED_IN`. No separate
