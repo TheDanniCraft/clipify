@@ -343,8 +343,11 @@ owner from those business-control scenarios.
 The authority catalogue scenarios in `mcp-support/read_authority.feature` and
 `mcp-support/mutation_authority.feature` execute only in the native workflow owner.
 Their 110 read cases and 83 mutation cases replace the duplicate Jest catalogues;
-BDD/ATDD/TDD traceability points to that one execution. Genuine UI scenarios remain
-browser-owned. `scripts/test-execution.cjs` supplies the shared ownership patterns
+BDD/ATDD/TDD traceability points to that one execution. Every other MCP support
+feature that runs probes without a page or the shared Next server, and the in-process
+BDD `auth-engine-rewrite.feature`, is native-owned too. Genuine UI scenarios remain
+browser-owned: a new MCP support feature that drives a page or calls the shared
+server must be added to `browserMcpSupportFeatures`. `scripts/test-execution.cjs` supplies the shared ownership patterns
 and timing classification to both local runners and CI.
 
 Browser scheduling uses recent successful CI timings, with
