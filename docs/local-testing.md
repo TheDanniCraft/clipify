@@ -115,6 +115,12 @@ replace the URL with an application database. Native cases create and remove
 unique databases through `test/support/mcp/postgres.ts`; schema templates only
 accelerate their initialization and are not shared mutable test data.
 
+Browser cases that use the `tourWorld` fixture share one production server and
+one disposable database per Playwright worker. Before each case receives its world,
+every table is truncated, so each case still starts from an empty schema. A case
+that asserts process-wide server state, such as the live overlay socket count,
+sets `test.use({ tourIsolation: "test" })` to keep its own server and database.
+
 ## Native and Jest environment
 
 Use a separate shell from browser tests. Browser-only values such as
@@ -350,7 +356,7 @@ coverage and browser lanes retain their complete inventories and thresholds.
 New scenarios and files receive equal estimates based on measured peers in their suite, and are spread across shards where fixture independence allows. The next complete successful run supplies their actual durations; every subsequent plan recalculates both placement and shard count. Serial/shared fixtures remain atomic. The checked-in browser baseline includes successful acceptance, ATDD and compliance timings from run42117799101; it is scheduling data, never passing evidence for a changed commit.
 
 Mark a feature or Playwright case `@shard:scenario` only after verifying that every scenario owns an
-independent fixture. The guide feature and the per-case database/server recovery and brand-settings suites have that property; the guide's former 12.7-minute
+independent fixture. The guide feature and the recovery and brand-settings suites have that property; the guide's former 12.7-minute
 file can therefore split across workers. Other files stay grouped to preserve
 shared setup. Every planned selector is resolved through Playwright before running.
 The final gate verifies that reports from all four browser projects cover the complete current
