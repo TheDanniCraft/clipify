@@ -7,6 +7,8 @@ on:
   merge_group:
   push:
     branches: [master]
+  # Master pushes may reuse a verified identical pull request run; a manual dispatch always runs in full.
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -20,16 +22,71 @@ jobs:
   changes:
     name: 🔎 Detect changed areas
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
     outputs:
       runner: ${{ steps.filter.outputs.runner }}
       full: ${{ steps.mode.outputs.full }}
+      reused: ${{ steps.reuse.outputs.reused == 'true' }}
     steps:
       - name: 📥 Check out repository
         uses: actions/checkout@v7
+      - name: ♻️ Verify reusable pull request validation
+        id: reuse
+        if: github.event_name == 'push'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/verify-master-reuse.mjs
+      - name: 💾 Carry the reused run's scheduling history to master
+        if: steps.reuse.outputs.reused == 'true'
+        continue-on-error: true
+        uses: actions/download-artifact@v8
+        with:
+          pattern: "*timing-history"
+          merge-multiple: true
+          path: .cache/test/
+          run-id: ${{ steps.reuse.outputs.run_id }}
+          github-token: ${{ github.token }}
+      - uses: actions/cache/save@v6
+        if: steps.reuse.outputs.reused == 'true' && hashFiles('.cache/test/browser-durations.json') != ''
+        continue-on-error: true
+        with:
+          path: .cache/test/browser-durations.json
+          key: ${{ runner.os }}-browser-durations-${{ github.run_id }}-${{ github.run_attempt }}
+      - uses: actions/cache/save@v6
+        if: steps.reuse.outputs.reused == 'true' && hashFiles('.cache/test/workflow-durations.json') != ''
+        continue-on-error: true
+        with:
+          path: .cache/test/workflow-durations.json
+          key: ${{ runner.os }}-workflow-durations-${{ github.run_id }}-${{ github.run_attempt }}
+      - uses: actions/cache/save@v6
+        if: steps.reuse.outputs.reused == 'true' && hashFiles('.cache/test/runner-durations.json') != ''
+        continue-on-error: true
+        with:
+          path: .cache/test/runner-durations.json
+          key: ${{ runner.os }}-runner-durations-${{ github.run_id }}-${{ github.run_attempt }}
       - name: 🔎 Select validation mode
         id: mode
         run: |
           node -e "const fs=require('node:fs');const {fullValidationRequired}=require('./scripts/test-execution.cjs');const event=JSON.parse(fs.readFileSync(process.env.GITHUB_EVENT_PATH,'utf8'));fs.appendFileSync(process.env.GITHUB_OUTPUT,'full='+fullValidationRequired(event,process.env.GITHUB_EVENT_NAME)+'\n');"
+      # Names the commit this run checks out (the test merge for pull requests) so a later master
+      # push can verify it against GitHub's own record of that commit before reusing this result.
+      - name: 🧾 Record tested source
+        if: github.event_name == 'pull_request'
+        env:
+          FULL: ${{ steps.mode.outputs.full }}
+        run: |
+          mkdir -p test-results
+          node -e "require('node:fs').writeFileSync('test-results/tested-source.json',JSON.stringify({sha:process.env.GITHUB_SHA,full:process.env.FULL==='true',imageOS:process.env.ImageOS,imageVersion:process.env.ImageVersion}))"
+      - name: 📦 Upload tested source
+        if: github.event_name == 'pull_request'
+        uses: actions/upload-artifact@v7
+        with:
+          name: tested-source
+          path: test-results/tested-source.json
+          retention-days: 14
 
       - name: 🔎 Detect Runner changes
         id: filter
@@ -152,7 +209,7 @@ jobs:
 
   draft-tests:
     name: 🧪 Scoped draft checks
-    if: needs.changes.outputs.full != 'true'
+    if: needs.changes.outputs.full != 'true' && needs.changes.outputs.reused != 'true'
     runs-on: ubuntu-latest
     needs: [deps, changes, distro-debs]
     env:
@@ -205,7 +262,7 @@ jobs:
 
   browser-build:
     name: 🏗️ Shared browser build
-    if: needs.changes.outputs.full == 'true'
+    if: needs.changes.outputs.full == 'true' && needs.changes.outputs.reused != 'true'
     runs-on: ubuntu-latest
     needs: [deps, changes]
     env:
@@ -242,7 +299,7 @@ jobs:
 
   test:
     name: 🧪 Test
-    if: ${{ !cancelled() && needs.changes.outputs.full == 'true' }}
+    if: ${{ !cancelled() && needs.changes.outputs.full == 'true' && needs.changes.outputs.reused != 'true' }}
     runs-on: ubuntu-latest
     needs: [deps, changes, coverage-lanes, browser-tests, draft-tests, runner, runner-coverage, validation-plan, connected-apps]
     env:
@@ -323,6 +380,15 @@ jobs:
         with:
           path: .cache/test/workflow-durations.json
           key: ${{ runner.os }}-workflow-durations-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: 📦 Share scheduling history for a reused master push
+        continue-on-error: true
+        uses: actions/upload-artifact@v7
+        with:
+          name: timing-history
+          path: |
+            .cache/test/browser-durations.json
+            .cache/test/workflow-durations.json
+          retention-days: 14
       - name: 📊 Report queue, setup and test execution time
         continue-on-error: true
         env:
@@ -337,8 +403,9 @@ jobs:
 
   lint:
     name: 🧹 Lint
+    if: needs.changes.outputs.reused != 'true'
     runs-on: ubuntu-latest
-    needs: deps
+    needs: [deps, changes]
     steps:
       - name: 📥 Check out repository
         uses: actions/checkout@v7
@@ -362,8 +429,9 @@ jobs:
 
   typecheck:
     name: 🔎 Typecheck
+    if: needs.changes.outputs.reused != 'true'
     runs-on: ubuntu-latest
-    needs: deps
+    needs: [deps, changes]
     steps:
       - name: 📥 Check out repository
         uses: actions/checkout@v7
@@ -387,15 +455,17 @@ jobs:
 
   format:
     name: 🎨 Format
+    if: needs.changes.outputs.reused != 'true'
     runs-on: ubuntu-latest
-    needs: deps
+    needs: [deps, changes]
     steps:
       - name: 📥 Check out repository
         uses: actions/checkout@v7
         with:
           # Check the files introduced by the latest atomic change without forcing
-          # a repository-wide rewrite of legacy formatting debt.
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          # a repository-wide rewrite of legacy formatting debt. A pull request checks out
+          # its test merge, so HEAD^ is master and the file set equals the squash commit's;
+          # a master push can then reuse this result without checking fewer files.
           fetch-depth: 2
 
       - name: 🟢 Set up Bun
@@ -417,7 +487,7 @@ jobs:
 
   validation-plan:
     name: 🔀 Plan test execution
-    if: needs.changes.outputs.full == 'true'
+    if: needs.changes.outputs.full == 'true' && needs.changes.outputs.reused != 'true'
     runs-on: ubuntu-latest
     needs: [deps, changes]
     outputs:
@@ -500,7 +570,7 @@ jobs:
 
   coverage-lanes:
     name: 🧪 Coverage (${{ matrix.lane }})
-    if: needs.changes.outputs.full == 'true'
+    if: needs.changes.outputs.full == 'true' && needs.changes.outputs.reused != 'true'
     runs-on: ubuntu-latest
     needs: [deps, changes, validation-plan, distro-debs]
     strategy:
@@ -606,7 +676,7 @@ jobs:
           retention-days: 30
 
   browser-tests:
-    if: needs.changes.outputs.full == 'true'
+    if: needs.changes.outputs.full == 'true' && needs.changes.outputs.reused != 'true'
     name: 🌐 Browser tests (${{ matrix.label }})
     runs-on: ubuntu-latest
     needs: [deps, changes, browser-build, validation-plan, distro-debs]
@@ -763,8 +833,9 @@ jobs:
 
   build:
     name: 🏗️ Build
+    if: needs.changes.outputs.reused != 'true'
     runs-on: ubuntu-latest
-    needs: deps
+    needs: [deps, changes]
     steps:
       - name: 📥 Check out repository
         uses: actions/checkout@v7
@@ -805,7 +876,7 @@ jobs:
     name: 🏃 Runner tests (${{ matrix.label }})
     runs-on: ubuntu-latest
     needs: [changes, deps, validation-plan, distro-debs]
-    if: needs.changes.outputs.runner == 'true' && needs.changes.outputs.full == 'true'
+    if: needs.changes.outputs.runner == 'true' && needs.changes.outputs.full == 'true' && needs.changes.outputs.reused != 'true'
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.validation-plan.outputs.runner_matrix) }}
@@ -873,7 +944,7 @@ jobs:
     name: 🏃 Runner coverage gate
     runs-on: ubuntu-latest
     needs: [changes, deps, runner]
-    if: needs.changes.outputs.runner == 'true' && needs.changes.outputs.full == 'true'
+    if: needs.changes.outputs.runner == 'true' && needs.changes.outputs.full == 'true' && needs.changes.outputs.reused != 'true'
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -914,6 +985,12 @@ jobs:
           path: .cache/test/runner-durations.json
           key: ${{ runner.os }}-runner-durations-${{ github.run_id }}-${{ github.run_attempt }}
       - uses: actions/upload-artifact@v7
+        continue-on-error: true
+        with:
+          name: runner-timing-history
+          path: .cache/test/runner-durations.json
+          retention-days: 14
+      - uses: actions/upload-artifact@v7
         with:
           name: runner-native-coverage
           path: packages/runner/coverage/runner-feature/
@@ -921,7 +998,9 @@ jobs:
 
   runner-manifest:
     name: 📋 Verify Runner manifest extraction
+    if: needs.changes.outputs.reused != 'true'
     runs-on: ubuntu-latest
+    needs: [changes]
     steps:
       - name: 📋 Test scratch-image manifest extraction
         run: |
@@ -937,7 +1016,7 @@ jobs:
 
   connected-apps:
     name: 🔌 Connected application containers
-    if: ${{ needs.changes.outputs.full == 'true' }}
+    if: ${{ needs.changes.outputs.full == 'true' && needs.changes.outputs.reused != 'true' }}
     needs: [changes, deps]
     runs-on: ubuntu-latest
     steps:

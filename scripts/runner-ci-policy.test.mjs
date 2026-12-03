@@ -9,7 +9,7 @@ const ci = yaml.parse(readFileSync(".github/workflows/ci.yml", "utf8"));
 const native = yaml.parse(readFileSync(".github/workflows/runner-native.yml", "utf8"));
 const guard = ci.jobs.test.steps.find((step) => step.name?.includes("Require complete validation"));
 test("complete Test gate skips scoped drafts instead of failing them", () => {
-	assert.equal(ci.jobs.test.if, "${{ !cancelled() && needs.changes.outputs.full == 'true' }}");
+	assert.equal(ci.jobs.test.if, "${{ !cancelled() && needs.changes.outputs.full == 'true' && needs.changes.outputs.reused != 'true' }}");
 });
 for (const field of ["COVERAGE", "BROWSER", "CONNECTED_APPS"]) {
 	test(`mandatory Test gate retains its existing ${field} refusal`, () => {

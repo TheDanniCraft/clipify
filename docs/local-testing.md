@@ -391,6 +391,27 @@ must pass complete validation, coverage, type checks, lint, build and applicable
 platform journeys before a squash merge. The Gitmoji PR-title check is mandatory
 and title edits do not restart the expensive pipeline.
 
+A master push reuses a pull request's complete CI result only when
+`scripts/verify-master-reuse.mjs` proves the same source and execution inputs were
+already validated. The pushed commit must be the single-parent squash of exactly one
+same-repository pull request, added by a non-forced push directly on its parent. A
+successful `pull_request` run for that head must have passed the merged `🧪 Test` gate
+(complete, not draft-scoped) within the last 24 hours on the same runner image version.
+Each pull request run uploads `tested-source`, naming the test merge commit it checked
+out. The verifier reads that commit from GitHub, not from the artifact. Its tree must
+equal the pushed tree, its first parent must be the pushed commit's parent (no other
+commit landed in between), and its second parent must be the merged head. Tree
+equality covers the workflows, scripts, lockfiles and patches. Of the inputs outside
+the tree, the runner image version is compared directly. Moving action tags, the
+`latest` Bun release, package mirrors, secrets, external services and the date are
+accepted for at most 24 hours, the age limit on the reused run. Master has no scheduled
+run, so it never turns red on its own. Every ready pull request still runs complete CI
+on its merge with current master, so such drift surfaces on the next pull request,
+and a manual `workflow_dispatch` runs complete master validation on demand. When any
+check fails, master runs complete CI as before. A reused push
+records the run in its job summary, still refreshes the dependency and package
+caches, and carries that run's scheduling timings to master.
+
 GitHub's merge queue is unavailable for this user-owned repository. The `ci.yml` and
 `pr-title.yml` `merge_group` triggers stay dormant and cost nothing; they take effect
 if the repository moves to an organization. Instead, [Kodiak](https://kodiakhq.com)
