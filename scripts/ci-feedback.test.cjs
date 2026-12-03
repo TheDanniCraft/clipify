@@ -109,6 +109,27 @@ test("merge queue groups run complete validation and every workflow behind a req
 	assert.equal(ci.concurrency["cancel-in-progress"], "${{ github.event_name == 'pull_request' }}", "queued groups are never cancelled by a later push");
 });
 
+test("master reuses only verified identical pull request validation and still runs nightly in full", () => {
+	const ci = require("yaml").parse(readFileSync(".github/workflows/ci.yml", "utf8"));
+	assert.ok(ci.on.schedule?.[0]?.cron, "a nightly full run surfaces date-dependent and flaky failures");
+	assert.ok("workflow_dispatch" in ci.on);
+	assert.match(ci.concurrency.group, /schedule.*nightly/, "a push must not cancel the pending nightly run");
+	const steps = ci.jobs.changes.steps;
+	assert.equal(steps.find((step) => step.id === "reuse").if, "github.event_name == 'push'", "only master pushes may reuse");
+	assert.match(steps.find((step) => step.id === "reuse").run, /verify-master-reuse\.mjs/);
+	assert.equal(steps.find((step) => step.with?.name === "tested-source").if, "github.event_name == 'pull_request'");
+	assert.ok(ci.jobs.changes.permissions.actions === "read");
+	for (const [name, job] of Object.entries(ci.jobs)) {
+		if (["changes", "deps", "distro-debs"].includes(name)) continue;
+		assert.ok([job.needs].flat().includes("changes"), name);
+		assert.match(job.if ?? "", /needs\.changes\.outputs\.reused != 'true'/, `${name} must be skipped only by a verified reuse`);
+	}
+	assert.ok(
+		ci.jobs.test.steps.some((step) => step.with?.name === "timing-history"),
+		"a reused push carries scheduling history to master",
+	);
+});
+
 test("FFmpeg installs restore the runner image's package cache, filled once before the matrices", () => {
 	const ci = require("yaml").parse(readFileSync(".github/workflows/ci.yml", "utf8"));
 	const warm = ci.jobs["distro-debs"].steps;
