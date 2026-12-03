@@ -171,3 +171,24 @@ test("CI follows the latest Ubuntu image across planning, execution and evidence
 		if (typeof job["runs-on"] === "string" && job["runs-on"].startsWith("ubuntu-")) assert.equal(job["runs-on"], "ubuntu-latest", name);
 	}
 });
+
+test("re-running failed jobs cannot shadow passing evidence with a failed attempt's artifact", () => {
+	const ci = require("yaml").parse(readFileSync(".github/workflows/ci.yml", "utf8"));
+	const steps = Object.values(ci.jobs).flatMap((job) => job.steps ?? []);
+	const uploads = steps.filter((step) => step.uses?.startsWith("actions/upload-artifact@"));
+	const sample = (name) => name.replace(/\$\{\{[^}]*\}\}/g, "x");
+	const globToRegExp = (glob) => new RegExp(`^${glob.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*")}$`);
+	const downloads = steps.filter((step) => step.uses?.startsWith("actions/download-artifact@"));
+	assert.ok(downloads.some((step) => step.with?.pattern === "coverage-*"));
+	for (const download of downloads) {
+		const matches = download.with.pattern ? globToRegExp(download.with.pattern) : globToRegExp(download.with.name);
+		const consumed = (download.with.pattern ?? download.with.name).replace(/\*/g, "x");
+		const producers = uploads.filter((upload) => matches.test(sample(upload.with.name)) || globToRegExp(upload.with.name.replace(/\$\{\{[^}]*\}\}/g, "*")).test(consumed));
+		assert.ok(producers.length > 0, `${download.with.pattern ?? download.with.name} has a producer`);
+		for (const upload of producers) assert.ok(!/always\(\)|failure\(\)|cancelled\(\)/.test(upload.if ?? ""), `${upload.with.name} is consumed as evidence, so a failed attempt must not upload it (if: ${upload.if})`);
+	}
+	const lane = ci.jobs["coverage-lanes"].steps;
+	const failed = lane.find((step) => step.if === "failure()" && step.uses?.startsWith("actions/upload-artifact@"));
+	assert.match(failed.with.name, /^failed-coverage-.*\$\{\{ github\.run_attempt \}\}/, "failure diagnostics stay out of the gate's coverage-* download");
+	assert.ok(!globToRegExp("coverage-*").test(sample(failed.with.name)));
+});
