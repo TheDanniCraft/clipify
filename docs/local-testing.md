@@ -395,15 +395,26 @@ GitHub's merge queue is unavailable for this user-owned repository. The `ci.yml`
 `pr-title.yml` `merge_group` triggers stay dormant and cost nothing; they take effect
 if the repository moves to an organization. Instead, the merge train
 (`.github/workflows/merge-train.yml`, `scripts/merge-train.mjs`) keeps one pull request
-at a time up to date and validating. On each master push, completed CI run, enabled
-auto-merge or manual dispatch, it waits while an up-to-date auto-merge pull request is
-still validating. Otherwise it updates the oldest open, non-draft, same-repository
-auto-merge pull request that is behind master; a conflicting one is skipped for the
-next. Pushes made with `GITHUB_TOKEN` start no workflows, so the update uses a GitHub
-App installation token: the repository needs the `MERGE_TRAIN_APP_CLIENT_ID` variable and
-`MERGE_TRAIN_APP_PRIVATE_KEY` secret, and the train stays idle with a warning until both
-exist. Renovate rebases its branches only on conflicts (`rebaseWhen: "conflicted"`),
-so master pushes no longer restart CI on every dependency pull request.
+at a time up to date and validating. It runs on each master push, completed CI run,
+enabled auto-merge and manual dispatch, and considers open, non-draft, same-repository
+pull requests with auto-merge enabled and no merge conflict. It waits while one of them
+is up to date and still validating, or while Renovate works on a rebase it requested
+in the last hour. Otherwise it orders the candidates:
+
+1. A pull request already up to date with green checks: auto-merge lands it without a
+   new run, so the train waits for it.
+2. Gitmoji type: 🐛, 🚑️ and 🔒️ fixes and security first, then ✨ features, then all other
+   types, with ⬆️ dependency updates last.
+3. The oldest first.
+
+The first behind candidate is updated with master; one that cannot be updated is
+skipped for the next. Renovate branches are never updated by the train: it ticks the
+Renovate rebase checkbox instead, so Renovate regenerates its own lockfile. Renovate
+otherwise rebases only on conflicts (`rebaseWhen: "conflicted"`), so master pushes no
+longer restart CI on every dependency pull request. Pushes made with `GITHUB_TOKEN`
+start no workflows, so the train uses a GitHub App installation token: the repository
+needs the `MERGE_TRAIN_APP_CLIENT_ID` variable and `MERGE_TRAIN_APP_PRIVATE_KEY` secret,
+and the train stays idle with a warning until both exist.
 
 Parallelize independent work, not shared timing-sensitive resources. Application
 coverage plans unit/database/timing lanes from measured work. Native workflows
