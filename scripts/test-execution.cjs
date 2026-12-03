@@ -4,7 +4,16 @@ const durations = require("./test-duration-baseline.json");
 const { planTestUnits } = require("./browser-sharding.cjs");
 const normalize = (path) => relative(process.cwd(), resolve(path)).replaceAll("\\", "/");
 const quiet = /(runtime-boundaries|database-(abort|deadline)|provider-(abort|concurrency|deadline|queue|unlock)|request-(cancellation|pool-lifecycle)|cimd-deadline|refresh-boundaries|creation-quotas|policy.*serialization|(create|resource|playlist(-add|-item)?)(-delete)?-expiry|auth-performance)\.test\./;
-const nativeScenarioPaths = ["mcp-workflows/", "mcp-support/read_authority.feature.spec.js", "mcp-support/mutation_authority.feature.spec.js"];
+// MCP support features that drive a page or call the shared Next server stay
+// browser-owned; every other MCP support feature runs probes and is native-owned.
+const browserMcpSupportFeatures = ["activity_settings", "browser_filtered_bulk", "browser_overlay_creation_failure", "browser_overlay_delete_ui", "browser_overlay_save_ui", "browser_overlay_theme_ui", "browser_playlist_delete_ui", "browser_playlist_drag_ui", "browser_playlist_items_ui", "browser_playlist_revision", "bulk_partial_ui", "consent_native_query", "operational_metrics", "real_consent", "sdk_browser", "theme_owner_plan"];
+const nativeMcpSupportPaths = require("node:fs")
+	.readdirSync(resolve(__dirname, "../test/bdd/features/mcp-support"))
+	.filter((file) => file.endsWith(".feature") && !browserMcpSupportFeatures.includes(file.slice(0, -".feature".length)))
+	.sort()
+	.map((file) => `mcp-support/${file}.spec.js`);
+// auth-engine-rewrite BDD calls services in process; its ATDD namesake stays browser-owned.
+const nativeScenarioPaths = ["mcp-workflows/", "bdd/auth-engine-rewrite.feature.spec.js", ...nativeMcpSupportPaths];
 const nativeScenarioPatterns = nativeScenarioPaths.map((path) => `**/${path}${path.endsWith("/") ? "**" : ""}`);
 const isNativeScenarioFile = (path) => nativeScenarioPaths.some((suffix) => path.replaceAll("\\", "/").includes(`/${suffix}`));
 const isQuietTest = (path) => quiet.test(normalize(path));

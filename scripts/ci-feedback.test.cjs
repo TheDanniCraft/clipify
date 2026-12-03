@@ -24,6 +24,18 @@ test("authority catalogues have a native owner and are excluded from browser exe
 	assert.ok(nativeScenarioPatterns.includes("**/mcp-support/mutation_authority.feature.spec.js"));
 });
 
+test("probe-only MCP support scenarios are native-owned while page and server scenarios stay in the browser", () => {
+	const gen = (name) => `.features-gen/bdd/mcp-support/${name}.feature.spec.js`;
+	const native = [gen("commercial_limits"), gen("overlay_reward_http"), gen("consent"), ".features-gen/bdd/auth-engine-rewrite.feature.spec.js"];
+	const browser = [gen("real_consent"), gen("consent_native_query"), gen("sdk_browser"), gen("browser_playlist_drag_ui"), ".features-gen/atdd/auth-engine-rewrite.feature.spec.js"];
+	assert.deepEqual(selectBrowserFiles([...native, ...browser], 0, 1), [...browser].sort());
+	for (const path of native)
+		assert.ok(
+			nativeScenarioPatterns.some((pattern) => pattern === `**/${path.replace(".features-gen/", "").replace(/^bdd\/mcp-support\//, "mcp-support/")}`),
+			path,
+		);
+});
+
 test("title edits get a fast dedicated Gitmoji check and browser matrices use an immutable plan", () => {
 	const yaml = require("yaml");
 	const title = yaml.parse(readFileSync(".github/workflows/pr-title.yml", "utf8"));
