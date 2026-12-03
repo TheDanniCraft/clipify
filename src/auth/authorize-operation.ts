@@ -183,3 +183,44 @@ export async function listAuthorizedCreatorOperations(input: { permission: Permi
 	const decisions = await Promise.all(creatorIds.map((creatorId) => authorizeTrustedCreatorOperation({ principal, creatorId, permission: input.permission, requiredEntitlement: input.requiredEntitlement })));
 	return decisions.filter((decision): decision is Extract<CreatorOperationResult, { allowed: true }> => decision.allowed);
 }
+
+/**
+ * Effective permissions one Clipify user holds for a creator, with the same
+ * rules as authorizeTrustedCreatorOperation: owners hold every permission,
+ * direct team members their role's permissions while the creator has Pro.
+ * Agency access needs an agency context and is not resolved here.
+ */
+export async function resolveCreatorMemberPermissions(input: { creatorId: string; authUserId: string; now?: Date; client?: QueryClient }): Promise<{ accessPath: "owner" | "direct" | null; permissions: Permission[] }> {
+	const client = input.client ?? db;
+	const none = { accessPath: null, permissions: [] as Permission[] };
+	const [accountRows, creatorRows] = await Promise.all([client.select().from(creatorAccountsTable).where(eq(creatorAccountsTable.creatorId, input.creatorId)).limit(1), client.select().from(usersTable).where(eq(usersTable.id, input.creatorId)).limit(1)]);
+	const account = accountRows[0];
+	const creator = creatorRows[0];
+	if (!account || !creator || creator.disabled) return none;
+	const [membership] = await client
+		.select({ role: authMemberTable.role })
+		.from(authMemberTable)
+		.where(and(eq(authMemberTable.organizationId, account.organizationId), eq(authMemberTable.userId, input.authUserId)))
+		.limit(1);
+	if (!membership) return none;
+	const owner = membership.role === "owner";
+	const access = resolveDirectAccessGrant({ owner, activeMember: true, memberPermissions: await rolePermissions(account.organizationId, membership.role, client), ownerPermissions: STANDARD_ROLES.owner });
+	const entitlements = await resolveUserEntitlements(creator, client);
+	const entitlementNames = [entitlements.proAccess ? "pro" : null].filter((value): value is string => value !== null);
+	const now = input.now ?? new Date();
+	const permissions = PERMISSIONS.filter(
+		(permission) =>
+			authorize({
+				session: { userId: input.authUserId, authenticatedAt: now },
+				creatorId: account.creatorId,
+				lifecycle: account.status,
+				permission,
+				access,
+				entitlements: entitlementNames,
+				requiredEntitlement: access.kind === "direct" ? "pro" : undefined,
+				now,
+			}).allowed,
+	);
+	if (!permissions.length) return none;
+	return { accessPath: owner ? "owner" : "direct", permissions };
+}
