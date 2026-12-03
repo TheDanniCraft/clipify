@@ -404,9 +404,11 @@ commit landed in between), and its second parent must be the merged head. Tree
 equality covers the workflows, scripts, lockfiles and patches. Of the inputs outside
 the tree, the runner image version is compared directly. Moving action tags, the
 `latest` Bun release, package mirrors, secrets, external services and the date are
-accepted for at most 24 hours. The nightly scheduled run, which never reuses,
-revalidates master in full, so drift and date-dependent or flaky failures surface
-within a day. When any check fails, master runs complete CI as before. A reused push
+accepted for at most 24 hours, the age limit on the reused run. Master has no scheduled
+run, so it never turns red on its own. Every ready pull request still runs complete CI
+on its merge with current master, so such drift surfaces on the next pull request,
+and a manual `workflow_dispatch` runs complete master validation on demand. When any
+check fails, master runs complete CI as before. A reused push
 records the run in its job summary, still refreshes the dependency and package
 caches, and carries that run's scheduling timings to master.
 

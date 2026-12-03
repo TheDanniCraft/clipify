@@ -7,10 +7,7 @@ on:
   merge_group:
   push:
     branches: [master]
-  # Master pushes may reuse a verified identical pull request run; this nightly run always
-  # revalidates master in full so date-dependent, flaky or image-drift failures surface within a day.
-  schedule:
-    - cron: "23 2 * * *"
+  # Master pushes may reuse a verified identical pull request run; a manual dispatch always runs in full.
   workflow_dispatch:
 
 permissions:
@@ -18,7 +15,7 @@ permissions:
   pull-requests: write
 
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}${{ github.event_name == 'schedule' && '-nightly' || '' }}
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:

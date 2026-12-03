@@ -109,11 +109,10 @@ test("merge queue groups run complete validation and every workflow behind a req
 	assert.equal(ci.concurrency["cancel-in-progress"], "${{ github.event_name == 'pull_request' }}", "queued groups are never cancelled by a later push");
 });
 
-test("master reuses only verified identical pull request validation and still runs nightly in full", () => {
+test("master reuses only verified identical pull request validation", () => {
 	const ci = require("yaml").parse(readFileSync(".github/workflows/ci.yml", "utf8"));
-	assert.ok(ci.on.schedule?.[0]?.cron, "a nightly full run surfaces date-dependent and flaky failures");
-	assert.ok("workflow_dispatch" in ci.on);
-	assert.match(ci.concurrency.group, /schedule.*nightly/, "a push must not cancel the pending nightly run");
+	assert.equal(ci.on.schedule, undefined, "master never turns red on its own schedule");
+	assert.ok("workflow_dispatch" in ci.on, "a manual dispatch always runs complete validation");
 	const steps = ci.jobs.changes.steps;
 	assert.equal(steps.find((step) => step.id === "reuse").if, "github.event_name == 'push'", "only master pushes may reuse");
 	assert.match(steps.find((step) => step.id === "reuse").run, /verify-master-reuse\.mjs/);

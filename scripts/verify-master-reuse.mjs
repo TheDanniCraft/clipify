@@ -90,7 +90,7 @@ async function main() {
 	out(`reused=${decision.reuse}`);
 	if (decision.reuse) {
 		out(`run_id=${decision.run.id}`);
-		summary(`## ♻️ Reused complete pull request validation\n\n${decision.reason}\n\nReused run: [${decision.run.id}](${decision.run.html_url}) for [#${decision.pr.number}](${decision.pr.html_url}). Heavy jobs are skipped on this push; the nightly scheduled run revalidates master in full.`);
+		summary(`## ♻️ Reused complete pull request validation\n\n${decision.reason}\n\nReused run: [${decision.run.id}](${decision.run.html_url}) for [#${decision.pr.number}](${decision.pr.html_url}). Heavy jobs are skipped on this push; dispatch the workflow manually for a complete master run.`);
 	} else summary(`## 🧪 Complete master validation\n\n${decision.reason}`);
 	console.log(decision.reason);
 }
