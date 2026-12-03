@@ -391,10 +391,42 @@ must pass complete validation, coverage, type checks, lint, build and applicable
 platform journeys before a squash merge. The Gitmoji PR-title check is mandatory
 and title edits do not restart the expensive pipeline.
 
-Pull requests land through GitHub's merge queue. The queue runs the same complete
-CI (`merge_group`) on the pull request squashed onto the latest master and queued
-changes, so a pull request no longer has to be rebased and fully revalidated after
-every unrelated merge. The title check validates the queued squash subject.
+A master push reuses a pull request's complete CI result only when
+`scripts/verify-master-reuse.mjs` proves the same source and execution inputs were
+already validated. The pushed commit must be the single-parent squash of exactly one
+same-repository pull request, added by a non-forced push directly on its parent. A
+successful `pull_request` run for that head must have passed the merged `🧪 Test` gate
+(complete, not draft-scoped) within the last 24 hours on the same runner image version.
+Each pull request run uploads `tested-source`, naming the test merge commit it checked
+out. The verifier reads that commit from GitHub, not from the artifact. Its tree must
+equal the pushed tree, its first parent must be the pushed commit's parent (no other
+commit landed in between), and its second parent must be the merged head. Tree
+equality covers the workflows, scripts, lockfiles and patches. Of the inputs outside
+the tree, the runner image version is compared directly. Moving action tags, the
+`latest` Bun release, package mirrors, secrets, external services and the date are
+accepted for at most 24 hours, the age limit on the reused run. Master has no scheduled
+run, so it never turns red on its own. Every ready pull request still runs complete CI
+on its merge with current master, so such drift surfaces on the next pull request,
+and a manual `workflow_dispatch` runs complete master validation on demand. When any
+check fails, master runs complete CI as before. A reused push
+records the run in its job summary, still refreshes the dependency and package
+caches, and carries that run's scheduling timings to master.
+
+GitHub's merge queue is unavailable for this user-owned repository. The `ci.yml` and
+`pr-title.yml` `merge_group` triggers stay dormant and cost nothing; they take effect
+if the repository moves to an organization. Instead, [Kodiak](https://kodiakhq.com)
+runs the merge queue, configured in `.kodiak.toml`. Add the `automerge` label to queue
+a ready pull request. Kodiak takes one queued pull request at a time: it updates it
+with master, waits for the required checks and squash-merges it with its Gitmoji
+title, number and description. A queued pull request that is already up to date and
+green merges first, without a new run. Otherwise the queue is first come, first
+served. Renovate labels its grouped minor and patch pull request `automerge` itself, so
+routine dependency updates queue without a manual step; major updates are labelled by
+hand. Kodiak updates a Renovate pull request like any other, only when it is first in
+the queue. Renovate ignores Kodiak's merge commits (`gitIgnoredAuthors`), so it still
+rebases and regenerates its lockfile on a conflict (`rebaseWhen: "conflicted"`) or when
+its rebase checkbox is ticked. Renovate no longer rebases every dependency pull request
+on each master push.
 
 Parallelize independent work, not shared timing-sensitive resources. Application
 coverage plans unit/database/timing lanes from measured work. Native workflows

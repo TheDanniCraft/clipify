@@ -109,6 +109,50 @@ test("merge queue groups run complete validation and every workflow behind a req
 	assert.equal(ci.concurrency["cancel-in-progress"], "${{ github.event_name == 'pull_request' }}", "queued groups are never cancelled by a later push");
 });
 
+test("master reuses only verified identical pull request validation", () => {
+	const ci = require("yaml").parse(readFileSync(".github/workflows/ci.yml", "utf8"));
+	assert.equal(ci.on.schedule, undefined, "master never turns red on its own schedule");
+	assert.ok("workflow_dispatch" in ci.on, "a manual dispatch always runs complete validation");
+	const steps = ci.jobs.changes.steps;
+	assert.equal(steps.find((step) => step.id === "reuse").if, "github.event_name == 'push'", "only master pushes may reuse");
+	assert.match(steps.find((step) => step.id === "reuse").run, /verify-master-reuse\.mjs/);
+	assert.equal(steps.find((step) => step.with?.name === "tested-source").if, "github.event_name == 'pull_request'");
+	assert.ok(ci.jobs.changes.permissions.actions === "read");
+	for (const [name, job] of Object.entries(ci.jobs)) {
+		if (["changes", "deps", "distro-debs"].includes(name)) continue;
+		assert.ok([job.needs].flat().includes("changes"), name);
+		assert.match(job.if ?? "", /needs\.changes\.outputs\.reused != 'true'/, `${name} must be skipped only by a verified reuse`);
+	}
+	assert.ok(
+		ci.jobs.test.steps.some((step) => step.with?.name === "timing-history"),
+		"a reused push carries scheduling history to master",
+	);
+	const format = ci.jobs.format.steps.find((step) => step.uses?.startsWith("actions/checkout@")).with;
+	assert.equal(format.ref, undefined, "pull requests format-check the whole squash diff, as master would");
+	assert.equal(format["fetch-depth"], 2);
+});
+
+test("Kodiak squash-merges one labelled pull request at a time, including Renovate's routine updates", () => {
+	const kodiak = readFileSync(".kodiak.toml", "utf8");
+	const setting = (key) => kodiak.match(new RegExp(`^${key.replaceAll(".", "\\.")} = (.+)$`, "m"))?.[1];
+	assert.equal(setting("version"), "1");
+	assert.equal(setting("method"), '"squash"', "the ruleset allows squash merges only");
+	assert.equal(setting("automerge_label"), '"automerge"', "only explicitly queued pull requests merge");
+	assert.equal(setting("require_automerge_label"), undefined, "green pull requests must not merge without being queued");
+	assert.equal(setting("message.title"), '"pull_request_title"', "squash subjects keep the checked Gitmoji title");
+	assert.equal(setting("ignored_usernames"), undefined, "a queued Renovate pull request is updated like any other, or it never merges");
+	assert.equal(setting("always"), undefined, "updating every queued branch on each push recreates the CI churn");
+	const renovate = JSON.parse(readFileSync("renovate.json", "utf8"));
+	assert.equal(renovate.rebaseWhen, "conflicted");
+	assert.deepEqual(renovate.gitIgnoredAuthors, ["364551569+kodiak-thedannicraft[bot]@users.noreply.github.com"], "Kodiak's merge commits must not stop Renovate from regenerating its lockfile");
+	const routine = renovate.packageRules.find((rule) => rule.groupSlug === "daily-non-major");
+	assert.deepEqual(routine.addLabels, ["automerge"], "routine dependency updates queue themselves");
+	assert.ok(
+		renovate.packageRules.every((rule) => rule === routine || !rule.addLabels?.includes("automerge")),
+		"major updates are queued by hand",
+	);
+});
+
 test("FFmpeg installs restore the runner image's package cache, filled once before the matrices", () => {
 	const ci = require("yaml").parse(readFileSync(".github/workflows/ci.yml", "utf8"));
 	const warm = ci.jobs["distro-debs"].steps;
@@ -134,4 +178,25 @@ test("CI follows the latest Ubuntu image across planning, execution and evidence
 	for (const [name, job] of Object.entries(ci.jobs)) {
 		if (typeof job["runs-on"] === "string" && job["runs-on"].startsWith("ubuntu-")) assert.equal(job["runs-on"], "ubuntu-latest", name);
 	}
+});
+
+test("re-running failed jobs cannot shadow passing evidence with a failed attempt's artifact", () => {
+	const ci = require("yaml").parse(readFileSync(".github/workflows/ci.yml", "utf8"));
+	const steps = Object.values(ci.jobs).flatMap((job) => job.steps ?? []);
+	const uploads = steps.filter((step) => step.uses?.startsWith("actions/upload-artifact@"));
+	const sample = (name) => name.replace(/\$\{\{[^}]*\}\}/g, "x");
+	const globToRegExp = (glob) => new RegExp(`^${glob.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*")}$`);
+	const downloads = steps.filter((step) => step.uses?.startsWith("actions/download-artifact@"));
+	assert.ok(downloads.some((step) => step.with?.pattern === "coverage-*"));
+	for (const download of downloads) {
+		const matches = download.with.pattern ? globToRegExp(download.with.pattern) : globToRegExp(download.with.name);
+		const consumed = (download.with.pattern ?? download.with.name).replace(/\*/g, "x");
+		const producers = uploads.filter((upload) => matches.test(sample(upload.with.name)) || globToRegExp(upload.with.name.replace(/\$\{\{[^}]*\}\}/g, "*")).test(consumed));
+		assert.ok(producers.length > 0, `${download.with.pattern ?? download.with.name} has a producer`);
+		for (const upload of producers) assert.ok(!/always\(\)|failure\(\)|cancelled\(\)/.test(upload.if ?? ""), `${upload.with.name} is consumed as evidence, so a failed attempt must not upload it (if: ${upload.if})`);
+	}
+	const lane = ci.jobs["coverage-lanes"].steps;
+	const failed = lane.find((step) => step.if === "failure()" && step.uses?.startsWith("actions/upload-artifact@"));
+	assert.match(failed.with.name, /^failed-coverage-.*\$\{\{ github\.run_attempt \}\}/, "failure diagnostics stay out of the gate's coverage-* download");
+	assert.ok(!globToRegExp("coverage-*").test(sample(failed.with.name)));
 });
