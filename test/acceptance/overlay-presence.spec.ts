@@ -1,5 +1,8 @@
 import { test, expect } from "../bdd/support/user-tour";
 
+// Presence health counts every overlay socket in the server process.
+test.use({ tourIsolation: "test" });
+
 test("OBS activity during head parsing is retained before the player hydrates", { tag: "@shard:scenario" }, async ({ page, request, tourWorld }) => {
 	const response = await request.post(`${tourWorld.origin}/api/test/auth-fixture`, { headers: { Authorization: "Bearer clipify-playwright-auth-fixture" }, data: { withProviderCredentials: true } });
 	expect(response.ok()).toBe(true);
