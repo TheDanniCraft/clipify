@@ -127,6 +127,9 @@ test("master reuses only verified identical pull request validation", () => {
 		ci.jobs.test.steps.some((step) => step.with?.name === "timing-history"),
 		"a reused push carries scheduling history to master",
 	);
+	const format = ci.jobs.format.steps.find((step) => step.uses?.startsWith("actions/checkout@")).with;
+	assert.equal(format.ref, undefined, "pull requests format-check the whole squash diff, as master would");
+	assert.equal(format["fetch-depth"], 2);
 });
 
 test("FFmpeg installs restore the runner image's package cache, filled once before the matrices", () => {

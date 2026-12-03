@@ -463,8 +463,9 @@ jobs:
         uses: actions/checkout@v7
         with:
           # Check the files introduced by the latest atomic change without forcing
-          # a repository-wide rewrite of legacy formatting debt.
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          # a repository-wide rewrite of legacy formatting debt. A pull request checks out
+          # its test merge, so HEAD^ is master and the file set equals the squash commit's;
+          # a master push can then reuse this result without checking fewer files.
           fetch-depth: 2
 
       - name: 🟢 Set up Bun
