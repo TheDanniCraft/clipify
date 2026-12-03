@@ -248,3 +248,59 @@ it("rejects resolved metadata from a foreign creator", async () => {
 		.mockResolvedValueOnce(Response.json({ ok: true, data: { creatorId: "owner", clip: { id: "ClipA", title: "T", broadcasterId: "foreign" } } }));
 	await expect(createClipifyClient({ ...config, fetch: fetcher }).clips.resolve({ creatorId: "owner", reference: "ClipA" })).rejects.toMatchObject({ code: "INVALID_RESPONSE" });
 });
+describe("access.check", () => {
+	const answer = (data: unknown) =>
+		jest
+			.fn()
+			.mockImplementationOnce(tokenResponse)
+			.mockResolvedValueOnce(Response.json({ ok: true, data }));
+	it("returns a signed-in person's Clipify permissions for the creator", async () => {
+		const data = { creatorId: "owner", subject: "user-1", accessPath: "direct", permissions: ["creator:read", "gallery:update", "playlist-items:manage"] };
+		const fetcher = answer(data);
+		await expect(createClipifyClient({ ...config, fetch: fetcher }).access.check({ creatorId: "owner", subject: "user-1" })).resolves.toEqual(data);
+		expect(JSON.parse(fetcher.mock.calls[1][1].body)).toEqual({ operation: "get_member_access", input: { creatorId: "owner", subject: "user-1" } });
+	});
+	it("returns no access for someone outside the creator's team", async () => {
+		const data = { creatorId: "owner", subject: "user-1", accessPath: null, permissions: [] };
+		await expect(createClipifyClient({ ...config, fetch: answer(data) }).access.check({ creatorId: "owner", subject: "user-1" })).resolves.toEqual(data);
+	});
+	it.each([undefined, { creatorId: "owner" }, { creatorId: "owner", subject: "" }, { creatorId: "owner", subject: "x".repeat(201) }, { creatorId: "", subject: "user-1" }])("rejects invalid input %j without a request", async (input) => {
+		const fetcher = jest.fn();
+		await expect(createClipifyClient({ ...config, fetch: fetcher }).access.check(input as never)).rejects.toMatchObject({ code: "INVALID_INPUT" });
+		expect(fetcher).not.toHaveBeenCalled();
+	});
+	it.each([
+		null,
+		{ creatorId: "other", subject: "user-1", accessPath: "owner", permissions: [] },
+		{ creatorId: "owner", subject: "user-2", accessPath: "owner", permissions: [] },
+		{ creatorId: "owner", subject: "user-1", accessPath: "admin", permissions: [] },
+		{ creatorId: "owner", subject: "user-1", accessPath: "owner", permissions: "creator:read" },
+		{ creatorId: "owner", subject: "user-1", accessPath: "owner", permissions: ["Creator Read"] },
+		{ creatorId: "owner", subject: "user-1", accessPath: "owner", permissions: Array.from({ length: 201 }, () => "creator:read") },
+	])("rejects a malformed answer %j", async (data) => {
+		await expect(createClipifyClient({ ...config, fetch: answer(data) }).access.check({ creatorId: "owner", subject: "user-1" })).rejects.toMatchObject({ code: "INVALID_RESPONSE" });
+	});
+	it("reports a person who never signed in to the app as a typed error", async () => {
+		const fetcher = jest
+			.fn()
+			.mockImplementationOnce(tokenResponse)
+			.mockResolvedValueOnce(Response.json({ ok: false, error: { code: "SUBJECT_NOT_SIGNED_IN" } }, { status: 403 }));
+		await expect(createClipifyClient({ ...config, fetch: fetcher }).access.check({ creatorId: "owner", subject: "user-1" })).rejects.toMatchObject({ code: "SUBJECT_NOT_SIGNED_IN", status: 403 });
+	});
+});
+it("rejects an unparseable playback URL", async () => {
+	const fetcher = jest
+		.fn()
+		.mockImplementationOnce(tokenResponse)
+		.mockResolvedValueOnce(Response.json({ ok: true, data: { creatorId: "owner", clipId: "ClipA", playbackUrl: "not a url" } }));
+	await expect(createClipifyClient({ ...config, fetch: fetcher }).clips.playback({ creatorId: "owner", clipId: "ClipA" })).rejects.toMatchObject({ code: "INVALID_RESPONSE" });
+});
+it("rejects unparseable or foreign category artwork", async () => {
+	for (const artworkUrl of ["not a url", "https://attacker.example/art.jpg"]) {
+		const fetcher = jest
+			.fn()
+			.mockImplementationOnce(tokenResponse)
+			.mockResolvedValueOnce(Response.json({ ok: true, data: { creatorId: "owner", items: [{ id: "509658", name: "Just Chatting", artworkUrl }] } }));
+		await expect(createClipifyClient({ ...config, fetch: fetcher }).categories.search({ creatorId: "owner", query: "chat" })).rejects.toMatchObject({ code: "INVALID_RESPONSE" });
+	}
+});
