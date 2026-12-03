@@ -7,11 +7,12 @@ Feature: Clipify guided onboarding
     When the guide panel is opened and minimized
     Then the launcher preserves section progress
 
-  @US1 @FR-002 @SC-001 @BDD-TOUR-US1-002
-  Scenario: Follow real overlay actions
+  @US1 @FR-002 @SC-001 @BDD-TOUR-US1-002 @BDD-TOUR-US1-029
+  Scenario: Follow real overlay actions and continue from creation through source settings
     Given an isolated authenticated Clipify guide account
     When the first overlay journey is followed
     Then the named configured overlay is saved
+    And the next task guides source without changing Save behavior
 
   @US1 @FR-003 @SC-001 @BDD-TOUR-US1-003
   Scenario: Preview available clips
@@ -167,12 +168,6 @@ Feature: Clipify guided onboarding
     Given an isolated authenticated Clipify guide account
     When a task is manually skipped and the page reloaded
     Then it is marked skipped and can be restored
-
-  @US1 @FR-002 @SC-001 @BDD-TOUR-US1-029
-  Scenario: Continue from creation through source settings
-    Given an isolated authenticated Clipify guide account
-    When the first overlay journey is followed
-    Then the next task guides source without changing Save behavior
 
   @US4 @FR-012 @SC-004 @BDD-TOUR-US4-030
   Scenario: Install the public website player
