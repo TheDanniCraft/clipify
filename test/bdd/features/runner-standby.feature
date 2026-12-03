@@ -16,28 +16,16 @@ Feature: Runner standby customization
     And its playlist has no playable clips
     Then its active presentation shows the configured empty-playlist standby
 
-  @US4 @FR-019 @BDD-US4-OPT059 @runner-presentation-browser @runner-custom-standby-browser
-  Scenario: A Pro owner previews and saves a standby background color
+  @US4 @FR-019 @BDD-US4-OPT059 @BDD-US4-OPT060 @BDD-US4-OPT061 @BDD-US4-OPT062 @runner-presentation-browser @runner-custom-standby-browser
+  Scenario: A Pro owner previews and saves a standby background color, image, logo and message
     Given a Pro Runner has an active broadcast with playable clips
     When its owner opens the Runner appearance settings
     Then their standby background color matches draft preview and saved generated standby
-
-  @US4 @FR-019 @BDD-US4-OPT060 @runner-presentation-browser @runner-custom-standby-browser
-  Scenario: A Pro owner previews and saves a standby background image
-    Given a Pro Runner has an active broadcast with playable clips
-    When its owner opens the Runner appearance settings
+    When its owner returns to the Runner appearance settings
     Then their uploaded background image matches preview and saved generated standby
-
-  @US4 @FR-019 @BDD-US4-OPT061 @runner-presentation-browser @runner-custom-standby-browser
-  Scenario: A Pro owner previews and saves a standby logo
-    Given a Pro Runner has an active broadcast with playable clips
-    When its owner opens the Runner appearance settings
+    When its owner returns to the Runner appearance settings
     Then their uploaded logo matches preview and saved generated standby
-
-  @US4 @FR-019 @BDD-US4-OPT062 @runner-presentation-browser @runner-custom-standby-browser
-  Scenario: A Pro owner previews and saves a plain-text standby message
-    Given a Pro Runner has an active broadcast with playable clips
-    When its owner opens the Runner appearance settings
+    When its owner returns to the Runner appearance settings
     Then their standby message matches draft preview and the already active presentation
 
   @US4 @FR-019 @BDD-US4-OPT063 @runner-presentation-browser @runner-custom-standby-browser
