@@ -111,7 +111,7 @@ test("merge queue groups run complete validation and every workflow behind a req
 
 test("Kodiak squash-merges one labelled pull request at a time and never updates Renovate branches", () => {
 	const kodiak = readFileSync(".kodiak.toml", "utf8");
-	const setting = (key) => kodiak.match(new RegExp(`^${key.replace(".", "\.")} = (.+)$`, "m"))?.[1];
+	const setting = (key) => kodiak.match(new RegExp(`^${key.replaceAll(".", "\\.")} = (.+)$`, "m"))?.[1];
 	assert.equal(setting("version"), "1");
 	assert.equal(setting("method"), '"squash"', "the ruleset allows squash merges only");
 	assert.equal(setting("automerge_label"), '"automerge"', "only explicitly queued pull requests merge");
