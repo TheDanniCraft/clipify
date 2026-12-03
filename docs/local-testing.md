@@ -391,10 +391,19 @@ must pass complete validation, coverage, type checks, lint, build and applicable
 platform journeys before a squash merge. The Gitmoji PR-title check is mandatory
 and title edits do not restart the expensive pipeline.
 
-Pull requests land through GitHub's merge queue. The queue runs the same complete
-CI (`merge_group`) on the pull request squashed onto the latest master and queued
-changes, so a pull request no longer has to be rebased and fully revalidated after
-every unrelated merge. The title check validates the queued squash subject.
+GitHub's merge queue is unavailable for this user-owned repository. The `ci.yml` and
+`pr-title.yml` `merge_group` triggers stay dormant and cost nothing; they take effect
+if the repository moves to an organization. Instead, the merge train
+(`.github/workflows/merge-train.yml`, `scripts/merge-train.mjs`) keeps one pull request
+at a time up to date and validating. On each master push, completed CI run, enabled
+auto-merge or manual dispatch, it waits while an up-to-date auto-merge pull request is
+still validating. Otherwise it updates the oldest open, non-draft, same-repository
+auto-merge pull request that is behind master; a conflicting one is skipped for the
+next. Pushes made with `GITHUB_TOKEN` start no workflows, so the update uses a GitHub
+App installation token: the repository needs the `MERGE_TRAIN_APP_CLIENT_ID` variable and
+`MERGE_TRAIN_APP_PRIVATE_KEY` secret, and the train stays idle with a warning until both
+exist. Renovate rebases its branches only on conflicts (`rebaseWhen: "conflicted"`),
+so master pushes no longer restart CI on every dependency pull request.
 
 Parallelize independent work, not shared timing-sensitive resources. Application
 coverage plans unit/database/timing lanes from measured work. Native workflows

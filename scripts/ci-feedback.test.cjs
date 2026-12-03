@@ -109,6 +109,23 @@ test("merge queue groups run complete validation and every workflow behind a req
 	assert.equal(ci.concurrency["cancel-in-progress"], "${{ github.event_name == 'pull_request' }}", "queued groups are never cancelled by a later push");
 });
 
+test("the merge train updates one candidate with an App token and Renovate rebases only on conflicts", () => {
+	const yaml = require("yaml");
+	const train = yaml.parse(readFileSync(".github/workflows/merge-train.yml", "utf8"));
+	assert.deepEqual(train.on.push.branches, ["master"]);
+	assert.ok("workflow_dispatch" in train.on);
+	assert.deepEqual(train.on.workflow_run.workflows, ["🧪 CI"], "a finished candidate must not stall the train");
+	assert.equal(train.concurrency["cancel-in-progress"], false);
+	const steps = train.jobs.advance.steps;
+	assert.ok(
+		steps.some((step) => step.uses?.startsWith("actions/create-github-app-token@")),
+		"GITHUB_TOKEN pushes start no CI",
+	);
+	assert.doesNotMatch(JSON.stringify(steps), /github\.token|GITHUB_TOKEN|head\.ref|head\.sha/, "no PR code or workflow token in the trusted train");
+	assert.equal(steps[0].with["persist-credentials"], false);
+	assert.equal(JSON.parse(readFileSync("renovate.json", "utf8")).rebaseWhen, "conflicted");
+});
+
 test("FFmpeg installs restore the runner image's package cache, filled once before the matrices", () => {
 	const ci = require("yaml").parse(readFileSync(".github/workflows/ci.yml", "utf8"));
 	const warm = ci.jobs["distro-debs"].steps;
