@@ -132,7 +132,7 @@ test("master reuses only verified identical pull request validation", () => {
 	assert.equal(format["fetch-depth"], 2);
 });
 
-test("Kodiak squash-merges one labelled pull request at a time and never updates Renovate branches", () => {
+test("Kodiak squash-merges one labelled pull request at a time, including Renovate's routine updates", () => {
 	const kodiak = readFileSync(".kodiak.toml", "utf8");
 	const setting = (key) => kodiak.match(new RegExp(`^${key.replaceAll(".", "\\.")} = (.+)$`, "m"))?.[1];
 	assert.equal(setting("version"), "1");
@@ -140,9 +140,17 @@ test("Kodiak squash-merges one labelled pull request at a time and never updates
 	assert.equal(setting("automerge_label"), '"automerge"', "only explicitly queued pull requests merge");
 	assert.equal(setting("require_automerge_label"), undefined, "green pull requests must not merge without being queued");
 	assert.equal(setting("message.title"), '"pull_request_title"', "squash subjects keep the checked Gitmoji title");
-	assert.equal(setting("ignored_usernames"), '["renovate"]', "Renovate regenerates its own lockfile");
+	assert.equal(setting("ignored_usernames"), undefined, "a queued Renovate pull request is updated like any other, or it never merges");
 	assert.equal(setting("always"), undefined, "updating every queued branch on each push recreates the CI churn");
-	assert.equal(JSON.parse(readFileSync("renovate.json", "utf8")).rebaseWhen, "conflicted");
+	const renovate = JSON.parse(readFileSync("renovate.json", "utf8"));
+	assert.equal(renovate.rebaseWhen, "conflicted");
+	assert.deepEqual(renovate.gitIgnoredAuthors, ["364551569+kodiak-thedannicraft[bot]@users.noreply.github.com"], "Kodiak's merge commits must not stop Renovate from regenerating its lockfile");
+	const routine = renovate.packageRules.find((rule) => rule.groupSlug === "daily-non-major");
+	assert.deepEqual(routine.addLabels, ["automerge"], "routine dependency updates queue themselves");
+	assert.ok(
+		renovate.packageRules.every((rule) => rule === routine || !rule.addLabels?.includes("automerge")),
+		"major updates are queued by hand",
+	);
 });
 
 test("FFmpeg installs restore the runner image's package cache, filled once before the matrices", () => {

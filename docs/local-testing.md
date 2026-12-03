@@ -420,10 +420,13 @@ a ready pull request. Kodiak takes one queued pull request at a time: it updates
 with master, waits for the required checks and squash-merges it with its Gitmoji
 title, number and description. A queued pull request that is already up to date and
 green merges first, without a new run. Otherwise the queue is first come, first
-served. Kodiak never updates Renovate branches, because only Renovate can regenerate
-its lockfile. A behind Renovate pull request leaves the queue until Renovate rebases
-it, on a conflict (`rebaseWhen: "conflicted"`) or when its rebase checkbox is ticked.
-Renovate no longer rebases every dependency pull request on each master push.
+served. Renovate labels its grouped minor and patch pull request `automerge` itself, so
+routine dependency updates queue without a manual step; major updates are labelled by
+hand. Kodiak updates a Renovate pull request like any other, only when it is first in
+the queue. Renovate ignores Kodiak's merge commits (`gitIgnoredAuthors`), so it still
+rebases and regenerates its lockfile on a conflict (`rebaseWhen: "conflicted"`) or when
+its rebase checkbox is ticked. Renovate no longer rebases every dependency pull request
+on each master push.
 
 Parallelize independent work, not shared timing-sensitive resources. Application
 coverage plans unit/database/timing lanes from measured work. Native workflows
