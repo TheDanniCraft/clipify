@@ -2,7 +2,7 @@
 
 import { type ReactNode, useMemo, useState, useSyncExternalStore } from "react";
 import { IconLock } from "@tabler/icons-react";
-import { Button, Chip } from "@heroui/react";
+import { Chip } from "@heroui/react";
 import { Agenda, useAgenda, type AgendaView } from "@heroui-pro/react";
 import { ScheduleDateField } from "./runner/ScheduleFields";
 import { useLocale } from "react-aria-components/I18nProvider";
@@ -38,11 +38,9 @@ export default function RunnerScheduleAgenda({ events, canEdit, now, onEdit, onC
 				<IconLock size={12} aria-hidden='true' />
 			</span>
 		) : null;
-	const eventTitle = (event: { id: string; title: string; isReadOnly?: boolean }) => (
-		<Button variant='ghost' size='sm' className='h-auto min-h-0 w-full min-w-0 justify-start rounded-none p-0 text-left text-inherit' aria-label={`${event.isReadOnly ? "View" : "Edit"} ${event.title}`} onPressStart={(press) => press.continuePropagation()} onPress={() => agenda.selectEvent(event.id)} onClick={(click) => click.stopPropagation()}>
-			<Agenda.EventTitle>{event.title}</Agenda.EventTitle>
-		</Button>
-	);
+	// Agenda events are buttons that select the event; name them for the action they perform.
+	const eventLabel = (event: { title: string; isReadOnly?: boolean }) => `${event.isReadOnly ? "View" : "Edit"} ${event.title}`;
+	const eventTitle = (event: { title: string }) => <Agenda.EventTitle>{event.title}</Agenda.EventTitle>;
 	const liveBadge = (id: string) =>
 		segments.find((segment) => segment.id === id)?.isLive ? (
 			<Chip size='sm' color='success' variant='soft' className='shrink-0'>
@@ -121,7 +119,7 @@ export default function RunnerScheduleAgenda({ events, canEdit, now, onEdit, onC
 								return (
 									<Agenda.MonthRow key={index} spanningRowCount={layout.rowCount}>
 										{layout.items.map((item) => (
-											<Agenda.MonthSpanningEvent key={item.event.id} event={item.event} colStart={item.colStart} colSpan={item.colSpan} row={item.row} className={eventClass(item.event.id)}>
+											<Agenda.MonthSpanningEvent key={item.event.id} event={item.event} aria-label={eventLabel(item.event)} colStart={item.colStart} colSpan={item.colSpan} row={item.row} className={eventClass(item.event.id)}>
 												<div className='flex w-full min-w-0 items-center gap-1'>
 													{eventTitle(item.event)}
 													{liveBadge(item.event.id)}
@@ -132,7 +130,7 @@ export default function RunnerScheduleAgenda({ events, canEdit, now, onEdit, onC
 										{week.map((day, column) => (
 											<Agenda.MonthCell key={day.toString()} date={day} spanningRowCount={layout.rowCountPerCol[column] ?? 0}>
 												{agenda.getPerCellEvents(day, week).map((event) => (
-													<Agenda.MonthEvent key={event.id} event={event} className={eventClass(event.id)}>
+													<Agenda.MonthEvent key={event.id} event={event} aria-label={eventLabel(event)} className={eventClass(event.id)}>
 														<div className='flex w-full min-w-0 items-center gap-1'>
 															{eventTitle(event)}
 															{liveBadge(event.id)}
@@ -160,6 +158,7 @@ export default function RunnerScheduleAgenda({ events, canEdit, now, onEdit, onC
 										<Agenda.AllDayEvent
 											key={item.event.id}
 											event={item.event}
+											aria-label={eventLabel(item.event)}
 											colStart={item.colStart}
 											colSpan={item.colSpan}
 											row={item.row}
@@ -186,7 +185,7 @@ export default function RunnerScheduleAgenda({ events, canEdit, now, onEdit, onC
 								{agenda.visibleDays.map((day) => (
 									<Agenda.DayColumn key={day.toString()} date={day}>
 										{agenda.getEventsForDay(day).map((event) => (
-											<Agenda.Event key={event.id} event={event} className={[eventClass(event.id), segments.find((segment) => segment.id === event.id)?.canResizeEnd && event.end.millisecond === 0 ? "" : styles.continues].join(" ")}>
+											<Agenda.Event key={event.id} event={event} aria-label={eventLabel(event)} className={[eventClass(event.id), segments.find((segment) => segment.id === event.id)?.canResizeEnd && event.end.millisecond === 0 ? "" : styles.continues].join(" ")}>
 												{eventTitle(event)}
 												<Agenda.EventTime event={event} />
 												{liveBadge(event.id)}
