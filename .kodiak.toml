@@ -16,6 +16,6 @@ message.body = "pull_request_body"
 message.strip_html_comments = true
 
 [update]
-# Renovate regenerates its own lockfile: Kodiak never updates its branches. A behind Renovate
-# pull request leaves the queue until Renovate rebases it (on conflict, or its rebase checkbox).
-ignored_usernames = ["renovate"]
+# Renovate pull requests are updated like any other queued pull request: only the first one in
+# the queue, so there is no rebase churn. Renovate ignores Kodiak's merge commits (gitIgnoredAuthors)
+# and still rebases its branch itself when it conflicts.

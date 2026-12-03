@@ -8,6 +8,7 @@
 	"internalChecksAsSuccess": true,
 	"prCreation": "not-pending",
 	"rebaseWhen": "conflicted",
+	"gitIgnoredAuthors": ["364551569+kodiak-thedannicraft[bot]@users.noreply.github.com"],
 	"timezone": "Europe/Berlin",
 	"schedule": ["* 0-3 * * *"],
 	"updateNotScheduled": false,
@@ -83,10 +84,11 @@
 			"groupName": "docker images"
 		},
 		{
-			"description": "Group routine updates into one daily pull request",
+			"description": "Group routine updates into one daily pull request that Kodiak queues for merging",
 			"matchUpdateTypes": ["minor", "patch"],
 			"groupName": "daily non-major dependency updates",
-			"groupSlug": "daily-non-major"
+			"groupSlug": "daily-non-major",
+			"addLabels": ["automerge"]
 		},
 		{
 			"description": "Keep c15t frontend and backend in sync",
