@@ -109,20 +109,16 @@ test("merge queue groups run complete validation and every workflow behind a req
 	assert.equal(ci.concurrency["cancel-in-progress"], "${{ github.event_name == 'pull_request' }}", "queued groups are never cancelled by a later push");
 });
 
-test("the merge train updates one candidate with an App token and Renovate rebases only on conflicts", () => {
-	const yaml = require("yaml");
-	const train = yaml.parse(readFileSync(".github/workflows/merge-train.yml", "utf8"));
-	assert.deepEqual(train.on.push.branches, ["master"]);
-	assert.ok("workflow_dispatch" in train.on);
-	assert.deepEqual(train.on.workflow_run.workflows, ["🧪 CI"], "a finished candidate must not stall the train");
-	assert.equal(train.concurrency["cancel-in-progress"], false);
-	const steps = train.jobs.advance.steps;
-	assert.ok(
-		steps.some((step) => step.uses?.startsWith("actions/create-github-app-token@")),
-		"GITHUB_TOKEN pushes start no CI",
-	);
-	assert.doesNotMatch(JSON.stringify(steps), /github\.token|GITHUB_TOKEN|head\.ref|head\.sha/, "no PR code or workflow token in the trusted train");
-	assert.equal(steps[0].with["persist-credentials"], false);
+test("Kodiak squash-merges one labelled pull request at a time and never updates Renovate branches", () => {
+	const kodiak = readFileSync(".kodiak.toml", "utf8");
+	const setting = (key) => kodiak.match(new RegExp(`^${key.replace(".", "\.")} = (.+)$`, "m"))?.[1];
+	assert.equal(setting("version"), "1");
+	assert.equal(setting("method"), '"squash"', "the ruleset allows squash merges only");
+	assert.equal(setting("automerge_label"), '"automerge"', "only explicitly queued pull requests merge");
+	assert.equal(setting("require_automerge_label"), undefined, "green pull requests must not merge without being queued");
+	assert.equal(setting("message.title"), '"pull_request_title"', "squash subjects keep the checked Gitmoji title");
+	assert.equal(setting("ignored_usernames"), '["renovate"]', "Renovate regenerates its own lockfile");
+	assert.equal(setting("always"), undefined, "updating every queued branch on each push recreates the CI churn");
 	assert.equal(JSON.parse(readFileSync("renovate.json", "utf8")).rebaseWhen, "conflicted");
 });
 

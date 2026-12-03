@@ -393,28 +393,16 @@ and title edits do not restart the expensive pipeline.
 
 GitHub's merge queue is unavailable for this user-owned repository. The `ci.yml` and
 `pr-title.yml` `merge_group` triggers stay dormant and cost nothing; they take effect
-if the repository moves to an organization. Instead, the merge train
-(`.github/workflows/merge-train.yml`, `scripts/merge-train.mjs`) keeps one pull request
-at a time up to date and validating. It runs on each master push, completed CI run,
-enabled auto-merge and manual dispatch, and considers open, non-draft, same-repository
-pull requests with auto-merge enabled and no merge conflict. It waits while one of them
-is up to date and still validating, or while Renovate works on a rebase it requested
-in the last hour. Otherwise it orders the candidates:
-
-1. A pull request already up to date with green checks: auto-merge lands it without a
-   new run, so the train waits for it.
-2. Gitmoji type: 🐛, 🚑️ and 🔒️ fixes and security first, then ✨ features, then all other
-   types, with ⬆️ dependency updates last.
-3. The oldest first.
-
-The first behind candidate is updated with master; one that cannot be updated is
-skipped for the next. Renovate branches are never updated by the train: it ticks the
-Renovate rebase checkbox instead, so Renovate regenerates its own lockfile. Renovate
-otherwise rebases only on conflicts (`rebaseWhen: "conflicted"`), so master pushes no
-longer restart CI on every dependency pull request. Pushes made with `GITHUB_TOKEN`
-start no workflows, so the train uses a GitHub App installation token: the repository
-needs the `MERGE_TRAIN_APP_CLIENT_ID` variable and `MERGE_TRAIN_APP_PRIVATE_KEY` secret,
-and the train stays idle with a warning until both exist.
+if the repository moves to an organization. Instead, [Kodiak](https://kodiakhq.com)
+runs the merge queue, configured in `.kodiak.toml`. Add the `automerge` label to queue
+a ready pull request. Kodiak takes one queued pull request at a time: it updates it
+with master, waits for the required checks and squash-merges it with its Gitmoji
+title, number and description. A queued pull request that is already up to date and
+green merges first, without a new run. Otherwise the queue is first come, first
+served. Kodiak never updates Renovate branches, because only Renovate can regenerate
+its lockfile. A behind Renovate pull request leaves the queue until Renovate rebases
+it, on a conflict (`rebaseWhen: "conflicted"`) or when its rebase checkbox is ticked.
+Renovate no longer rebases every dependency pull request on each master push.
 
 Parallelize independent work, not shared timing-sensitive resources. Application
 coverage plans unit/database/timing lanes from measured work. Native workflows
