@@ -27,3 +27,9 @@ it("allows category discovery through an existing clip-search grant", () => {
 it("denies category discovery without the clip-search grant", () => {
 	expect(() => assertConnectedAppGrant({ ...grant, operations: ["resolve_clip"] }, { clientId: "client", creatorId: "creator", operation: "search_categories" }, now)).toThrow("ACCESS_DENIED");
 });
+it("lets any active grant check member access for its own creator only", () => {
+	const member = { clientId: "client", creatorId: "creator", operation: "get_member_access" };
+	expect(() => assertConnectedAppGrant({ ...grant, operations: [] }, member, now)).not.toThrow();
+	expect(() => assertConnectedAppGrant({ ...grant, revokedAt: now }, member, now)).toThrow("ACCESS_DENIED");
+	expect(() => assertConnectedAppGrant(grant, { ...member, creatorId: "foreign" }, now)).toThrow("ACCESS_DENIED");
+});
