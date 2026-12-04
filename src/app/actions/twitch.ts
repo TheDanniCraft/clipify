@@ -21,6 +21,9 @@ import { operationalCount, operationalDuration } from "@lib/operationalHealth";
 import { authorizeCreatorOperation } from "@/auth/authorize-operation";
 import { canPreviewInventoryClip } from "@/server/creator-library";
 import { readCachedClipsByOwner } from "@/server/clip-cache-read";
+import { signalCrawlDemand } from "@/server/clip-crawler/queue";
+import { createClipSliceGuard } from "@/server/clip-crawler/slice-guard";
+import { liveStatusFor, readLiveState } from "@/server/clip-crawler/live-signals";
 
 export async function logTwitchError(context: string, error: unknown) {
 	if (axios.isAxiosError(error)) {
@@ -62,11 +65,6 @@ type CachedClipValue = {
 	lastValidatedAt?: string;
 };
 
-const CLIP_SYNC_INCREMENTAL_INTERVAL_MS = 60 * 1000;
-const CLIP_SYNC_BACKFILL_INTERVAL_MS = 60 * 1000;
-const CLIP_SYNC_RECENT_WINDOW_DAYS = 7;
-const CLIP_SYNC_REQUEST_BUDGET_PER_RUN = Math.min(200, Math.max(1, parsePositiveInt(process.env.CLIP_SYNC_REQUEST_BUDGET_PER_RUN, 50)));
-const CLIP_SYNC_RECENT_MAX_PAGES_PER_RUN = Math.min(500, Math.max(1, parsePositiveInt(process.env.CLIP_SYNC_RECENT_MAX_PAGES_PER_RUN, 200)));
 function parsePositiveInt(value: string | undefined, fallback: number) {
 	const parsed = Number(value);
 	if (!Number.isFinite(parsed) || parsed <= 0) return fallback;
@@ -269,10 +267,6 @@ async function getClipSyncState(ownerId: string): Promise<ClipSyncState> {
 	return state ?? {};
 }
 
-async function setClipSyncState(ownerId: string, state: ClipSyncState) {
-	await setTwitchCache(TwitchCacheType.Clip, CLIP_SYNC_STATE_KEY(ownerId), state);
-}
-
 /* istanbul ignore next */
 export async function getCachedClipsByOwner(ownerId: string, limit?: number): Promise<TwitchClip[]> {
 	const overlayAccess = await authorizeCreatorOperation({ creatorId: ownerId, resourceOwnerId: ownerId, permission: "overlay:read" });
@@ -280,6 +274,8 @@ export async function getCachedClipsByOwner(ownerId: string, limit?: number): Pr
 		const playlistAccess = await authorizeCreatorOperation({ creatorId: ownerId, resourceOwnerId: ownerId, permission: "playlist:read" });
 		if (!playlistAccess.allowed) return [];
 	}
+	// Opening an editor is demand too: refresh the creator's clips soon instead of on the dormant schedule.
+	void signalCrawlDemand(ownerId);
 	return readCachedClipsByOwner(ownerId, limit);
 }
 
@@ -522,7 +518,7 @@ async function fetchClipPage(ownerId: string, accessToken: string, first: number
 			is_featured: featured,
 		},
 	});
-	return { clips: response.data.data, cursor: response.data.pagination?.cursor };
+	return { clips: response.data.data, cursor: response.data.pagination?.cursor, headers: response.headers as Record<string, unknown> | undefined };
 }
 
 async function listEventSubSubscriptions(type?: string): Promise<EventSubSubscription[]> {
@@ -878,6 +874,15 @@ export async function getTwitchClipLookup(clipId: string, creatorId: string): Pr
 	}
 }
 
+/** Prefer the shared live poll; ask Twitch only while that snapshot is stale. */
+async function currentCategoryForOwner(ownerId: string): Promise<string | null> {
+	const live = liveStatusFor(await readLiveState(), ownerId, Date.now());
+	if (live.state === "live") return live.gameId ?? null;
+	if (live.state === "offline") return null;
+	const token = await getAccessTokenServer(ownerId);
+	return token?.accessToken ? getCurrentCategoryGameId(ownerId, token.accessToken) : null;
+}
+
 async function getCurrentCategoryGameId(ownerId: string, accessToken: string): Promise<string | null> {
 	const url = "https://api.twitch.tv/helix/streams";
 	try {
@@ -900,216 +905,19 @@ async function getCurrentCategoryGameId(ownerId: string, accessToken: string): P
 	}
 }
 
-async function runIncrementalSync(ownerId: string, accessToken: string, nextState: ClipSyncState, ensurePackSize: number, cachedClipsCount: number, nowMs: number): Promise<{ requestsUsed: number; rateLimited: boolean }> {
-	let requestsUsed = 0;
-	try {
-		const first = ensurePackSize > 0 && cachedClipsCount < ensurePackSize ? Math.max(1, Math.min(100, ensurePackSize - cachedClipsCount)) : 100;
-		const endedAt = new Date(nowMs).toISOString();
-		const recentWindowStartedAt = new Date(nowMs - CLIP_SYNC_RECENT_WINDOW_DAYS * 24 * 60 * 60 * 1000).toISOString();
-		let recentCursor: string | undefined;
-		let pageSize = first;
-
-		// Always finish recent-window scan first; if this exceeds budget we still continue.
-		for (let pageIndex = 0; pageIndex < CLIP_SYNC_RECENT_MAX_PAGES_PER_RUN; pageIndex += 1) {
-			const page = await fetchClipPage(ownerId, accessToken, pageSize, recentCursor, recentWindowStartedAt, endedAt);
-			requestsUsed += 1;
-			await upsertClipsByOwner(ownerId, page.clips);
-			recentCursor = page.cursor;
-			pageSize = 100;
-			if (!recentCursor) break;
-		}
-		nextState.lastIncrementalSyncAt = new Date(nowMs).toISOString();
-		return { requestsUsed, rateLimited: false };
-	} catch (error) {
-		logTwitchError("Error fetching incremental clip sync page", error);
-		const resumeAt = getRateLimitResumeAt(error, nowMs);
-		/* istanbul ignore next */
-		if (resumeAt) {
-			/* istanbul ignore next */
-			nextState.rateLimitedUntil = resumeAt;
-			/* istanbul ignore next */
-			return { requestsUsed, rateLimited: true };
-		}
-		return { requestsUsed, rateLimited: false };
-	}
-}
-
-/** Legacy inline backfill for playback callers; queued jobs use crawlHistory. */
-async function runBackfillSync(ownerId: string, accessToken: string, nextState: ClipSyncState, ownerBackfillLowerBoundMs: number, nowMs: number, initialRequestsUsed: number): Promise<boolean> {
-	const requestBudget = CLIP_SYNC_REQUEST_BUDGET_PER_RUN;
-	// Legacy cursor check: if we have a cursor but no window state, it's from the old sync logic.
-	// Twitch cursors are query-specific, so we must reset it to avoid 400 errors.
-	if (nextState.backfillCursor && !nextState.backfillWindowEnd) {
-		nextState.backfillCursor = undefined;
-	}
-
-	let recentRequestsUsed = initialRequestsUsed;
-	let failed = false;
-	try {
-		// Process multiple windows in one run if budget allows.
-		// We always allow at least ONE window to ensure backfill progress isn't starved by high-volume recent clips.
-		let forceFirstIteration = true;
-		while ((recentRequestsUsed < requestBudget || forceFirstIteration) && !nextState.backfillComplete) {
-			const remainingBudget = Math.max(1, requestBudget - recentRequestsUsed);
-			forceFirstIteration = false;
-
-			const currentEndMs = nextState.backfillWindowEnd ? new Date(nextState.backfillWindowEnd).getTime() : nowMs - CLIP_SYNC_RECENT_WINDOW_DAYS * 24 * 60 * 60 * 1000;
-
-			const MAX_WINDOW_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
-			const MIN_WINDOW_MS = 10 * 60 * 1000; // 10 minutes
-			const DEFAULT_WINDOW_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
-
-			const rawWindowSizeMs = Number(nextState.backfillWindowSizeMs);
-			const normalizedWindowSizeMs = Number.isFinite(rawWindowSizeMs) && rawWindowSizeMs > 0 ? rawWindowSizeMs : DEFAULT_WINDOW_MS;
-			const windowSizeMs = Math.min(MAX_WINDOW_MS, Math.max(MIN_WINDOW_MS, normalizedWindowSizeMs));
-
-			let cursor: string | undefined = nextState.backfillCursor;
-			let pagesFetchedInWindow = 0;
-			let totalWindowPages = nextState.backfillWindowPages ?? 0;
-			let clipsFetchedInWindow = 0;
-			let hitLimitInWindow = false;
-
-			// Advance window logic if we are already at the start or have invalid state (nothing to sync)
-			if (!Number.isFinite(currentEndMs) || currentEndMs <= ownerBackfillLowerBoundMs) {
-				nextState.backfillComplete = true;
-				break;
-			}
-
-			const currentStartMs = Math.max(ownerBackfillLowerBoundMs, currentEndMs - windowSizeMs);
-			const startedAtIso = new Date(currentStartMs).toISOString();
-			const endedAtIso = new Date(currentEndMs).toISOString();
-
-			let windowFailed = false;
-			// Process the entire time window atomically
-			while (pagesFetchedInWindow < remainingBudget && currentEndMs > ownerBackfillLowerBoundMs) {
-				try {
-					const page = await fetchClipPage(ownerId, accessToken, 100, cursor, startedAtIso, endedAtIso);
-					await upsertClipsByOwner(ownerId, page.clips);
-					clipsFetchedInWindow += page.clips.length;
-					recentRequestsUsed += 1;
-					pagesFetchedInWindow += 1;
-					totalWindowPages += 1;
-					nextState.backfillWindowPages = totalWindowPages;
-					cursor = page.cursor;
-
-					if (cursor && (clipsFetchedInWindow >= 1000 || totalWindowPages >= 10)) {
-						hitLimitInWindow = true;
-						break;
-					}
-
-					if (!cursor) break;
-				} catch (error) {
-					if (axios.isAxiosError(error) && error.response?.status === 429) {
-						const resumeAt = getRateLimitResumeAt(error, nowMs);
-						/* istanbul ignore next */
-						if (resumeAt) {
-							nextState.rateLimitedUntil = resumeAt;
-						}
-						nextState.backfillWindowEnd = endedAtIso;
-						nextState.backfillCursor = cursor;
-						throw error; // Rethrow to abort the entire backfill for this run
-					}
-					logTwitchError("Error fetching backfill clip sync page", error);
-					// Stop processing this window but allow saving what we have
-					windowFailed = true;
-					failed = true;
-					break;
-				}
-			}
-
-			const budgetExhausted = pagesFetchedInWindow >= remainingBudget && cursor;
-
-			if (!windowFailed && hitLimitInWindow && windowSizeMs > MIN_WINDOW_MS) {
-				// Shrink and retry the SAME window range in the next outer iteration or next run
-				nextState.backfillWindowSizeMs = Math.max(MIN_WINDOW_MS, Math.floor(windowSizeMs / 2));
-				// Preserve window context so retries stay on the same historical range.
-				nextState.backfillWindowEnd = endedAtIso;
-				// Reset cursor because the next request will have different date bounds, making the current cursor invalid.
-				nextState.backfillCursor = undefined;
-				nextState.backfillWindowPages = 0;
-				break; // Stop this run's loop to avoid getting stuck if remainingBudget is low
-			} else if (windowFailed && pagesFetchedInWindow > 0) {
-				// Persist partial progress in the SAME window and retry later from the saved cursor.
-				nextState.backfillWindowEnd = endedAtIso;
-				nextState.backfillCursor = cursor;
-				nextState.backfillWindowSizeMs = windowSizeMs;
-				break;
-			} else if ((!windowFailed && !cursor) || hitLimitInWindow || budgetExhausted) {
-				// Case A: No error and window truly finished (!cursor)
-				// Case B: Hit limit but already at MIN_WINDOW_MS (Accept partial and move on)
-				// Case C: Budget exhausted mid-window (budgetExhausted) - Save partial and stay on same window
-
-				if (budgetExhausted) {
-					// Stay on the same window for next run, but save current progress
-					nextState.backfillWindowEnd = endedAtIso;
-					nextState.backfillCursor = cursor;
-				} else {
-					// Move to next window
-					nextState.backfillWindowEnd = new Date(currentStartMs).toISOString();
-					nextState.backfillCursor = undefined;
-					nextState.backfillWindowPages = 0;
-
-					/* istanbul ignore next */
-					if (hitLimitInWindow) {
-						/* istanbul ignore next */
-						nextState.backfillWindowSizeMs = MIN_WINDOW_MS;
-						/* istanbul ignore next */
-						console.warn(`Clip backfill hit 1,000 limit within minimum window (${MIN_WINDOW_MS / 60000}m) for owner ${ownerId}. Some clips might be missing.`);
-						/* istanbul ignore next */
-					} else if (windowFailed) {
-						// Preserve window size on error
-						/* istanbul ignore next */
-						nextState.backfillWindowSizeMs = windowSizeMs;
-					} else {
-						if (clipsFetchedInWindow < 100 && windowSizeMs < MAX_WINDOW_MS) {
-							nextState.backfillWindowSizeMs = Math.min(MAX_WINDOW_MS, windowSizeMs * 2);
-						} else {
-							nextState.backfillWindowSizeMs = windowSizeMs;
-						}
-					}
-
-					if (currentStartMs <= ownerBackfillLowerBoundMs) {
-						nextState.backfillComplete = true;
-					}
-				}
-				/* istanbul ignore next */
-			} else if (windowFailed) {
-				// Abort backfill for this run if a window failed completely to avoid infinite retry loop.
-				break;
-			}
-		}
-
-		if (!failed) nextState.lastBackfillSyncAt = new Date(nowMs).toISOString();
-	} catch (error) {
-		failed = true;
-		// Only log if it's NOT a 429, because 429s are expected and handled via rateLimitedUntil
-		/* istanbul ignore next */
-		if (!axios.isAxiosError(error) || error.response?.status !== 429) {
-			/* istanbul ignore next */
-			logTwitchError("Error in backfill sync run", error);
-		}
-
-		const resumeAt = getRateLimitResumeAt(error, nowMs);
-		/* istanbul ignore next */
-		if (resumeAt) {
-			nextState.rateLimitedUntil = resumeAt;
-		}
-	}
-	return !failed;
-}
-
-export async function syncOwnerClipCache(ownerId: string, ensurePackSize = 0, options?: ClipCrawlOptions): Promise<ClipCrawlResult | void> {
-	if (options && (!["recent", "backfill"].includes(options.kind) || !Number.isSafeInteger(options.requestBudget) || options.requestBudget < 1 || options.requestBudget > 50)) throw new Error("INVALID_CRAWL_OPTIONS");
+/** One bounded queued crawl slice; only the clip crawler calls this, never a read path. */
+export async function syncOwnerClipCache(ownerId: string, options: ClipCrawlOptions): Promise<ClipCrawlResult> {
+	if (!options || !["recent", "backfill"].includes(options.kind) || !Number.isSafeInteger(options.requestBudget) || options.requestBudget < 1 || options.requestBudget > 50) throw new Error("INVALID_CRAWL_OPTIONS");
 	const lockClient = await dbPool.connect();
 	const lockKey = `clip_sync_owner:${ownerId}`;
 	let lockAcquired = false;
 	try {
 		const lockResult = (await lockClient.query("select pg_try_advisory_lock(hashtext($1)) as locked", [lockKey])) as { rows?: Array<{ locked?: boolean }> };
 		lockAcquired = Boolean(lockResult.rows?.[0]?.locked);
-		if (!lockAcquired) return options ? { status: "busy" } : undefined;
+		if (!lockAcquired) return { status: "busy" };
 
 		const token = await getAccessTokenInternal(ownerId);
-		if (!token) return options ? { status: "unavailable" } : undefined;
+		if (!token) return { status: "unavailable" };
 
 		let ownerBackfillLowerBoundMs = TWITCH_CLIPS_LAUNCH_MS;
 		try {
@@ -1124,84 +932,61 @@ export async function syncOwnerClipCache(ownerId: string, ensurePackSize = 0, op
 			ownerBackfillLowerBoundMs = TWITCH_CLIPS_LAUNCH_MS;
 		}
 
-		let cachedClips: TwitchClip[] = [];
-		if (ensurePackSize > 0) {
-			cachedClips = await readCachedClipsByOwner(ownerId, ensurePackSize);
-		}
-
-		const stateRow = options ? (await lockClient.query(`SELECT value FROM "twitchCache" WHERE type='clip' AND key=$1`, [CLIP_SYNC_STATE_KEY(ownerId)])).rows[0] : null;
-		const syncState: ClipSyncState = options ? (stateRow ? JSON.parse(stateRow.value) : {}) : await getClipSyncState(ownerId);
+		const stateRow = (await lockClient.query(`SELECT value FROM "twitchCache" WHERE type='clip' AND key=$1`, [CLIP_SYNC_STATE_KEY(ownerId)])).rows[0];
+		const syncState: ClipSyncState = stateRow ? JSON.parse(stateRow.value) : {};
 		const now = Date.now();
 		const nextState: ClipSyncState = { ...syncState };
 		const rateLimitedUntilMs = nextState.rateLimitedUntil ? Date.parse(nextState.rateLimitedUntil) : Number.NaN;
 		if (Number.isFinite(rateLimitedUntilMs)) {
-			if (now < rateLimitedUntilMs) {
-				return options ? { status: "retry", retryAt: nextState.rateLimitedUntil } : undefined;
-			}
+			if (now < rateLimitedUntilMs) return { status: "retry", retryAt: nextState.rateLimitedUntil };
 			nextState.rateLimitedUntil = undefined;
 		}
-		const isSyncDue = (lastSyncAt: string | undefined, intervalMs: number): boolean => {
-			if (!lastSyncAt) return true;
-			const parsed = Date.parse(lastSyncAt);
-			/* istanbul ignore next */
-			if (!Number.isFinite(parsed)) return true;
-			return now - parsed >= intervalMs;
-		};
-		const incrementalDue = (ensurePackSize > 0 && cachedClips.length < ensurePackSize) || isSyncDue(nextState.lastIncrementalSyncAt, CLIP_SYNC_INCREMENTAL_INTERVAL_MS);
-		let recentRequestsUsed = 0;
-		let rateLimited = false;
 
 		let succeeded = true;
 		let recentPending = false;
-		if (options?.kind === "recent") {
+		const slice = createClipSliceGuard();
+		const fetchSlicePage = async (...args: Parameters<typeof fetchClipPage>) => {
+			const page = await fetchClipPage(...args);
+			slice.observe(page.headers);
+			return page;
+		};
+		if (options.kind === "recent") {
 			try {
 				const force = Boolean(options.forceRecent) && (!options.requestMarker || options.requestMarker !== nextState.recentRequestMarker);
 				if (options.requestMarker) nextState.recentRequestMarker = options.requestMarker;
-				const result = await crawlRecentClips(nextState, { now, budget: options.requestBudget, force, fetch: (start, end, cursor) => fetchClipPage(ownerId, token.accessToken, 100, cursor, start, end), store: (clips) => upsertClipsByOwner(ownerId, clips, true) });
+				const result = await crawlRecentClips(nextState, { now, budget: options.requestBudget, force, fetch: (start, end, cursor) => fetchSlicePage(ownerId, token.accessToken, 100, cursor, start, end), store: (clips) => upsertClipsByOwner(ownerId, clips, true), shouldStop: slice.shouldStop });
 				recentPending = result.pending;
 			} catch (error) {
 				logTwitchError("Queued recent clip crawl failed", error);
 				nextState.rateLimitedUntil = getRateLimitResumeAt(error, now) ?? undefined;
 				succeeded = false;
 			}
-		} else if (!options && incrementalDue) {
-			const result = await runIncrementalSync(ownerId, token.accessToken, nextState, ensurePackSize, cachedClips.length, now);
-			recentRequestsUsed = result.requestsUsed;
-			rateLimited = result.rateLimited;
-		}
-
-		const backfillDue = !nextState.backfillComplete && isSyncDue(nextState.lastBackfillSyncAt, CLIP_SYNC_BACKFILL_INTERVAL_MS);
-
-		if (options?.kind === "backfill" && !nextState.backfillComplete) {
+		} else if (!nextState.backfillComplete) {
 			try {
 				await crawlHistory(nextState, {
 					now,
 					lowerBound: ownerBackfillLowerBoundMs,
 					budget: options.requestBudget,
 					maxWindowMs: CLIP_HISTORY_MAX_WINDOW_MS,
-					fetch: (request) => fetchClipPage(ownerId, token.accessToken, 100, request.cursor, request.start, request.end, request.featured),
+					fetch: (request) => fetchSlicePage(ownerId, token.accessToken, 100, request.cursor, request.start, request.end, request.featured),
 					store: (clips) => upsertClipsByOwner(ownerId, clips, true),
+					shouldStop: slice.shouldStop,
 				});
 			} catch (error) {
 				if (!axios.isAxiosError(error) || error.response?.status !== 429) logTwitchError("Queued clip history crawl failed", error);
 				nextState.rateLimitedUntil = getRateLimitResumeAt(error, now) ?? undefined;
 				succeeded = false;
 			}
-		} else if (!options && !rateLimited && backfillDue && !nextState.firstFetchAt) {
-			// Once the queued crawler has started history, it alone owns the window state.
-			succeeded = await runBackfillSync(ownerId, token.accessToken, nextState, ownerBackfillLowerBoundMs, now, recentRequestsUsed);
 		}
 
 		if (JSON.stringify(syncState) !== JSON.stringify(nextState)) {
-			if (options) {
-				await lockClient.query(
-					`INSERT INTO "twitchCache"(type,key,value,fetched_at,expires_at) VALUES('clip',$1,$2,now(),NULL)
+			await lockClient.query(
+				`INSERT INTO "twitchCache"(type,key,value,fetched_at,expires_at) VALUES('clip',$1,$2,now(),NULL)
  ON CONFLICT(type,key) DO UPDATE SET value=excluded.value,fetched_at=excluded.fetched_at,expires_at=NULL`,
-					[CLIP_SYNC_STATE_KEY(ownerId), JSON.stringify(nextState)],
-				);
-			} else await setClipSyncState(ownerId, nextState);
+				[CLIP_SYNC_STATE_KEY(ownerId), JSON.stringify(nextState)],
+			);
 		}
-		if (options) return { status: succeeded ? "completed" : "retry", backfillComplete: Boolean(nextState.backfillComplete), recentPending, retryAt: nextState.rateLimitedUntil };
+		return { status: succeeded ? "completed" : "retry", backfillComplete: Boolean(nextState.backfillComplete), recentPending, retryAt: nextState.rateLimitedUntil ?? slice.pauseUntil(), idleStreak: nextState.recentIdleStreak ?? 0 };
 	} finally {
 		let discard = false;
 		if (lockAcquired) {
@@ -1276,7 +1061,8 @@ async function getTwitchClipsForOverlay(overlay: Overlay, type?: OverlayType, sk
 		if (!overlay.playlistId) return [];
 		clips = await getPlaylistRuntimeClipsForOwnerServer(overlay.ownerId, overlay.playlistId);
 	} else {
-		if (!skipSync) await syncOwnerClipCache(overlay.ownerId);
+		// Playback reads the cache only; demand pulls the creator's next recent scan forward.
+		if (!skipSync) void signalCrawlDemand(overlay.ownerId);
 		clips = await readCachedClipsByOwner(overlay.ownerId);
 	}
 
@@ -1295,15 +1081,12 @@ async function getTwitchClipsForOverlay(overlay: Overlay, type?: OverlayType, sk
 
 	if (!skipFilter && overlayType !== OverlayType.Playlist) {
 		if (overlay.preferCurrentCategory) {
-			const token = await getAccessTokenServer(overlay.ownerId);
-			if (token?.accessToken) {
-				const currentGameId = await getCurrentCategoryGameId(overlay.ownerId, token.accessToken);
-				if (currentGameId) {
-					const sameCategoryClips = clips.filter((clip) => clip.game_id === currentGameId);
-					/* istanbul ignore next */
-					if (sameCategoryClips.length > 0) {
-						clips = sameCategoryClips;
-					}
+			const currentGameId = await currentCategoryForOwner(overlay.ownerId);
+			if (currentGameId) {
+				const sameCategoryClips = clips.filter((clip) => clip.game_id === currentGameId);
+				/* istanbul ignore next */
+				if (sameCategoryClips.length > 0) {
+					clips = sameCategoryClips;
 				}
 			}
 		}

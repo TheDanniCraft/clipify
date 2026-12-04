@@ -16,6 +16,10 @@ const setTwitchCache = jest.fn();
 const setTwitchCacheBatch = jest.fn();
 const getAccessTokenInternal = jest.fn();
 const connect = jest.fn();
+const signalCrawlDemand = jest.fn();
+const readLiveState = jest.fn();
+jest.mock("@/server/clip-crawler/queue", () => ({ signalCrawlDemand: (...args: unknown[]) => signalCrawlDemand(...args) }));
+jest.mock("@/server/clip-crawler/live-signals", () => ({ readLiveState: () => readLiveState(), liveStatusFor: jest.requireActual("@/server/clip-crawler/live-signals").liveStatusFor }));
 const authorizeCreatorOperation = jest.fn();
 
 jest.mock("@actions/database", () => ({
@@ -150,6 +154,8 @@ describe("actions/twitch playback and cache behavior", () => {
 		jest.clearAllMocks();
 		jest.restoreAllMocks();
 		connect.mockResolvedValue(createLockClient(false));
+		signalCrawlDemand.mockResolvedValue(true);
+		readLiveState.mockResolvedValue(null);
 		getAccessToken.mockResolvedValue({ accessToken: "token" });
 		getAccessTokenServer.mockResolvedValue({ accessToken: "token" });
 		getAccessTokenInternal.mockResolvedValue({ accessToken: "token" });
@@ -446,18 +452,32 @@ describe("actions/twitch playback and cache behavior", () => {
 		expect(batch.map((clip) => clip.id)).toEqual(["newer", "older", "lower"]);
 	});
 
-	it("keeps serving cached clips when incremental sync API call fails", async () => {
-		connect.mockResolvedValue(createLockClient(true));
-		getTwitchCache.mockResolvedValue({});
+	it("serves cached clips without calling Twitch and pulls the creator's next scan forward", async () => {
 		getTwitchCacheByPrefixEntries.mockResolvedValue([{ key: "clip:owner-1:cached-1", value: buildClip("cached-1", { view_count: 42 }) }]);
-		const consoleSpy = jest.spyOn(console, "error").mockImplementation(() => undefined);
-		jest.spyOn(axios, "get").mockRejectedValue(new Error("twitch incremental down"));
+		const get = jest.spyOn(axios, "get");
 
 		const { getTwitchClips } = await loadTwitch();
 		const clips = await getTwitchClips(buildOverlay());
 
 		expect(clips.map((clip) => clip.id)).toEqual(["cached-1"]);
-		expect(consoleSpy).toHaveBeenCalled();
+		expect(get).not.toHaveBeenCalled();
+		expect(connect).not.toHaveBeenCalled();
+		expect(signalCrawlDemand).toHaveBeenCalledWith("owner-1");
+	});
+
+	it("uses the live snapshot's category without asking Twitch", async () => {
+		getTwitchCacheByPrefixEntries.mockResolvedValue([
+			{ key: "clip:owner-1:cat-a", value: buildClip("cat-a", { game_id: "game-a", view_count: 100 }) },
+			{ key: "clip:owner-1:cat-b", value: buildClip("cat-b", { game_id: "game-b", view_count: 50 }) },
+		]);
+		readLiveState.mockResolvedValue({ updatedAt: new Date().toISOString(), live: { "owner-1": { gameId: "game-a" } }, endedAt: {} });
+		const get = jest.spyOn(axios, "get");
+
+		const { getTwitchClips } = await loadTwitch();
+		const clips = await getTwitchClips(buildOverlay({ preferCurrentCategory: true }));
+
+		expect(clips.map((clip) => clip.id)).toEqual(["cat-a"]);
+		expect(get).not.toHaveBeenCalled();
 	});
 
 	it("returns unique smart-shuffle batches up to requested size", async () => {

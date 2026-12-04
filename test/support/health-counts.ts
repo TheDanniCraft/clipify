@@ -127,7 +127,7 @@ test("queue health excludes disabled creators and sent history, distinguishes re
 	const db = drizzle(postgres);
 	const [crawler] = await db.select(crawlerHealthCounts(now)).from(clipCrawlJobsTable).innerJoin(usersTable, eq(usersTable.id, clipCrawlJobsTable.creatorId)).where(eq(usersTable.disabled, false));
 	const numeric = (row: Record<string, unknown>) => Object.fromEntries(Object.entries(row).map(([key, value]) => [key, Number(value)]));
-	assert.deepEqual(numeric(crawler), { dueRecent: 1, dueBackfill: 1, runningRecent: 1, runningBackfill: 0, manualPending: 1, scheduled: 1, retrying: 2, expiredLeases: 1, oldestDueAgeSeconds: 1200, oldestManualWaitSeconds: 480 });
+	assert.deepEqual(numeric(crawler), { dueRecent: 1, dueBackfill: 1, runningRecent: 1, runningBackfill: 0, manualPending: 1, scheduled: 1, retrying: 2, expiredLeases: 1, oldestDueAgeSeconds: 1200, oldestOverdueRecentSeconds: 600, oldestOverdueBackfillSeconds: 1200, oldestManualWaitSeconds: 480 });
 	const readOutbox = async () => {
 		const [row] = await db
 			.select(notificationHealthCounts(now))

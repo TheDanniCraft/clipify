@@ -19,6 +19,7 @@ const overlaySubscribers = new Map<string, Set<unknown>>();
 const recordWebSocketSubscribed = jest.fn();
 const recordWebSocketRejected = jest.fn();
 const recordOverlayStateUpdate = jest.fn();
+const touchOverlay = jest.fn().mockResolvedValue(undefined);
 
 jest.mock("jsonwebtoken", () => ({
 	verify: (...args: unknown[]) => jwtVerify(...args),
@@ -28,6 +29,7 @@ jest.mock("@actions/database", () => ({
 	getOverlayBySecret: (...args: unknown[]) => getOverlayBySecret(...args),
 	getOverlayPublic: (...args: unknown[]) => getOverlayPublic(...args),
 	getOverlayOwnerPlanPublic: (...args: unknown[]) => getOverlayOwnerPlanPublic(...args),
+	touchOverlay: (...args: unknown[]) => touchOverlay(...args),
 }));
 
 jest.mock("@store/overlaySubscribers", () => ({
@@ -220,6 +222,18 @@ describe("WebSocket source activity", () => {
 		expect(getOverlayBySecret).not.toHaveBeenCalled();
 		expect(getOverlayPublic).not.toHaveBeenCalled();
 		expect(revalidateOverlaySource).toHaveBeenCalledTimes(2);
+		// Only an active OBS source counts as overlay use for the clip crawler.
+		expect(touchOverlay).toHaveBeenCalledTimes(1);
+		expect(touchOverlay).toHaveBeenCalledWith("ov-1");
+	});
+	it("keeps presence when recording overlay use fails", async () => {
+		touchOverlay.mockRejectedValueOnce(new Error("database unavailable"));
+		const { handleMessage } = await loadWebsocketActions();
+		const client = createClient({ overlayId: "ov-1", ownerId: "owner-1", role: "overlay" });
+		overlaySubscribers.set("ov-1", new Set([client]));
+		await handleMessage(Buffer.from(JSON.stringify({ type: "source_activity", data: { active: true } })), client as never);
+		expect(client.sourceActive).toBe(true);
+		expect(client.close).not.toHaveBeenCalled();
 	});
 	it.each([{}, { overlayId: "ov-1", ownerId: "owner-1", role: "controller" }, { overlayId: "ov-1", ownerId: "owner-1", role: "overlay" }])("rejects activity from unauthorized or unregistered connections %j", async (overrides) => {
 		const { handleMessage } = await loadWebsocketActions();
@@ -262,6 +276,7 @@ it("TDD-OVERLAY-RUNTIME-003 refused runtime check cannot restore presence", asyn
 	overlaySubscribers.set("ov-1", new Set([client]));
 	await handleMessage(Buffer.from(JSON.stringify({ type: "source_activity", data: { active: true } })), client as never);
 	expect(client.sourceActive).toBe(false);
+	expect(touchOverlay).not.toHaveBeenCalled();
 });
 
 describe("WebSocket message and broadcast boundaries", () => {

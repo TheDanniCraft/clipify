@@ -67,6 +67,8 @@ export function crawlerHealthCounts(now: Date) {
 		retrying: sql<number>`count(*) filter (where ${jobs.failures} > 0 AND ${jobs.nextRunAt} IS NOT NULL AND ${available})`,
 		expiredLeases: sql<number>`count(*) filter (where ${jobs.leaseExpiresAt} <= ${sampledAt})`,
 		oldestDueAgeSeconds: sql<number>`coalesce(greatest(extract(epoch FROM (${sampledAt} - min(${jobs.nextRunAt}) filter (where ${due}))), 0), 0)`,
+		oldestOverdueRecentSeconds: sql<number>`coalesce(greatest(extract(epoch FROM (${sampledAt} - min(${jobs.nextRunAt}) filter (where ${due} AND ${jobs.kind} = 'recent'))), 0), 0)`,
+		oldestOverdueBackfillSeconds: sql<number>`coalesce(greatest(extract(epoch FROM (${sampledAt} - min(${jobs.nextRunAt}) filter (where ${due} AND ${jobs.kind} = 'backfill'))), 0), 0)`,
 		oldestManualWaitSeconds: sql<number>`coalesce(greatest(extract(epoch FROM (${sampledAt} - min(${jobs.requestedAt}) filter (where ${manual}))), 0), 0)`,
 	};
 }

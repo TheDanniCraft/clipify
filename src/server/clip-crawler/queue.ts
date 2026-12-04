@@ -10,6 +10,8 @@ export type CrawlJob = {
 	request_marker: string | null;
 	lease_id: string;
 	failures: number;
+	/** When the job became due; the claim leaves it unchanged. */
+	next_run_at?: Date | string | null;
 };
 type Connection = { query: (statement: string, parameters?: unknown[]) => Promise<{ rows: unknown[]; rowCount: number | null }> };
 export const CRAWL_LEASE_MS = 120_000;
@@ -44,6 +46,30 @@ export async function enqueueManualClipCrawl(creatorId: string, connection: Conn
 			requested_at=CASE WHEN excluded.kind='recent' THEN now() ELSE clip_crawl_jobs.requested_at END`,
 		[creatorId],
 	);
+}
+
+/** A recent scan due later than this is pulled forward when someone watches the creator's clips. */
+const DEMAND_HORIZON = "10 minutes";
+const DEMAND_THROTTLE_MS = 60_000;
+const demandSignals = new Map<string, number>();
+
+/** Playback and imports read the cache only; their demand brings a dormant creator's next scan forward. */
+export async function signalCrawlDemand(creatorId: string, now = Date.now(), connection: Connection = dbPool) {
+	const last = demandSignals.get(creatorId);
+	if (last !== undefined && now - last < DEMAND_THROTTLE_MS) return false;
+	demandSignals.set(creatorId, now);
+	if (demandSignals.size > 10_000) demandSignals.delete(demandSignals.keys().next().value as string);
+	try {
+		const result = await connection.query(
+			`UPDATE clip_crawl_jobs SET next_run_at=now() WHERE creator_id=$1 AND kind='recent'
+ AND next_run_at>now()+$2::interval AND (lease_expires_at IS NULL OR lease_expires_at<=now())`,
+			[creatorId, DEMAND_HORIZON],
+		);
+		return (result.rowCount ?? 0) > 0;
+	} catch {
+		// Demand only speeds a scan up; the cadence still schedules it.
+		return false;
+	}
 }
 
 /** Atomic row-lock claim; alternate priority slots with ordinary oldest-due slots. */

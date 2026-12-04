@@ -52,7 +52,7 @@ const healthSnapshot: InstanceHealthSnapshot = {
 		operations: { authSessionCreated: 0, checkoutRequested: 0, checkoutCreated: 0, checkoutUnavailable: 0, checkoutAlreadyOwned: 0, webhookReceived: 0, webhookFailed: 0, webhookProcessed: 0, analyticsConsentExcluded: 0 },
 	},
 	onboarding: { startedAccounts: 0, inProgressAccounts: 0, overlayLinkCopiedAccounts: 0, tasks: {}, trackedAccounts: 0, untrackedAccounts: 0, invalidProgressAccounts: 0, tasksPerAccount: 18, accountsWithProgress: 0, completedAccounts: 0, completedTasks: 0, skippedTasks: 0, completionRate: 0, averageProgress: 0, sections: {} },
-	crawler: sample.crawler,
+	crawler: { ...sample.crawler, oldestOverdueRecentSeconds: 0, oldestOverdueBackfillSeconds: 0 },
 	notifications: sample.notifications,
 	mcp: sample.mcp,
 	mcpClients: null,
@@ -210,6 +210,8 @@ const healthSnapshot: InstanceHealthSnapshot = {
 			totalRuns: 10,
 			totalFailures: 0,
 			lastError: null,
+			dispatcher: null,
+			classes: { recent: { samples: 0, lagP50Seconds: 0, lagP95Seconds: 0, twitch429: 0, rateLimitPauses: 0 }, backfill: { samples: 0, lagP50Seconds: 0, lagP95Seconds: 0, twitch429: 0, rateLimitPauses: 0 } },
 		},
 	},
 	db: {

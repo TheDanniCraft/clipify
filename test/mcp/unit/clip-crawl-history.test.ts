@@ -135,3 +135,14 @@ test("stored windows larger than the maximum are clamped", async () => {
 	await crawlHistory(state, { now, lowerBound: now - 4000 * DAY, budget: 1, fetch: provider.fetch, store: async () => {} });
 	expect(Date.parse(provider.requests[0].end!) - Date.parse(provider.requests[0].start!)).toBe(365 * DAY);
 });
+
+test("a history slice stops when asked, including during the first top-clip fetch", async () => {
+	const provider = twitch([clip("a", now - 30 * DAY)]);
+	const state: HistoryCrawlState = {};
+	const store = async () => {};
+	expect(await crawlHistory(state, { now, lowerBound: now - 400 * DAY, budget: 25, fetch: provider.fetch, store, shouldStop: () => provider.requests.length >= 1 })).toEqual({ requestsUsed: 1, complete: false });
+	expect(state.firstFetchAt).toBeUndefined();
+	expect(await crawlHistory(state, { now, lowerBound: now - 400 * DAY, budget: 25, fetch: provider.fetch, store, shouldStop: () => provider.requests.length >= 4 })).toMatchObject({ requestsUsed: 3, complete: false });
+	expect(state.firstFetchAt).toBeDefined();
+	expect(state.backfillWindowEnd).toBeDefined();
+});

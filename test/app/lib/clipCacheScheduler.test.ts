@@ -1,11 +1,12 @@
 /** @jest-environment node */
 export {};
 const seedClipCrawlJobs = jest.fn();
-const runClipCrawlerBatch = jest.fn();
+const dispatcherStats = { completed: 0 };
+const startClipCrawlDispatcher = jest.fn();
 const captureCheckIn = jest.fn((..._args: unknown[]) => "check-in");
 const operationalCount = jest.fn();
 jest.mock("@/server/clip-crawler/queue", () => ({ seedClipCrawlJobs: (...args: unknown[]) => seedClipCrawlJobs(...args) }));
-jest.mock("@/server/clip-crawler/worker", () => ({ clipCrawlBatchSize: 50, runClipCrawlerBatch: (...args: unknown[]) => runClipCrawlerBatch(...args) }));
+jest.mock("@/server/clip-crawler/worker", () => ({ clipCrawlBatchSize: 50, startClipCrawlDispatcher: (...args: unknown[]) => startClipCrawlDispatcher(...args), getClipCrawlDispatcherStats: () => ({ completed: dispatcherStats.completed }), getClipCrawlLagStats: () => ({ recent: { lagP95Seconds: 4 } }) }));
 jest.mock("@sentry/nextjs", () => ({ captureCheckIn: (...args: unknown[]) => captureCheckIn(...args), logger: { info: jest.fn(), error: jest.fn() } }));
 jest.mock("@lib/sentryServer", () => ({ captureUnexpectedError: jest.fn() }));
 jest.mock("@lib/operationalHealth", () => ({ getOperationalEnvironment: () => (process.env.IS_PREVIEW === "true" ? "preview" : "production"), operationalCount: (...args: unknown[]) => operationalCount(...args), operationalDuration: jest.fn(), operationalGauge: jest.fn() }));
@@ -16,6 +17,7 @@ function reset() {
 	delete globalThis.__clipCacheSchedulerTimer;
 	delete globalThis.__clipCacheSchedulerRunning;
 	delete globalThis.__clipCacheSchedulerStats;
+	delete globalThis.__clipCacheSchedulerCompleted;
 }
 beforeEach(() => {
 	jest.clearAllMocks();
@@ -24,7 +26,8 @@ beforeEach(() => {
 	delete process.env.NEXT_PHASE;
 	delete process.env.IS_PREVIEW;
 	seedClipCrawlJobs.mockResolvedValue(4);
-	runClipCrawlerBatch.mockResolvedValue(2);
+	dispatcherStats.completed = 2;
+	startClipCrawlDispatcher.mockImplementation(() => ({ stats: dispatcherStats }));
 });
 afterEach(() => {
 	reset();
@@ -42,16 +45,16 @@ test.each(["test", "build"])("does not crawl during %s", async (mode) => {
 	scheduler.startClipCacheScheduler();
 	await flush();
 	expect(seedClipCrawlJobs).not.toHaveBeenCalled();
-	expect(runClipCrawlerBatch).not.toHaveBeenCalled();
-	expect(scheduler.getClipCacheSchedulerStats().startedAt).toBeNull();
+	expect(startClipCrawlDispatcher).not.toHaveBeenCalled();
+	expect(scheduler.getClipCacheSchedulerStats()).toMatchObject({ startedAt: null, classes: { recent: { lagP95Seconds: 4 } } });
 });
-test("seeds durable jobs and records the number of processed creators", async () => {
+test("seeds durable jobs, starts the dispatcher and records jobs finished since the last tick", async () => {
 	const scheduler = await load();
 	scheduler.startClipCacheScheduler();
 	await flush();
 	expect(seedClipCrawlJobs).toHaveBeenCalledTimes(1);
-	expect(runClipCrawlerBatch).toHaveBeenCalledTimes(1);
-	expect(scheduler.getClipCacheSchedulerStats()).toMatchObject({ batchSize: 50, totalRuns: 1, lastRunOwnerCount: 2, totalFailures: 0 });
+	expect(startClipCrawlDispatcher).toHaveBeenCalledTimes(1);
+	expect(scheduler.getClipCacheSchedulerStats()).toMatchObject({ batchSize: 50, totalRuns: 1, lastRunOwnerCount: 2, totalFailures: 0, dispatcher: { completed: 2 }, classes: { recent: { lagP95Seconds: 4 } } });
 	expect(captureCheckIn).toHaveBeenCalledWith(expect.objectContaining({ status: "ok" }));
 });
 test("preview runs do not create production Sentry monitor check-ins", async () => {
@@ -59,11 +62,11 @@ test("preview runs do not create production Sentry monitor check-ins", async () 
 	const scheduler = await load();
 	scheduler.startClipCacheScheduler();
 	await flush();
-	expect(runClipCrawlerBatch).toHaveBeenCalled();
+	expect(startClipCrawlDispatcher).toHaveBeenCalled();
 	expect(captureCheckIn).not.toHaveBeenCalled();
 });
 test("a failed queue run clears the running guard and reports failure", async () => {
-	runClipCrawlerBatch.mockRejectedValue(new Error("Database unavailable"));
+	seedClipCrawlJobs.mockRejectedValue(new Error("Database unavailable"));
 	const scheduler = await load();
 	scheduler.startClipCacheScheduler();
 	await flush();
@@ -76,11 +79,11 @@ test("starting twice does not create two scheduler loops", async () => {
 	scheduler.startClipCacheScheduler();
 	scheduler.startClipCacheScheduler();
 	await flush();
-	expect(runClipCrawlerBatch).toHaveBeenCalledTimes(1);
+	expect(startClipCrawlDispatcher).toHaveBeenCalledTimes(1);
 });
-test("interval ticks do not overlap a still-running batch", async () => {
+test("interval ticks do not overlap a still-running seed pass", async () => {
 	let finish!: (count: number) => void;
-	runClipCrawlerBatch.mockImplementation(
+	seedClipCrawlJobs.mockImplementation(
 		() =>
 			new Promise<number>((resolve) => {
 				finish = resolve;
@@ -97,14 +100,16 @@ test("interval ticks do not overlap a still-running batch", async () => {
 		await flush();
 		tick();
 		await flush();
-		expect(runClipCrawlerBatch).toHaveBeenCalledTimes(1);
+		expect(seedClipCrawlJobs).toHaveBeenCalledTimes(1);
 		finish(1);
 		await flush();
+		dispatcherStats.completed = 7;
 		tick();
 		await flush();
-		expect(runClipCrawlerBatch).toHaveBeenCalledTimes(2);
+		expect(seedClipCrawlJobs).toHaveBeenCalledTimes(2);
 		finish(1);
 		await flush();
+		expect(scheduler.getClipCacheSchedulerStats().lastRunOwnerCount).toBe(5);
 	} finally {
 		delete globalThis.__clipCacheSchedulerTimer;
 		timer.mockRestore();
