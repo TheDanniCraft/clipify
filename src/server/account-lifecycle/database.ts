@@ -13,12 +13,14 @@ import { buildDeletionNotificationIntents, buildRecoveryNotificationIntent } fro
 
 type BillingMutationInput = {
 	id: string;
+	provider: "stripe" | "creem";
 	status: string;
 	currentPeriodEnd: Date | null;
 	cancelAtPeriodEnd: boolean;
 };
 
 const NONTERMINAL_DELETION_STATUSES = ["scheduled", "suspended", "purge_eligible"] as const;
+const LIVE_BILLING_STATUSES = ["active", "trialing", "past_due", "unpaid", "paused"];
 
 async function requireOwnerActor(now: Date): Promise<{ actor: ActorContext; lifecycleActor: LifecycleActor; organizationId: string; email: string | null }> {
 	const actor = await getAuthActorContext();
@@ -54,11 +56,16 @@ export async function requestDatabaseAccountDeletion(input: { choice: DeletionCh
 			.from(accountDeletionRequestsTable)
 			.where(and(eq(accountDeletionRequestsTable.organizationId, organizationId), inArray(accountDeletionRequestsTable.status, NONTERMINAL_DELETION_STATUSES)))
 			.limit(1),
-		db.select().from(billingSubscriptionsTable).where(eq(billingSubscriptionsTable.userId, actor.creatorId)).limit(1),
+		db
+			.select()
+			.from(billingSubscriptionsTable)
+			.where(and(eq(billingSubscriptionsTable.userId, actor.creatorId), inArray(billingSubscriptionsTable.status, LIVE_BILLING_STATUSES))),
 	]);
 	if (existing[0]) throw new Error("DELETION_ALREADY_REQUESTED");
-	const billing = subscription[0] ?? null;
-	if (billing) await input.mutateBilling?.(billing, input.choice);
+	// During the Creem migration a user can have a Stripe and a Creem subscription; both must stop.
+	const live = subscription.filter((row) => !row.cancelAtPeriodEnd || input.choice === "immediate");
+	for (const row of live) await input.mutateBilling?.(row, input.choice);
+	const billing = subscription.reduce<(typeof subscription)[number] | null>((latest, row) => (!latest || (row.currentPeriodEnd?.getTime() ?? 0) > (latest.currentPeriodEnd?.getTime() ?? 0) ? row : latest), null);
 
 	const suspensionAt = input.choice === "paid_through" && billing?.currentPeriodEnd && billing.currentPeriodEnd > now ? billing.currentPeriodEnd : now;
 	const suspended = suspensionAt.getTime() <= now.getTime();
@@ -84,7 +91,16 @@ export async function requestDatabaseAccountDeletion(input: { choice: DeletionCh
 			.update(creatorAccountsTable)
 			.set({ status: suspended ? "suspended" : "suspension_scheduled", suspensionAt, purgeEligibleAt: suspended ? purgeEligibleAt : null, updatedAt: now })
 			.where(eq(creatorAccountsTable.organizationId, organizationId));
-		if (billing) await tx.update(billingSubscriptionsTable).set({ cancelAtPeriodEnd: true, updatedAt: now }).where(eq(billingSubscriptionsTable.id, billing.id));
+		if (subscription.length)
+			await tx
+				.update(billingSubscriptionsTable)
+				.set({ cancelAtPeriodEnd: true, updatedAt: now })
+				.where(
+					inArray(
+						billingSubscriptionsTable.id,
+						subscription.map((row) => row.id),
+					),
+				);
 		const notices = notificationIntents.filter((intent) => !suspended || intent.boundary !== "suspension");
 		if (notices.length)
 			await tx.insert(notificationOutboxTable).values(
