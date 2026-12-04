@@ -12,6 +12,7 @@ import type { CommunitySnapshot, CommunityStreamer, CommunityStreamerStatus } fr
 import { compareCommunityStreamers } from "./communitySort";
 import { getActiveOverlayOwnerIds } from "@store/overlaySubscribers";
 import { COMMUNITY_SNAPSHOT_CACHE_KEY, COMMUNITY_SNAPSHOT_MAX_AGE_MS } from "./community-presence-contract";
+import { recordLiveObservation, type LiveStream } from "@/server/clip-crawler/live-signals";
 
 const TWITCH_BATCH_LIMIT = 100;
 const COMMUNITY_SNAPSHOT_CACHE_TYPE = TwitchCacheType.User;
@@ -30,6 +31,8 @@ type CommunityUserRow = {
 
 type TwitchStreamResponse = {
 	user_id: string;
+	game_id?: string;
+	started_at?: string;
 };
 
 type LockClient = {
@@ -226,8 +229,10 @@ async function fetchTwitchUsers(ownerIds: string[], accessToken: string): Promis
 	return result;
 }
 
-async function fetchLiveOwnerIds(ownerIds: string[], accessToken: string): Promise<{ liveOwnerIds: Set<string>; knownCount: number }> {
+async function fetchLiveOwnerIds(ownerIds: string[], accessToken: string): Promise<{ liveOwnerIds: Set<string>; knownCount: number; streams: Map<string, LiveStream>; known: Set<string> }> {
 	const liveOwnerIds = new Set<string>();
+	const streams = new Map<string, LiveStream>();
+	const known = new Set<string>();
 	let knownCount = 0;
 	for (const batch of chunkArray(ownerIds, TWITCH_BATCH_LIMIT)) {
 		try {
@@ -249,15 +254,17 @@ async function fetchLiveOwnerIds(ownerIds: string[], accessToken: string): Promi
 			const payload = (await response.json()) as TwitchApiResponse<TwitchStreamResponse>;
 			if (!Array.isArray(payload.data) || payload.data.some((stream) => typeof stream.user_id !== "string" || !batch.includes(stream.user_id))) continue;
 			knownCount += batch.length;
+			for (const ownerId of batch) known.add(ownerId);
 			for (const stream of payload.data ?? []) {
 				liveOwnerIds.add(stream.user_id);
+				streams.set(stream.user_id, { startedAt: stream.started_at, gameId: stream.game_id || undefined });
 			}
 		} catch (error) {
 			console.error("[community] failed to fetch live status batch", { batchSize: batch.length, error });
 		}
 	}
 
-	return { liveOwnerIds, knownCount };
+	return { liveOwnerIds, knownCount, streams, known };
 }
 
 async function buildCommunitySnapshot(): Promise<CommunitySnapshot> {
@@ -281,8 +288,16 @@ async function buildCommunitySnapshot(): Promise<CommunitySnapshot> {
 		return null;
 	});
 
-	const [twitchUsers, liveStatus] = await Promise.all([appToken ? fetchTwitchUsers(ownerIds, appToken.access_token) : Promise.resolve(new Map<string, TwitchUserResponse>()), appToken ? fetchLiveOwnerIds(ownerIds, appToken.access_token) : Promise.resolve({ liveOwnerIds: new Set<string>(), knownCount: 0 })]);
+	const [twitchUsers, liveStatus] = await Promise.all([appToken ? fetchTwitchUsers(ownerIds, appToken.access_token) : Promise.resolve(new Map<string, TwitchUserResponse>()), appToken ? fetchLiveOwnerIds(ownerIds, appToken.access_token) : Promise.resolve({ liveOwnerIds: new Set<string>(), knownCount: 0, streams: new Map<string, LiveStream>(), known: new Set<string>() })]);
 	const activeOwnerIds = getActiveOverlayOwnerIds();
+	if (liveStatus.known.size > 0) {
+		// The crawler reuses this poll to follow live creators; a failure must not block the community snapshot.
+		try {
+			await recordLiveObservation({ live: liveStatus.streams, known: liveStatus.known });
+		} catch (error) {
+			console.error("[community] failed to record crawl live state", error);
+		}
+	}
 
 	const streamers = users.map((user) => {
 		const twitchUser = twitchUsers.get(user.id);

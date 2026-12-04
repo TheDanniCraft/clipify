@@ -71,3 +71,42 @@ test("manual refresh restarts only recent scanning, not historical progress", as
 	expect(state.backfillWindowEnd).toBe("2020-01-01T00:00:00Z");
 	expect(state.lastIncrementalSyncAt).toBe(new Date(now).toISOString());
 });
+test("a completed scan resets the idle streak only when it finds a clip newer than any seen before", async () => {
+	const state: RecentCrawlState = { newestClipAt: new Date(now - 60_000).toISOString(), recentIdleStreak: 4 };
+	const scan = (clips: TwitchClip[], at: number) => crawlRecentClips(state, { now: at, budget: 5, force: false, fetch: async () => ({ clips, cursor: undefined }), store: async () => {} });
+	await scan([clip("old", now - 120_000)], now);
+	expect(state.recentIdleStreak).toBe(5);
+	await scan([clip("new", now - 1000)], now + 1);
+	expect(state.recentIdleStreak).toBe(0);
+	expect(state.newestClipAt).toBe(new Date(now - 1000).toISOString());
+	await scan([clip("new", now - 1000)], now + 2);
+	expect(state.recentIdleStreak).toBe(1);
+});
+test("newness accumulates across bounded jobs of one scan", async () => {
+	const state: RecentCrawlState = { newestClipAt: new Date(now - 60_000).toISOString(), recentIdleStreak: 2 };
+	const pages = [
+		{ clips: [clip("fresh", now - 1000)], cursor: "next" },
+		{ clips: [clip("older", now - 100_000)], cursor: undefined },
+	];
+	const fetch = async () => pages.shift()!;
+	expect((await crawlRecentClips(state, { now, budget: 1, force: false, fetch, store: async () => {} })).pending).toBe(true);
+	expect(state.recentIdleStreak).toBe(2);
+	await crawlRecentClips(state, { now: now + 1, budget: 1, force: false, fetch, store: async () => {} });
+	expect(state.recentIdleStreak).toBe(0);
+});
+test("Twitch timestamps without milliseconds compare by time, not text", async () => {
+	const state: RecentCrawlState = { newestClipAt: "2026-10-11T23:59:00.000Z", recentIdleStreak: 1 };
+	const twitchClip = { id: "t", created_at: "2026-10-11T23:58:00Z" } as TwitchClip;
+	await crawlRecentClips(state, { now, budget: 5, force: false, fetch: async () => ({ clips: [twitchClip], cursor: undefined }), store: async () => {} });
+	expect(state.recentIdleStreak).toBe(2);
+	expect(state.newestClipAt).toBe("2026-10-11T23:59:00.000Z");
+});
+
+test("a slice stops before its budget when asked and resumes from the saved cursor", async () => {
+	const state: RecentCrawlState = {};
+	const fetch = jest.fn(async () => ({ clips: [clip("one", now - 1000)], cursor: "next" }));
+	let calls = 0;
+	const result = await crawlRecentClips(state, { now, budget: 10, force: false, fetch, store: async () => {}, shouldStop: () => ++calls > 2 });
+	expect(result).toEqual({ pending: true, requestsUsed: 2 });
+	expect(state.recentCursor).toBe("next");
+});

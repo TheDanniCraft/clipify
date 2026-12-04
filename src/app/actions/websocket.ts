@@ -4,7 +4,7 @@ import { revalidateOverlaySource } from "@/server/resources/overlay-source-runti
 
 import jwt from "jsonwebtoken";
 import { WebSocket } from "ws";
-import { getOverlayBySecret, getOverlayOwnerPlanPublic, getOverlayPublic } from "@actions/database";
+import { getOverlayBySecret, getOverlayOwnerPlanPublic, getOverlayPublic, touchOverlay } from "@actions/database";
 import { RawData } from "ws";
 import { ownerSubscribers, overlaySubscribers, addSubscriber, removeSubscriber } from "@store/overlaySubscribers";
 import { Plan } from "@types";
@@ -179,6 +179,8 @@ export async function handleMessage(buffer: RawData, client: WebSocket) {
 			// Revalidate before restoring presence after independently committed policy changes.
 			if (!(await revalidateOverlaySource(client))) return;
 			client.sourceActive = payload.active;
+			// Persist OBS presence so every instance's crawler sees this creator as active (writes are throttled in SQL).
+			if (payload.active) await touchOverlay(client.overlayId).catch(() => undefined);
 			return;
 		}
 		case "command": {

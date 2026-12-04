@@ -3,7 +3,7 @@ import * as Sentry from "@sentry/nextjs";
 import { captureUnexpectedError } from "@lib/sentryServer";
 import { getOperationalEnvironment, operationalCount, operationalDuration, operationalGauge } from "@lib/operationalHealth";
 
-import { clipCrawlBatchSize, runClipCrawlerBatch } from "@/server/clip-crawler/worker";
+import { clipCrawlBatchSize, getClipCrawlDispatcherStats, getClipCrawlLagStats, startClipCrawlDispatcher } from "@/server/clip-crawler/worker";
 import { seedClipCrawlJobs } from "@/server/clip-crawler/queue";
 
 const CLIP_CACHE_SYNC_INTERVAL_MS = 60_000;
@@ -22,6 +22,8 @@ declare global {
 	var __clipCacheSchedulerTimer: ReturnType<typeof setInterval> | undefined;
 
 	var __clipCacheSchedulerRunning: boolean | undefined;
+
+	var __clipCacheSchedulerCompleted: number | undefined;
 
 	var __clipCacheSchedulerStats:
 		| {
@@ -79,7 +81,10 @@ export function startClipCacheScheduler() {
 			}
 			operationalCount("clipify.clip_cache.scheduler.runs", 1, { status: "attempted" });
 			await seedClipCrawlJobs();
-			ownerCount = await runClipCrawlerBatch();
+			// The dispatcher crawls continuously; this tick seeds new creators, restarts a stopped loop and reports progress.
+			const dispatcher = startClipCrawlDispatcher();
+			ownerCount = Math.max(0, dispatcher.stats.completed - (globalThis.__clipCacheSchedulerCompleted ?? 0));
+			globalThis.__clipCacheSchedulerCompleted = dispatcher.stats.completed;
 			if (globalThis.__clipCacheSchedulerStats) {
 				globalThis.__clipCacheSchedulerStats.lastRunOwnerCount = ownerCount;
 				globalThis.__clipCacheSchedulerStats.lastError = null;
@@ -127,17 +132,20 @@ export function startClipCacheScheduler() {
 }
 
 export function getClipCacheSchedulerStats() {
-	return (
-		globalThis.__clipCacheSchedulerStats ?? {
-			startedAt: null,
-			intervalMs: null,
-			batchSize: null,
-			lastRunAt: null,
-			lastRunDurationMs: null,
-			lastRunOwnerCount: 0,
-			totalRuns: 0,
-			totalFailures: 0,
-			lastError: null,
-		}
-	);
+	// Slots, running jobs and claim lag per class; Grafana keeps reading the older fields.
+	const crawl = { dispatcher: getClipCrawlDispatcherStats(), classes: getClipCrawlLagStats() };
+	return globalThis.__clipCacheSchedulerStats
+		? { ...globalThis.__clipCacheSchedulerStats, ...crawl }
+		: {
+				startedAt: null,
+				intervalMs: null,
+				batchSize: null,
+				lastRunAt: null,
+				lastRunDurationMs: null,
+				lastRunOwnerCount: 0,
+				totalRuns: 0,
+				totalFailures: 0,
+				lastError: null,
+				...crawl,
+			};
 }
