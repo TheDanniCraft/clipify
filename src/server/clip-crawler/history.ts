@@ -30,14 +30,14 @@ const MAX_SATURATED_WINDOWS = 100;
  * Walks history newest to oldest in wide windows and splits only where Twitch's cap is near.
  * State changes only after a page is stored, so a failed request or write resumes exactly.
  */
-export async function crawlHistory(state: HistoryCrawlState, options: { now: number; lowerBound: number; budget: number; maxWindowMs?: number; fetch: (request: HistoryRequest) => Promise<Page>; store: (clips: TwitchClip[]) => Promise<void> }) {
+export async function crawlHistory(state: HistoryCrawlState, options: { now: number; lowerBound: number; budget: number; maxWindowMs?: number; fetch: (request: HistoryRequest) => Promise<Page>; store: (clips: TwitchClip[]) => Promise<void>; shouldStop?: () => boolean }) {
 	const maxWindowMs = Math.max(HISTORY_MIN_WINDOW_MS, options.maxWindowMs ?? DEFAULT_HISTORY_MAX_WINDOW_MS);
 	let used = 0;
 
 	if (!state.firstFetchAt) {
 		// Preview seed: all-time top clips, then featured clips. Twitch listings are lossy, so this never completes history.
 		for (const featured of [undefined, true] as const) {
-			if (used >= options.budget) return { requestsUsed: used, complete: false };
+			if (used >= options.budget || options.shouldStop?.()) return { requestsUsed: used, complete: false };
 			const page = await options.fetch({ start: undefined, end: undefined, cursor: undefined, featured });
 			used += 1;
 			await options.store(page.clips);
@@ -48,7 +48,7 @@ export async function crawlHistory(state: HistoryCrawlState, options: { now: num
 	// Cursors are query-specific; one without its window cannot be resumed.
 	if (state.backfillCursor && (!state.backfillWindowEnd || state.backfillWindowPages === undefined)) state.backfillCursor = undefined;
 
-	while (used < options.budget && !state.backfillComplete) {
+	while (used < options.budget && !state.backfillComplete && !options.shouldStop?.()) {
 		const end = state.backfillWindowEnd ? Date.parse(state.backfillWindowEnd) : options.now - RECENT_WINDOW_MS;
 		if (!Number.isFinite(end) || end <= options.lowerBound) {
 			state.backfillComplete = true;

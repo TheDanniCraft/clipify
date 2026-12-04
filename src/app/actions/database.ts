@@ -5,7 +5,8 @@ import { brandOverlayFields } from "@lib/overlayMetadata";
 import { usersTable, overlaysTable, playlistClipsTable, queueTable, settingsTable, modQueueTable, twitchCacheTable } from "@/db/schema";
 import { db, QueryClient } from "@/db/client";
 import { AuthenticatedUser, ClipQueueItem, ModQueueItem, Overlay, Playlist, TwitchUserResponse, UserToken, Plan, Role, UserSettings, TwitchCacheType, StatusOptions, OverlayType, TwitchClip } from "@types";
-import { getTwitchClipLookup, syncOwnerClipCache } from "@actions/twitch";
+import { getTwitchClipLookup } from "@actions/twitch";
+import { signalCrawlDemand } from "@/server/clip-crawler/queue";
 import { syncProductUpdatesContact, getProductUpdatesSubscriptionStatus } from "@actions/newsletter";
 import { isTitleBlocked } from "@/app/utils/regexFilter";
 import { eq, inArray, and, or, isNull, lt, gt, sql, desc, max, asc } from "drizzle-orm";
@@ -738,12 +739,8 @@ export type PlaylistImportFilters = {
 };
 
 async function getPlaylistImportSourceClips(ownerId: string, filters: PlaylistImportFilters): Promise<TwitchClip[]> {
-	try {
-		// Keep import source aligned with overlay preview by syncing owner cache before reading.
-		await syncOwnerClipCache(ownerId);
-	} catch (error) {
-		console.warn(`Clip cache sync before playlist import failed for owner ${ownerId}`, error);
-	}
+	// Imports read the clip cache like overlay previews; demand pulls the next recent scan forward.
+	void signalCrawlDemand(ownerId);
 
 	const clipPrefix = `clip:${ownerId}:`;
 	const entries = await getTwitchCacheByPrefixEntries<unknown>(TwitchCacheType.Clip, clipPrefix);

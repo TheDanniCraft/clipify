@@ -9,4 +9,6 @@ export type ClipCrawlResult = {
 	backfillComplete?: boolean;
 	recentPending?: boolean;
 	retryAt?: string;
+	/** Consecutive completed recent scans without a newer clip. */
+	idleStreak?: number;
 };

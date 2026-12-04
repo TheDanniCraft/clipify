@@ -90,7 +90,7 @@ Implementation notes (2026-12-04, branch `feature/clip-crawler-p1-onboarding`):
 - The editor shows "Your channel has no featured clips yet" with a "Use all clips" action for existing Featured overlays whose channel has cached clips but none featured.
 - Native integration probes (`creator-onboarding-trigger.test.ts`, new `inventory-wake` mode) need the Linux harness and run in CI; the Windows workstation cannot run them.
 
-## Phase 2: Scheduler classes, activity tiers, no inline scans (schema change)
+## Phase 2: Scheduler classes, activity tiers, no inline scans (schema change moved to phase 3)
 
 Goal: SC-002, SC-003, SC-006, and the base for SC-004.
 
@@ -153,6 +153,17 @@ Rollout:
 1. Deploy with `CLIP_CRAWL_SLOTS` total 18.
 2. Watch per-class lag and 429s for 7 days.
 3. Compare daily Twitch request count against the ~34k recent-scan baseline (SC-003).
+
+Implementation notes (2026-12-04, branch `feature/clip-crawler-p2-scheduler`, stacked on phase 1):
+
+- **No schema change in this phase.** Idle streak, checkpoints and live state live in `twitchCache` rows (`clip-sync:<id>` state and `crawl:live-state`), so the branch needs no migration or preview `db:push`. The `seed`/`verify`/`validate` classes, the `tier`/`idle_streak` columns and the partial index move to phase 3, where verification needs them.
+- **Cadence** (`src/server/clip-crawler/cadence.ts`, pure): live 90 s; active (overlay activity or signup within 24 h) 10 min; overlay use within 30 days 15 min; dormant 30 min doubling per scan without a newer clip, up to 24 h; ±15% jitter. Post-stream rescans at +10 and +30 min. A stale live snapshot (> 5 min) caps every delay at 15 min, so a broken poll cannot strand a creator in long backoff. Deviations: active is 10 min rather than 1–2 min (this is what reaches the SC-003 request reduction), and only signups younger than 24 h count as active.
+- **Live signals** (`live-signals.ts`): the community snapshot's existing 60 s `helix/streams` poll records who is live (with `gameId`) and which creators the poll actually checked. Going live makes the recent job due now; going offline schedules it at most 10 min out. A failed Twitch batch carries creators' previous status forward instead of marking them offline. "Prefer current category" reads `gameId` from this state and only asks Twitch while the snapshot is stale.
+- **Dispatcher** (`worker.ts`): a continuous per-process loop with `CLIP_CRAWL_SLOTS` (default `recent:3,backfill:1`). Each slot claims its home class first and borrows the other when idle; idle slots sleep 5 s and wake early on a targeted wake. The scheduler tick now only seeds jobs and keeps the loop running. Deviation: total concurrency stays capped by `CLIP_CRAWL_CONCURRENCY` (default 4), not 18, because each running job holds one connection from the default 10-connection pool; raise both together. The per-claim "one in-flight job per creator" rule stays with the per-creator advisory lock (a second claim returns `busy` and retries in 5 s).
+- **Slices**: every queued job stops after its request budget, 30 s, or when `Ratelimit-Remaining` falls below 10% of `Ratelimit-Limit`; a slice paused for the bucket is scheduled at `Ratelimit-Reset` and does not count as a failure. User tokens are kept (per-user buckets scale with creators).
+- **No inline scans**: overlay playback, editor clip lists and playlist imports read the cache only and call `signalCrawlDemand`, which pulls the recent job forward when it is due more than 10 min out (throttled per creator per process to once a minute). The legacy no-options `syncOwnerClipCache` path, `runIncrementalSync` and `runBackfillSync` are deleted; `syncOwnerClipCache(ownerId, options)` is crawler-only. An active OBS source now touches `overlays.last_used_at` (throttled in SQL), so presence counts as activity on every instance.
+- **Metrics**: `crawler.oldestOverdueRecentSeconds` and `crawler.oldestOverdueBackfillSeconds` join the existing counts (all previous field names unchanged). `scheduler.clipCache` adds `dispatcher` (slots, running, completed, borrowed) and per-class `classes` with claim-lag p50/p95 (last 200 claims), `twitch429` and `rateLimitPauses`. The Grafana dashboard is unchanged.
+- Not yet done: the 10,000-creator load probe, crash-mid-slice and two-process integration probes, and BDD `us2-live-freshness.feature`; they need the Linux harness and are left for CI work on this branch.
 
 ## Phase 3: Verification passes and reliable deletion
 

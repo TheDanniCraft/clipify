@@ -11,10 +11,12 @@ jest.mock("server-only", () => ({}));
 jest.mock("@/app/actions/twitch", () => ({ syncOwnerClipCache: (...args: unknown[]) => syncOwnerClipCache(...args) }));
 const dbQuery = jest.fn();
 jest.mock("@/db/client", () => ({ dbPool: { query: (...args: unknown[]) => dbQuery(...args) } }));
+const liveState = jest.fn();
+jest.mock("@/server/clip-crawler/live-signals", () => ({ readLiveState: () => liveState(), liveStatusFor: jest.requireActual("@/server/clip-crawler/live-signals").liveStatusFor }));
 jest.mock("@/app/lib/sentryServer", () => ({ captureUnexpectedError: jest.fn() }));
 jest.mock("@/app/lib/operationalHealth", () => ({ operationalCount: jest.fn(), operationalDuration: jest.fn() }));
 jest.mock("@/server/clip-crawler/queue", () => ({ claimClipCrawlJob: (...args: unknown[]) => claim(...args), completeClipCrawlJob: (...args: unknown[]) => complete(...args), retryClipCrawlJob: (...args: unknown[]) => retry(...args), renewClipCrawlLease: (...args: unknown[]) => renew(...args) }));
-import { runClipCrawlerBatch } from "@/server/clip-crawler/worker";
+import { crawlSlots, getClipCrawlDispatcherStats, getClipCrawlLagStats, runClipCrawlerBatch, startClipCrawlDispatcher } from "@/server/clip-crawler/worker";
 const job = (id: string): CrawlJob => ({ creator_id: id, kind: "recent", requested_at: null, request_marker: null, lease_id: "lease", failures: 0 });
 const flush = () => new Promise<void>((resolve) => setImmediate(resolve));
 beforeEach(() => {
@@ -27,7 +29,8 @@ beforeEach(() => {
 	retry.mockResolvedValue(true);
 	renew.mockResolvedValue(true);
 	syncOwnerClipCache.mockResolvedValue({ status: "completed" });
-	dbQuery.mockResolvedValue({ rows: [{ active: true }] });
+	dbQuery.mockResolvedValue({ rows: [{ seeding: false, signed_up_at: new Date(Date.now() - 400 * 86_400_000), last_active_at: new Date() }] });
+	liveState.mockResolvedValue(null);
 });
 test("a batch claims at most 50 jobs and runs at most four provider jobs concurrently", async () => {
 	let count = 0,
@@ -182,11 +185,11 @@ test("targeted wakeups claim only the requested job kind for that creator", asyn
 test("a new creator's unfinished history uses the larger seed budget and stays due", async () => {
 	const history = { ...job("new-creator"), kind: "backfill" as const };
 	claim.mockResolvedValueOnce(history);
-	dbQuery.mockImplementation(async (statement: string) => ({ rows: [statement.includes("FROM users") ? { seeding: true } : { active: false }] }));
+	dbQuery.mockResolvedValue({ rows: [{ seeding: true, signed_up_at: new Date(), last_active_at: null }] });
 	syncOwnerClipCache.mockResolvedValue({ status: "completed", backfillComplete: false });
 	const before = Date.now();
 	await runClipCrawlerBatch({ maxJobs: 1 });
-	expect(syncOwnerClipCache).toHaveBeenCalledWith("new-creator", 0, expect.objectContaining({ kind: "backfill", requestBudget: 25 }));
+	expect(syncOwnerClipCache).toHaveBeenCalledWith("new-creator", expect.objectContaining({ kind: "backfill", requestBudget: 25 }));
 	const next = complete.mock.calls[0][1] as Date;
 	expect(next.getTime() - before).toBeLessThan(1000);
 });
@@ -194,11 +197,11 @@ test("a new creator's unfinished history uses the larger seed budget and stays d
 test("established creators keep the ordinary budget and history cadence", async () => {
 	const history = { ...job("old-creator"), kind: "backfill" as const };
 	claim.mockResolvedValueOnce(history);
-	dbQuery.mockImplementation(async (statement: string) => ({ rows: [statement.includes("FROM users") ? { seeding: false } : { active: false }] }));
+	dbQuery.mockResolvedValue({ rows: [{ seeding: false, signed_up_at: new Date(Date.now() - 400 * 86_400_000), last_active_at: null }] });
 	syncOwnerClipCache.mockResolvedValue({ status: "completed", backfillComplete: false });
 	const before = Date.now();
 	await runClipCrawlerBatch({ maxJobs: 1 });
-	expect(syncOwnerClipCache).toHaveBeenCalledWith("old-creator", 0, expect.objectContaining({ requestBudget: 5 }));
+	expect(syncOwnerClipCache).toHaveBeenCalledWith("old-creator", expect.objectContaining({ requestBudget: 5 }));
 	expect((complete.mock.calls[0][1] as Date).getTime() - before).toBeGreaterThanOrEqual(300_000);
 });
 
@@ -227,4 +230,155 @@ test("operators can raise crawl concurrency above the old cap of four", async ()
 		if (previous === undefined) delete process.env.CLIP_CRAWL_CONCURRENCY;
 		else process.env.CLIP_CRAWL_CONCURRENCY = previous;
 	}
+});
+
+describe("recent-scan cadence", () => {
+	const DAY = 86_400_000;
+	const delayFor = async (patch: { lastActiveAt?: Date | null; idleStreak?: number; live?: Record<string, object>; endedAt?: Record<string, string>; stale?: boolean }) => {
+		claim.mockResolvedValueOnce(job("creator"));
+		dbQuery.mockResolvedValue({ rows: [{ seeding: false, signed_up_at: new Date(Date.now() - 400 * DAY), last_active_at: patch.lastActiveAt ?? null }] });
+		liveState.mockResolvedValue({ updatedAt: new Date(Date.now() - (patch.stale ? 10 * 60_000 : 1000)).toISOString(), live: patch.live ?? {}, endedAt: patch.endedAt ?? {} });
+		syncOwnerClipCache.mockResolvedValue({ status: "completed", idleStreak: patch.idleStreak ?? 0 });
+		const before = Date.now();
+		await runClipCrawlerBatch({ maxJobs: 1 });
+		return (complete.mock.calls.at(-1)![1] as Date).getTime() - before;
+	};
+
+	test("live creators are rescanned within two minutes", async () => {
+		expect(await delayFor({ live: { creator: {} }, idleStreak: 9 })).toBeLessThan(2 * 60_000);
+	});
+
+	test("dormant creators back off after scans that find nothing", async () => {
+		const delay = await delayFor({ idleStreak: 3 });
+		expect(delay).toBeGreaterThan(3 * 60 * 60_000);
+		expect(delay).toBeLessThan(5 * 60 * 60_000);
+	});
+
+	test("creators using their overlay today stay on the ten-minute tier", async () => {
+		const delay = await delayFor({ lastActiveAt: new Date(), idleStreak: 6 });
+		expect(delay).toBeGreaterThan(8 * 60_000);
+		expect(delay).toBeLessThan(12 * 60_000);
+	});
+
+	test("a stale live snapshot keeps dormant creators within 15 minutes", async () => {
+		expect(await delayFor({ idleStreak: 6, stale: true })).toBeLessThanOrEqual(15 * 60_000 * 1.15);
+	});
+
+	test("a stream that just ended is rescanned ten minutes after it ended", async () => {
+		const delay = await delayFor({ idleStreak: 6, endedAt: { creator: new Date(Date.now() - 60_000).toISOString() } });
+		expect(delay).toBeGreaterThan(8 * 60_000);
+		expect(delay).toBeLessThanOrEqual(9 * 60_000 + 1000);
+	});
+});
+
+describe("continuous dispatcher", () => {
+	const until = async (condition: () => boolean) => {
+		for (let attempt = 0; attempt < 200 && !condition(); attempt++) await new Promise((resolve) => setTimeout(resolve, 2));
+		expect(condition()).toBe(true);
+	};
+	afterEach(async () => {
+		await globalThis.__clipCrawlDispatcher?.stop();
+		delete process.env.CLIP_CRAWL_SLOTS;
+	});
+
+	test("slot settings fall back to defaults and ignore invalid classes", () => {
+		expect(crawlSlots(undefined)).toEqual({ recent: 3, backfill: 1 });
+		expect(crawlSlots("recent:2, backfill:0, seed:9, recent:x")).toEqual({ recent: 2, backfill: 0 });
+		expect(crawlSlots("recent:0,backfill:0")).toEqual({ recent: 1, backfill: 0 });
+	});
+
+	test("idle history slots borrow due recent work and every slot returns to its own class first", async () => {
+		process.env.CLIP_CRAWL_SLOTS = "recent:1,backfill:1";
+		const queue: CrawlJob[] = Array.from({ length: 6 }, (_, index) => job(`recent-${index}`));
+		const kinds: Array<string | undefined> = [];
+		claim.mockImplementation(async (options: { kind?: string }) => {
+			kinds.push(options.kind);
+			return options.kind === "recent" ? (queue.shift() ?? null) : null;
+		});
+		const dispatcher = startClipCrawlDispatcher({ idleMs: 5 });
+		await until(() => dispatcher.stats.completed === 6);
+		expect(dispatcher.stats.borrowed).toBeGreaterThan(0);
+		expect(kinds).toContain("backfill");
+		expect(complete).toHaveBeenCalledTimes(6);
+		expect(getClipCrawlDispatcherStats()).toBe(dispatcher.stats);
+	});
+
+	test("slots never run more jobs than the shared concurrency cap", async () => {
+		process.env.CLIP_CRAWL_SLOTS = "recent:8,backfill:2";
+		let count = 0,
+			active = 0,
+			maximum = 0;
+		claim.mockImplementation(async () => (count < 20 ? job(String(count++)) : null));
+		syncOwnerClipCache.mockImplementation(async () => {
+			active++;
+			maximum = Math.max(maximum, active);
+			await flush();
+			active--;
+			return { status: "completed" };
+		});
+		const dispatcher = startClipCrawlDispatcher({ idleMs: 5 });
+		await until(() => dispatcher.stats.completed === 20);
+		expect(maximum).toBe(4);
+	});
+
+	test("starting twice reuses one loop, and stopping releases every slot", async () => {
+		const first = startClipCrawlDispatcher({ idleMs: 5 });
+		expect(startClipCrawlDispatcher({ idleMs: 5 })).toBe(first);
+		await first.stop();
+		expect(globalThis.__clipCrawlActiveWorkers).toBe(0);
+		expect(getClipCrawlDispatcherStats()).toBeNull();
+	});
+
+	test("a claim failure is reported and the slot keeps running", async () => {
+		process.env.CLIP_CRAWL_SLOTS = "recent:1,backfill:0";
+		claim.mockRejectedValueOnce(new Error("database unavailable")).mockResolvedValueOnce(job("after-outage")).mockResolvedValue(null);
+		const dispatcher = startClipCrawlDispatcher({ idleMs: 5 });
+		await until(() => dispatcher.stats.completed === 1);
+		expect(dispatcher.stats.failures).toBe(1);
+	});
+
+	test("a targeted wake with no free worker nudges the dispatcher", async () => {
+		process.env.CLIP_CRAWL_SLOTS = "recent:1,backfill:0";
+		const dispatcher = startClipCrawlDispatcher({ idleMs: 60_000 });
+		await until(() => claim.mock.calls.length >= 2);
+		const nudge = jest.spyOn(dispatcher, "nudge");
+		globalThis.__clipCrawlActiveWorkers = 4;
+		expect(await runClipCrawlerBatch({ creatorId: "creator", maxJobs: 1 })).toBe(0);
+		expect(nudge).toHaveBeenCalledTimes(1);
+		globalThis.__clipCrawlActiveWorkers = 0;
+		// The woken slot claims again long before its 60-second idle sleep would end.
+		const before = claim.mock.calls.length;
+		dispatcher.nudge();
+		await until(() => claim.mock.calls.length > before);
+	});
+});
+
+test("a slice paused for the Twitch bucket resumes at the reset, not sooner", async () => {
+	const history = { ...job("creator"), kind: "backfill" as const };
+	claim.mockResolvedValueOnce(history);
+	dbQuery.mockResolvedValue({ rows: [{ seeding: true, signed_up_at: new Date(), last_active_at: null }] });
+	const resetAt = new Date(Date.now() + 45_000).toISOString();
+	syncOwnerClipCache.mockResolvedValue({ status: "completed", backfillComplete: false, retryAt: resetAt });
+	await runClipCrawlerBatch({ maxJobs: 1 });
+	expect((complete.mock.calls[0][1] as Date).toISOString()).toBe(resetAt);
+	expect(retry).not.toHaveBeenCalled();
+});
+
+test("claim lag percentiles, Twitch 429s and paused slices are reported per class", async () => {
+	globalThis.__clipCrawlLag = undefined;
+	const now = Date.now();
+	for (const seconds of [1, 2, 3, 4, 100]) claim.mockResolvedValueOnce({ ...job(`lag-${seconds}`), next_run_at: new Date(now - seconds * 1000) });
+	await runClipCrawlerBatch({ maxJobs: 5 });
+	claim.mockResolvedValueOnce({ ...job("limited"), kind: "backfill" });
+	syncOwnerClipCache.mockResolvedValueOnce({ status: "retry", retryAt: new Date(now + 60_000).toISOString() });
+	await runClipCrawlerBatch({ maxJobs: 1 });
+	claim.mockResolvedValueOnce({ ...job("paused"), kind: "backfill" });
+	syncOwnerClipCache.mockResolvedValueOnce({ status: "completed", backfillComplete: false, retryAt: new Date(now + 30_000).toISOString() });
+	await runClipCrawlerBatch({ maxJobs: 1 });
+	const stats = getClipCrawlLagStats();
+	expect(stats.recent).toMatchObject({ samples: 5, twitch429: 0 });
+	expect(stats.recent.lagP50Seconds).toBeGreaterThanOrEqual(3);
+	expect(stats.recent.lagP50Seconds).toBeLessThan(4);
+	expect(stats.recent.lagP95Seconds).toBeGreaterThanOrEqual(100);
+	expect(stats.backfill).toMatchObject({ samples: 0, lagP50Seconds: 0, twitch429: 1, rateLimitPauses: 1 });
 });

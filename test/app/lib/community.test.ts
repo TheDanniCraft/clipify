@@ -63,6 +63,9 @@ jest.mock("@lib/entitlements", () => ({
 	resolveUserEntitlementsForUsers: (...args: unknown[]) => resolveUserEntitlementsForUsers(...args),
 }));
 
+const recordLiveObservation = jest.fn().mockResolvedValue(undefined);
+jest.mock("@/server/clip-crawler/live-signals", () => ({ recordLiveObservation: (...args: unknown[]) => recordLiveObservation(...args) }));
+
 jest.mock("@store/overlaySubscribers", () => ({
 	getActiveOverlayOwnerIds: (...args: unknown[]) => getActiveOverlayOwnerIds(...args),
 }));
@@ -132,12 +135,18 @@ describe("lib/community", () => {
 		const originalFetch = global.fetch;
 		global.fetch = jest
 			.fn()
-			.mockResolvedValueOnce({ ok: true, json: async () => ({ data: [{ user_id: "creator-0" }] }) })
+			.mockResolvedValueOnce({ ok: true, json: async () => ({ data: [{ user_id: "creator-0", game_id: "509658", started_at: "2026-12-04T10:00:00Z" }] }) })
 			.mockResolvedValueOnce({ ok: false });
+		recordLiveObservation.mockResolvedValue(undefined);
 		try {
 			const { refreshCommunitySnapshot } = await loadCommunity();
 			const result = await refreshCommunitySnapshot();
 			expect(result).toMatchObject({ totalCount: 101, liveStatusKnownCount: 100, liveCount: 1 });
+			// The crawler learns live streams and which creators the poll could actually check.
+			const [observation] = recordLiveObservation.mock.calls[0];
+			expect([...observation.live]).toEqual([["creator-0", { startedAt: "2026-12-04T10:00:00Z", gameId: "509658" }]]);
+			expect(observation.known.size).toBe(100);
+			expect(observation.known.has("creator-100")).toBe(false);
 		} finally {
 			global.fetch = originalFetch;
 		}
@@ -150,6 +159,7 @@ describe("lib/community", () => {
 		try {
 			const { refreshCommunitySnapshot } = await loadCommunity();
 			expect(await refreshCommunitySnapshot()).toMatchObject({ totalCount: 1, liveStatusKnownCount: 0, liveCount: 0 });
+			expect(recordLiveObservation).not.toHaveBeenCalled();
 		} finally {
 			global.fetch = originalFetch;
 		}
@@ -317,5 +327,26 @@ describe("community OBS presence", () => {
 		getActiveOverlayOwnerIds.mockReturnValue(new Set(["other-owner"]));
 		const { getCommunitySnapshot } = await loadCommunity();
 		expect((await getCommunitySnapshot()).streamers[0].status).toBe("live");
+	});
+});
+
+describe("crawler live-state hand-off", () => {
+	it("keeps the community snapshot when recording crawler live state fails", async () => {
+		selectExecute.mockReset();
+		selectExecute.mockResolvedValueOnce([{ id: "creator-0", username: "creator-0", avatar: "", plan: Plan.Free, createdAt: new Date() }]).mockResolvedValueOnce([]);
+		getAppAccessToken.mockResolvedValue({ access_token: "local-fixture" });
+		getActiveOverlayOwnerIds.mockReturnValue(new Set());
+		recordLiveObservation.mockRejectedValueOnce(new Error("database unavailable"));
+		const error = jest.spyOn(console, "error").mockImplementation(() => undefined);
+		const originalFetch = global.fetch;
+		global.fetch = jest.fn().mockResolvedValue({ ok: true, json: async () => ({ data: [] }) });
+		try {
+			const { refreshCommunitySnapshot } = await loadCommunity();
+			expect(await refreshCommunitySnapshot()).toMatchObject({ totalCount: 1, liveStatusKnownCount: 1, liveCount: 0 });
+			expect(error).toHaveBeenCalledWith("[community] failed to record crawl live state", expect.any(Error));
+		} finally {
+			global.fetch = originalFetch;
+			error.mockRestore();
+		}
 	});
 });
