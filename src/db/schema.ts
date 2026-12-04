@@ -147,6 +147,11 @@ export const accountDeletionStatusEnum = pgEnum("account_deletion_status", ["sch
 export const auditOutcomeEnum = pgEnum("audit_outcome", ["success", "denied", "error"]);
 export const rateLimitSignalEnum = pgEnum("rate_limit_signal", ["identity", "network"]);
 export const notificationStatusEnum = pgEnum("notification_status", ["pending", "claimed", "sent", "retry", "dead"]);
+export const billingProviderEnum = pgEnum("billing_provider", ["stripe", "creem"]);
+export const billingMigrationStateEnum = pgEnum("billing_migration_state", ["checkout_created", "checkout_completed", "creem_active", "stripe_cancel_scheduled", "complete", "failed", "abandoned", "stripe_ended_unmigrated"]);
+export const billingMigrationTierEnum = pgEnum("billing_migration_tier", ["legacy_bonus", "new_price", "past_due_bonus"]);
+export const billingMigrationStripeActionEnum = pgEnum("billing_migration_stripe_action", ["cancel_at_period_end", "cancel_now", "none"]);
+export const billingMigrationPhaseEnum = pgEnum("billing_migration_phase", ["closed", "open", "cutoff_scheduled", "cutoff_done"]);
 
 export const creatorAccountsTable = pgTable("creator_accounts", {
 	organizationId: text("organization_id")
@@ -728,17 +733,20 @@ export const billingSubscriptionsTable = pgTable(
 		userId: varchar("user_id")
 			.notNull()
 			.references(() => usersTable.id, { onDelete: "cascade" }),
-		stripeCustomerId: varchar("stripe_customer_id").notNull(),
+		provider: billingProviderEnum("provider").notNull().default("stripe"),
+		stripeCustomerId: varchar("stripe_customer_id"),
+		creemCustomerId: varchar("creem_customer_id"),
 		status: varchar("status").notNull(),
 		currentPeriodStart: timestamp("current_period_start", { withTimezone: true }),
 		currentPeriodEnd: timestamp("current_period_end", { withTimezone: true }),
 		cancelAtPeriodEnd: boolean("cancel_at_period_end").notNull().default(false),
 		canceledAt: timestamp("canceled_at", { withTimezone: true }),
 		latestStripeEventCreated: bigint("latest_stripe_event_created", { mode: "number" }).notNull().default(0),
+		latestCreemEventCreated: bigint("latest_creem_event_created", { mode: "number" }).notNull().default(0),
 		createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
 		updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
 	},
-	(t) => [index("billing_subscriptions_user_idx").on(t.userId), index("billing_subscriptions_customer_status_idx").on(t.stripeCustomerId, t.status)],
+	(t) => [index("billing_subscriptions_user_idx").on(t.userId), index("billing_subscriptions_customer_status_idx").on(t.stripeCustomerId, t.status), index("billing_subscriptions_creem_customer_idx").on(t.creemCustomerId), uniqueIndex("billing_subscriptions_provider_id_unique").on(t.provider, t.id), check("billing_subscriptions_provider_customer", sql`(${t.provider} = 'stripe' AND ${t.stripeCustomerId} IS NOT NULL) OR (${t.provider} = 'creem' AND ${t.creemCustomerId} IS NOT NULL)`)],
 );
 
 export const billingSubscriptionItemsTable = pgTable(
@@ -749,8 +757,9 @@ export const billingSubscriptionItemsTable = pgTable(
 			.notNull()
 			.references(() => billingSubscriptionsTable.id, { onDelete: "cascade" }),
 		productKey: varchar("product_key").$type<BillingProduct>().notNull(),
-		stripeProductId: varchar("stripe_product_id").notNull(),
-		stripePriceId: varchar("stripe_price_id").notNull(),
+		stripeProductId: varchar("stripe_product_id"),
+		stripePriceId: varchar("stripe_price_id"),
+		creemProductId: varchar("creem_product_id"),
 		unitAmount: integer("unit_amount"),
 		currency: varchar("currency").notNull(),
 		billingInterval: varchar("billing_interval").notNull(),
@@ -761,16 +770,88 @@ export const billingSubscriptionItemsTable = pgTable(
 	(t) => [uniqueIndex("billing_subscription_product_unique").on(t.subscriptionId, t.productKey), index("billing_subscription_items_product_idx").on(t.productKey)],
 );
 
-export const billingWebhookEventsTable = pgTable("billing_webhook_events", {
-	id: varchar("id").notNull().primaryKey(),
-	eventType: varchar("event_type").notNull(),
-	status: varchar("status").notNull().default("processing"),
-	lastError: text("last_error"),
-	retryCount: integer("retry_count").notNull().default(0),
-	receivedAt: timestamp("received_at", { withTimezone: true }).defaultNow().notNull(),
-	processingStartedAt: timestamp("processing_started_at", { withTimezone: true }),
-	processedAt: timestamp("processed_at", { withTimezone: true }),
-});
+export const billingWebhookEventsTable = pgTable(
+	"billing_webhook_events",
+	{
+		id: varchar("id").notNull(),
+		provider: billingProviderEnum("provider").notNull().default("stripe"),
+		eventType: varchar("event_type").notNull(),
+		status: varchar("status").notNull().default("processing"),
+		lastError: text("last_error"),
+		retryCount: integer("retry_count").notNull().default(0),
+		receivedAt: timestamp("received_at", { withTimezone: true }).defaultNow().notNull(),
+		processingStartedAt: timestamp("processing_started_at", { withTimezone: true }),
+		processedAt: timestamp("processed_at", { withTimezone: true }),
+	},
+	(t) => [primaryKey({ name: "billing_webhook_events_provider_id_pk", columns: [t.provider, t.id] })],
+);
+
+export const billingMigrationsTable = pgTable(
+	"billing_migrations",
+	{
+		id: uuid("id").defaultRandom().primaryKey(),
+		userId: varchar("user_id")
+			.notNull()
+			.references(() => usersTable.id, { onDelete: "cascade" }),
+		state: billingMigrationStateEnum("state").notNull().default("checkout_created"),
+		tier: billingMigrationTierEnum("tier").notNull(),
+		legacyPrice: boolean("legacy_price").notNull(),
+		stripeAction: billingMigrationStripeActionEnum("stripe_action").notNull(),
+		stripeSubscriptionId: varchar("stripe_subscription_id").notNull(),
+		planCycle: varchar("plan_cycle", { length: 16 }).$type<"monthly" | "yearly">().notNull(),
+		stripePeriodEndAtStart: timestamp("stripe_period_end_at_start", { withTimezone: true }),
+		trialDays: integer("trial_days").notNull(),
+		bonusDays: integer("bonus_days").notNull().default(0),
+		requestId: varchar("request_id", { length: 120 }).notNull().unique(),
+		creemProductId: varchar("creem_product_id").notNull(),
+		creemCheckoutId: varchar("creem_checkout_id").unique(),
+		creemCheckoutUrl: text("creem_checkout_url"),
+		creemCustomerId: varchar("creem_customer_id"),
+		creemSubscriptionId: varchar("creem_subscription_id").unique(),
+		stripeCancelSetAt: timestamp("stripe_cancel_set_at", { withTimezone: true }),
+		firstChargeAt: timestamp("first_charge_at", { withTimezone: true }),
+		lastError: varchar("last_error", { length: 500 }),
+		createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+		updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+	},
+	(t) => [
+		index("billing_migrations_user_idx").on(t.userId, t.createdAt),
+		index("billing_migrations_state_idx").on(t.state),
+		index("billing_migrations_stripe_subscription_idx").on(t.stripeSubscriptionId),
+		uniqueIndex("billing_migrations_one_open_per_user")
+			.on(t.userId)
+			.where(sql`${t.state} IN ('checkout_created', 'checkout_completed', 'creem_active', 'stripe_cancel_scheduled')`),
+		check("billing_migrations_trial_days_range", sql`${t.trialDays} BETWEEN 0 AND 400`),
+		check("billing_migrations_bonus_days_nonnegative", sql`${t.bonusDays} >= 0`),
+	],
+);
+
+export const billingMigrationSettingsTable = pgTable(
+	"billing_migration_settings",
+	{
+		id: integer("id").primaryKey().default(1),
+		phase: billingMigrationPhaseEnum("phase").notNull().default("closed"),
+		opensAt: timestamp("opens_at", { withTimezone: true }),
+		cutoffAt: timestamp("cutoff_at", { withTimezone: true }),
+		bonusDaysMonthly: integer("bonus_days_monthly").notNull().default(30),
+		bonusDaysYearly: integer("bonus_days_yearly").notNull().default(30),
+		reminderOffsetsDays: jsonb("reminder_offsets_days").$type<number[]>().notNull().default([30, 14, 7, 3, 1]),
+		lateMigrationAllowed: boolean("late_migration_allowed").notNull().default(true),
+		creemRolloutPercent: integer("creem_rollout_percent").notNull().default(0),
+		creemAllowlistUserIds: jsonb("creem_allowlist_user_ids").$type<string[]>().notNull().default([]),
+		cutoffStartedAt: timestamp("cutoff_started_at", { withTimezone: true }),
+		cutoffCompletedAt: timestamp("cutoff_completed_at", { withTimezone: true }),
+		updatedBy: text("updated_by"),
+		updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+	},
+	(t) => [
+		check("billing_migration_settings_singleton", sql`${t.id} = 1`),
+		check("billing_migration_settings_bonus_range", sql`${t.bonusDaysMonthly} BETWEEN 0 AND 120 AND ${t.bonusDaysYearly} BETWEEN 0 AND 120`),
+		check("billing_migration_settings_rollout_range", sql`${t.creemRolloutPercent} BETWEEN 0 AND 100`),
+		check("billing_migration_settings_reminders_array", sql`jsonb_typeof(${t.reminderOffsetsDays}) = 'array'`),
+		check("billing_migration_settings_allowlist_array", sql`jsonb_typeof(${t.creemAllowlistUserIds}) = 'array'`),
+	],
+);
 
 export const runnersTable = pgTable(
 	"runners",

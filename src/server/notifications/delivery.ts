@@ -3,6 +3,7 @@ import { renderAccountAccessEmail } from "./templates/account-access";
 import { badgeCatalog, badgeSlugs } from "@lib/badgeCatalog";
 import { renderBadgeEmail } from "./templates/badge";
 import { renderBenefitEmail } from "./templates/benefits";
+import { renderBillingMigrationEmail } from "./templates/billing-migration";
 import { z } from "zod";
 import { notificationStillApplies } from "./eligibility";
 import { randomUUID } from "node:crypto";
@@ -42,7 +43,19 @@ const benefitPayload = z.object({
 	endsAt: z.iso.datetime().nullable().optional(),
 	reason: z.string().nullable().optional(),
 });
+const billingMigrationPayload = z.object({
+	type: z.literal("billing-migration"),
+	event: z.enum(["announcement", "reminder", "checkout-abandoned", "first-charge", "first-charge-failed", "cutoff-cancelled"]),
+	name: z.string(),
+	cutoffAt: z.iso.datetime().nullable().optional(),
+	daysLeft: z.number().int().min(0).max(400).optional(),
+	bonusDays: z.number().int().min(0).max(400).optional(),
+	firstChargeAt: z.iso.datetime().nullable().optional(),
+	price: z.string().max(40).nullable().optional(),
+	accessEndsAt: z.iso.datetime().nullable().optional(),
+});
 export async function renderQueuedEmail(record: DeliveryRecord) {
+	if (record.template_version === "billing-migration-v1") return { ...(await renderBillingMigrationEmail(billingMigrationPayload.parse(record.payload))), templateVersion: "identity-security-v1" as const };
 	if (record.template_version === "pro-membership-v1") return { ...(await renderProMembershipEmail(z.object({ type: z.literal("pro-membership"), event: z.enum(["first-pro", "renewal", "welcome-back", "payment-ended"]), name: z.string(), existing: z.boolean().optional(), proContinues: z.boolean().optional() }).parse(record.payload))), templateVersion: "identity-security-v1" as const };
 	if (record.template_version === "account-deleted-v1") return { ...(await renderAccountDeletedEmail()), templateVersion: "identity-security-v1" as const };
 	if (record.template_version === "account-access-v1") return renderAccountAccessEmail(z.object({ name: z.string(), disabled: z.boolean(), automatic: z.boolean().optional(), reason: z.string().optional() }).parse(record.payload));

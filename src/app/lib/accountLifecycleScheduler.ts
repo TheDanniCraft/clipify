@@ -4,6 +4,7 @@ import { deliverDueNotifications } from "@/server/notifications/delivery";
 import { suspendDueDatabaseAccountDeletions } from "@/server/account-lifecycle/database";
 import { endDueDatabaseAgencyAllocations } from "@/server/agencies/database";
 import { captureUnexpectedError } from "@lib/sentryServer";
+import { runBillingMigrationJobs } from "@/server/billing-migration/jobs";
 
 declare global {
 	var __accountLifecycleSchedulerStarted: boolean | undefined;
@@ -24,6 +25,7 @@ export function startAccountLifecycleScheduler() {
 			if (process.env.E2E_TEST_MODE !== "true") {
 				await purgeDueDatabaseAccounts();
 				await Promise.all([queueRevokedGrantEmails(), queueExistingGrantReminders(), queueExistingSubscriptionCancellationReminders()]);
+				await runBillingMigrationJobs().catch((error) => captureUnexpectedError(error, "billing-migration", "scheduled-jobs"));
 				await deliverDueNotifications();
 			}
 		} catch (error) {
