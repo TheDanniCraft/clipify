@@ -47,21 +47,21 @@ export async function enqueueManualClipCrawl(creatorId: string, connection: Conn
 }
 
 /** Atomic row-lock claim; alternate priority slots with ordinary oldest-due slots. */
-export async function claimClipCrawlJob(options: { preferManual: boolean; creatorId?: string }, connection: Connection = dbPool): Promise<CrawlJob | null> {
+export async function claimClipCrawlJob(options: { preferManual: boolean; creatorId?: string; kind?: CrawlJob["kind"] }, connection: Connection = dbPool): Promise<CrawlJob | null> {
 	const result = await connection.query(
 		`
 		WITH priority AS (
  SELECT j.creator_id,j.kind FROM clip_crawl_jobs j JOIN users u ON u.id=j.creator_id
  WHERE $1 AND j.requested_at IS NOT NULL AND j.next_run_at<=now() AND NOT u.disabled
  AND (j.lease_expires_at IS NULL OR j.lease_expires_at<=now())
- AND ($2::varchar IS NULL OR j.creator_id=$2)
+ AND ($2::varchar IS NULL OR j.creator_id=$2) AND ($5::varchar IS NULL OR j.kind=$5)
  ORDER BY j.next_run_at,j.creator_id,j.kind
  FOR UPDATE OF j SKIP LOCKED LIMIT 1
  ), ordinary AS (
  SELECT j.creator_id,j.kind FROM clip_crawl_jobs j JOIN users u ON u.id=j.creator_id
  WHERE NOT EXISTS(SELECT 1 FROM priority) AND j.next_run_at<=now() AND NOT u.disabled
  AND (j.lease_expires_at IS NULL OR j.lease_expires_at<=now())
- AND ($2::varchar IS NULL OR j.creator_id=$2)
+ AND ($2::varchar IS NULL OR j.creator_id=$2) AND ($5::varchar IS NULL OR j.kind=$5)
  ORDER BY j.next_run_at,j.creator_id,j.kind
  FOR UPDATE OF j SKIP LOCKED LIMIT 1
  ), candidate AS (SELECT * FROM priority UNION ALL SELECT * FROM ordinary)
@@ -69,7 +69,7 @@ export async function claimClipCrawlJob(options: { preferManual: boolean; creato
 		UPDATE clip_crawl_jobs j SET lease_id=$3::uuid,
 			lease_expires_at=now()+($4::integer * interval '1 millisecond'),attempts=j.attempts+1
 		FROM candidate c WHERE j.creator_id=c.creator_id AND j.kind=c.kind RETURNING j.*, j.requested_at::text AS request_marker`,
-		[options.preferManual, options.creatorId ?? null, randomUUID(), CRAWL_LEASE_MS],
+		[options.preferManual, options.creatorId ?? null, randomUUID(), CRAWL_LEASE_MS, options.kind ?? null],
 	);
 	return (result.rows[0] as CrawlJob | undefined) ?? null;
 }

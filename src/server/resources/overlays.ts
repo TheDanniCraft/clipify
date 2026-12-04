@@ -13,8 +13,9 @@ import { count } from "drizzle-orm";
 import type { DatabaseClient, TransactionClient } from "@/db/client";
 import { usersTable, playlistsTable, auditEventsTable, creatorAccountsTable } from "@/db/schema";
 import { resolveUserEntitlements } from "@lib/entitlements";
-import { OverlayType, StatusOptions } from "@types";
+import { StatusOptions } from "@types";
 import { authorizeLockedMutation } from "./mutation";
+import { defaultOverlayType } from "./overlay-default-type";
 import { assertCreationQuota } from "./quota";
 import { createWithRetry } from "./create-retry";
 import { and, asc, eq } from "drizzle-orm";
@@ -43,7 +44,7 @@ async function insertOverlay(client: TransactionClient, input: { creatorId: stri
 	assertCreationQuota(entitlements.effectivePlan, "overlay", usage.count);
 	const [overlay] = await client
 		.insert(overlaysTable)
-		.values({ ownerId: input.creatorId, secret: randomUUID(), name: input.name ?? "New Overlay", status: StatusOptions.Active, type: OverlayType.Featured, playlistId: null })
+		.values({ ownerId: input.creatorId, secret: randomUUID(), name: input.name ?? "New Overlay", status: StatusOptions.Active, type: await defaultOverlayType(client, input.creatorId), playlistId: null })
 		.returning();
 	if (!overlay) throw new Error("SERVICE_UNAVAILABLE");
 	return overlay;

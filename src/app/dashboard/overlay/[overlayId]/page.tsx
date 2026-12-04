@@ -93,6 +93,7 @@ export default function OverlaySettings() {
 	const [reward, setReward] = useState<TwitchReward | null>(null);
 	const [ownerPlan, setOwnerPlan] = useState<Plan | null>(null);
 	const [previewClips, setPreviewClips] = useState<TwitchClip[]>([]);
+	const [previewType, setPreviewType] = useState<OverlayType | null>(null);
 	const [previewReviewMode, setPreviewReviewMode] = useState(true);
 	const [playlists, setPlaylists] = useState<Array<{ id: string; name: string; clipCount: number; configurationRevision: number }>>([]);
 	const [playlistClips, setPlaylistClips] = useState<TwitchClip[]>([]);
@@ -481,6 +482,7 @@ export default function OverlaySettings() {
 			const clips = await getTwitchClips(overlay, overlay.type, true);
 			if (!active) return;
 			setPreviewClips(clips);
+			setPreviewType(overlay.type);
 			await resolveGameDetails(clips);
 		}
 		getClipsForType();
@@ -758,6 +760,21 @@ export default function OverlaySettings() {
 		return oldest <= target;
 	})();
 	const showCoverageWarning = !selectedCoverageReady && overlay.type !== OverlayType.Queue && overlay.type !== OverlayType.Featured && overlay.type !== OverlayType.Playlist;
+	// The channel has clips, but none are featured, so a Featured overlay would play nothing.
+	const showNoFeaturedClips = overlay.type === OverlayType.Featured && previewType === OverlayType.Featured && previewClips.length === 0 && (clipCacheStatus?.cachedClipCount ?? 0) > 0;
+
+	function selectOverlayType(nextType: OverlayType) {
+		if (!overlay) return;
+		const fallbackPlaylistId = playlists[0]?.id ?? null;
+		const nextPlaybackMode = nextType === OverlayType.Playlist || overlay.playbackMode !== PlaybackMode.Order ? overlay.playbackMode : PlaybackMode.Random;
+		setOverlay({
+			...overlay,
+			type: nextType,
+			playlistId: nextType === OverlayType.Playlist ? (overlay.playlistId ?? fallbackPlaylistId) : null,
+			playbackMode: nextPlaybackMode,
+		});
+		reportTour({ type: "overlay.type-selected", ownerId: overlay.ownerId, id: overlay.id, playlist: nextType === OverlayType.Playlist });
+	}
 
 	async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
 		event.preventDefault();
@@ -921,28 +938,7 @@ export default function OverlaySettings() {
 										<FieldError />
 									</TextField>
 									<div className='flex w-full items-end gap-2'>
-										<Select
-											data-tour='overlay-source'
-											fullWidth
-											isRequired
-											variant='secondary'
-											value={overlay.type}
-											onChange={(value) => {
-												const nextType = value as OverlayType;
-												const fallbackPlaylistId = playlists[0]?.id ?? null;
-												const nextPlaybackMode = (() => {
-													if (nextType === OverlayType.Playlist) return overlay.playbackMode;
-													return overlay.playbackMode === PlaybackMode.Order ? PlaybackMode.Random : overlay.playbackMode;
-												})();
-												setOverlay({
-													...overlay,
-													type: nextType,
-													playlistId: nextType === OverlayType.Playlist ? (overlay.playlistId ?? fallbackPlaylistId) : null,
-													playbackMode: nextPlaybackMode,
-												});
-												reportTour({ type: "overlay.type-selected", ownerId: overlay.ownerId, id: overlay.id, playlist: nextType === OverlayType.Playlist });
-											}}
-										>
+										<Select data-tour='overlay-source' fullWidth isRequired variant='secondary' value={overlay.type} onChange={(value) => selectOverlayType(value as OverlayType)}>
 											<Label>Overlay Type</Label>
 											<Select.Trigger>
 												<Select.Value />
@@ -973,6 +969,19 @@ export default function OverlaySettings() {
 											<span>{filteredPreviewClips.length}</span>
 										</Button>
 									</div>
+									{showNoFeaturedClips && (
+										<Alert status='warning' className='mt-2'>
+											<Alert.Indicator>
+												<IconInfoCircle size={16} />
+											</Alert.Indicator>
+											<Alert.Content>
+												<Alert.Description>Your channel has no featured clips yet, so this overlay has nothing to play.</Alert.Description>
+												<Button size='sm' variant='secondary' className='mt-2 w-fit' onPress={() => selectOverlayType(OverlayType.All)}>
+													Use all clips
+												</Button>
+											</Alert.Content>
+										</Alert>
+									)}
 									{showCoverageWarning && (
 										<Alert status='warning' className='mt-2'>
 											<Alert.Indicator>

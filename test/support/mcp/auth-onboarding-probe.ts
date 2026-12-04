@@ -55,22 +55,46 @@ async function main() {
 			process.stdout.write(JSON.stringify({ creators: results.map((result) => result.account.accountId) }) + "\n");
 			return;
 		}
-		const result = await create(creatorId, email);
 		if (mode?.startsWith("inventory")) {
 			const axios = (await import("axios")).default;
-			const requests: Array<{ startedAt: string; endedAt: string }> = [];
+			const requests: Array<{ startedAt?: string; endedAt?: string; featured?: boolean }> = [];
 			const clips =
 				mode === "inventory-empty"
 					? []
-					: [1, 20].map((days) => ({ id: `inventory-${days}`, broadcaster_id: creatorId, broadcaster_name: "OAuth Creator", creator_id: creatorId, creator_name: "Fixture", video_id: "", game_id: "1", language: "en", title: `Clip ${days}`, view_count: 1, created_at: new Date(Date.now() - days * 86400000).toISOString(), thumbnail_url: "https://example.invalid/thumbnail", url: `https://clips.twitch.tv/inventory-${days}`, embed_url: "https://clips.twitch.tv/embed", duration: 30 }));
+					: [1, 20].map((days) => ({
+							id: `inventory-${days}`,
+							broadcaster_id: creatorId,
+							broadcaster_name: "OAuth Creator",
+							creator_id: creatorId,
+							creator_name: "Fixture",
+							video_id: "",
+							game_id: "1",
+							language: "en",
+							title: `Clip ${days}`,
+							view_count: 1,
+							created_at: new Date(Date.now() - days * 86400000).toISOString(),
+							thumbnail_url: "https://example.invalid/thumbnail",
+							url: `https://clips.twitch.tv/inventory-${days}`,
+							embed_url: "https://clips.twitch.tv/embed",
+							duration: 30,
+							is_featured: days === 20,
+						}));
 			axios.defaults.adapter = async (config) => {
 				if (config.url !== "https://api.twitch.tv/helix/clips" || config.params.broadcaster_id !== creatorId) throw new Error("Unexpected inventory provider request");
-				const { started_at: startedAt, ended_at: endedAt } = config.params;
-				requests.push({ startedAt, endedAt });
-				return { config, status: 200, statusText: "OK", headers: {}, data: { data: clips.filter((clip) => clip.created_at >= startedAt && clip.created_at <= endedAt), pagination: {} } };
+				const { started_at: startedAt, ended_at: endedAt, is_featured: featured } = config.params;
+				requests.push({ startedAt, endedAt, featured });
+				return { config, status: 200, statusText: "OK", headers: {}, data: { data: clips.filter((clip) => (!startedAt || clip.created_at >= startedAt) && (!endedAt || clip.created_at <= endedAt) && (!featured || clip.is_featured)), pagination: {} } };
 			};
-			const { runClipCrawlerBatch } = await import("@/server/clip-crawler/worker");
-			for (let i = 0; i < 4; i++) await runClipCrawlerBatch({ creatorId, maxJobs: 1 });
+			// Only the wake mode lets sign-in start crawling; other modes drive the worker explicitly.
+			if (mode === "inventory-wake") delete process.env.DISABLE_BACKGROUND_JOBS;
+			await create(creatorId, email);
+			if (mode === "inventory-wake") {
+				const { drainClipRefreshes } = await import("@/server/clip-cache");
+				await drainClipRefreshes();
+			} else {
+				const { runClipCrawlerBatch } = await import("@/server/clip-crawler/worker");
+				for (let i = 0; i < 4; i++) await runClipCrawlerBatch({ creatorId, maxJobs: 1 });
+			}
 			const rows = (await dbPool.query("SELECT value FROM \"twitchCache\" WHERE type='clip' AND key LIKE $1 ORDER BY key", [`clip:${creatorId}:%`])).rows;
 			const state = (await dbPool.query("SELECT value FROM \"twitchCache\" WHERE type='clip' AND key=$1", [`clip-sync:${creatorId}`])).rows[0];
 			process.stdout.write(
@@ -78,12 +102,14 @@ async function main() {
 					clipIds: rows.map((row) => JSON.parse(row.value).clip.id).sort(),
 					backfillComplete: state && JSON.parse(state.value).backfillComplete,
 					jobs: (await dbPool.query("SELECT kind,last_completed_at IS NOT NULL AS completed FROM clip_crawl_jobs WHERE creator_id=$1 ORDER BY kind", [creatorId])).rows,
-					historicalRequest: requests.some((request) => Date.parse(request.endedAt) < Date.now() - 7 * 86400000),
+					historicalRequest: requests.some((request) => request.endedAt !== undefined && Date.parse(request.endedAt) < Date.now() - 7 * 86400000),
+					firstRequest: requests[0] ?? null,
 					overlays: (await dbPool.query("SELECT count(*)::int AS count FROM overlays WHERE owner_id=$1", [creatorId])).rows[0].count,
 				}) + "\n",
 			);
 			return;
 		}
+		const result = await create(creatorId, email);
 		process.stdout.write(JSON.stringify({ authUserId: result.user.id, accountId: result.account.accountId }) + "\n");
 	} finally {
 		await dbPool.end();

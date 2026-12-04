@@ -137,6 +137,22 @@ describe("Better Auth hooks own Clipify creator setup", () => {
 				{ kind: "recent", completed: true },
 			],
 			historicalRequest: true,
+			firstRequest: {},
+			overlays: 0,
+		});
+	});
+
+	it("sign-in starts crawling a fresh creator without a scheduler tick, top clips first", async () => {
+		const result = probe(randomUUID(), "inventory-wake");
+		expect(result).toEqual({
+			clipIds: ["inventory-1", "inventory-20"],
+			backfillComplete: true,
+			jobs: [
+				{ kind: "backfill", completed: true },
+				{ kind: "recent", completed: true },
+			],
+			historicalRequest: true,
+			firstRequest: {},
 			overlays: 0,
 		});
 	});

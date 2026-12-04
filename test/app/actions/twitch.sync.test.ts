@@ -940,6 +940,49 @@ describe("actions/twitch syncOwnerClipCache", () => {
 		expect(savedState.backfillWindowSizeMs ?? 0).toBeGreaterThanOrEqual(24 * 60 * 60 * 1000);
 		expect(savedState.backfillWindowSizeMs).not.toBe(12 * 60 * 60 * 1000);
 	});
+
+	function savedQueuedState(client: { query: jest.Mock }) {
+		const insert = client.query.mock.calls.find(([statement, parameters]) => String(statement).startsWith('INSERT INTO "twitchCache"') && parameters?.[0] === "clip-sync:owner-1");
+		return insert ? JSON.parse(insert[1][1]) : undefined;
+	}
+
+	it("queued history for a new creator fetches top and featured clips, then walks wide windows", async () => {
+		const client = createLockClient(true);
+		connect.mockResolvedValue(client);
+		const get = jest.spyOn(axios, "get").mockResolvedValue({ data: { data: [buildClip("clip-1")], pagination: {} } } as never);
+		const { syncOwnerClipCache } = await import("@/app/actions/twitch");
+		const result = await syncOwnerClipCache("owner-1", 0, { kind: "backfill", requestBudget: 3 });
+		expect(result).toMatchObject({ status: "completed", backfillComplete: false });
+		const params = get.mock.calls.map(([, config]) => (config as { params: Record<string, unknown> }).params);
+		expect(params[0]).toMatchObject({ broadcaster_id: "owner-1", first: 100, started_at: undefined, ended_at: undefined, is_featured: undefined });
+		expect(params[1]).toMatchObject({ started_at: undefined, ended_at: undefined, is_featured: true });
+		expect(Date.parse(String(params[2].ended_at)) - Date.parse(String(params[2].started_at))).toBe(365 * 24 * 60 * 60 * 1000);
+		expect(poolQuery).toHaveBeenCalledWith(expect.stringContaining('INSERT INTO "twitchCache"'), expect.any(Array));
+		expect(savedQueuedState(client)).toMatchObject({ firstFetchAt: expect.any(String), backfillWindowEnd: expect.any(String) });
+	});
+
+	it("a rate-limited queued history slice retries at Twitch's reset time without losing progress", async () => {
+		const client = createLockClient(true);
+		connect.mockResolvedValue(client);
+		const reset = Math.floor(Date.now() / 1000) + 120;
+		jest
+			.spyOn(axios, "get")
+			.mockResolvedValueOnce({ data: { data: [buildClip("clip-1")], pagination: {} } } as never)
+			.mockRejectedValueOnce(new axios.AxiosError("limited", "ERR_BAD_REQUEST", undefined, undefined, { status: 429, headers: { "ratelimit-reset": String(reset) } } as never));
+		const { syncOwnerClipCache } = await import("@/app/actions/twitch");
+		const result = await syncOwnerClipCache("owner-1", 0, { kind: "backfill", requestBudget: 5 });
+		expect(result).toMatchObject({ status: "retry", retryAt: new Date(reset * 1000).toISOString() });
+		expect(savedQueuedState(client)).toMatchObject({ rateLimitedUntil: new Date(reset * 1000).toISOString() });
+		expect(savedQueuedState(client).firstFetchAt).toBeUndefined();
+	});
+
+	it("inline playback sync leaves history to the queued crawler once it has started", async () => {
+		getTwitchCache.mockResolvedValue({ firstFetchAt: "2026-12-01T00:00:00.000Z", lastIncrementalSyncAt: new Date().toISOString(), backfillWindowEnd: "2025-01-01T00:00:00.000Z" });
+		const get = jest.spyOn(axios, "get");
+		const { syncOwnerClipCache } = await import("@/app/actions/twitch");
+		await syncOwnerClipCache("owner-1");
+		expect(get).not.toHaveBeenCalled();
+	});
 });
 
 jest.mock("@/server/clip-download-limit", () => ({ reserveTwitchClipDownloadRequest: jest.fn().mockResolvedValue({ allowed: true, remaining: 99 }) }));
