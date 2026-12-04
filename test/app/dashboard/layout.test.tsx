@@ -1,6 +1,8 @@
 const navbarIdentity = jest.fn();
 jest.mock("@/auth/navigation-user", () => ({ getDashboardNavbarUser: () => navbarIdentity() }));
 jest.mock("@actions/userTour", () => ({ getUserTourProgress: async () => ({ progress: { version: 2, completed: [], skipped: [], active: null, minimized: false }, importLegacy: false }) }));
+jest.mock("@lib/overdueSubscription", () => ({ findOverdueProSubscription: async () => undefined }));
+jest.mock("@lib/billingMigrationNotice", () => ({ getMigrationNotice: async () => null }));
 jest.mock("@components/user-tour/provider", () => ({
 	UserTourProvider: ({ children, accountId, dashboardContent, upgradeUser }: { children: React.ReactNode; accountId: string; dashboardContent: unknown[]; upgradeUser?: { id: string } }) => (
 		<div data-testid='user-tour' data-account={accountId} data-upgrade-account={upgradeUser?.id}>

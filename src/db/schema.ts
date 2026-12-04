@@ -90,7 +90,6 @@ export const usersTable = pgTable(
 		disabledAt: timestamp("disabled_at", { withTimezone: true }),
 		disabledReason: varchar("disabled_reason"),
 		stripeCustomerId: varchar("stripe_customer_id"),
-		creemCustomerId: varchar("creem_customer_id"),
 		memberNumber: integer("member_number"),
 		// Set only when the Twitch account trigger creates a new creator.
 		onboardingPending: boolean("onboarding_pending").notNull().default(false),
