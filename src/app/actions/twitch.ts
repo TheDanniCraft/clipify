@@ -22,6 +22,7 @@ import { authorizeCreatorOperation } from "@/auth/authorize-operation";
 import { canPreviewInventoryClip } from "@/server/creator-library";
 import { readCachedClipsByOwner } from "@/server/clip-cache-read";
 import { signalCrawlDemand } from "@/server/clip-crawler/queue";
+import { createClipSliceGuard } from "@/server/clip-crawler/slice-guard";
 import { liveStatusFor, readLiveState } from "@/server/clip-crawler/live-signals";
 
 export async function logTwitchError(context: string, error: unknown) {
@@ -498,32 +499,6 @@ export async function resolvePlayableClip(overlayId: string, clip: TwitchClip, o
 		lastValidatedAt: nowIso,
 	} satisfies CachedClipValue);
 	return fresh;
-}
-
-/** A queued crawl slice stops after this long and continues in the next job. */
-const CLIP_SLICE_DEADLINE_MS = 30_000;
-/** Leave this share of the Twitch rate-limit bucket for interactive requests. */
-const CLIP_RATE_LIMIT_RESERVE = 0.1;
-
-function headerNumber(headers: Record<string, unknown> | undefined, name: string) {
-	const raw = headers?.[name];
-	const parsed = Number.parseInt(String(Array.isArray(raw) ? raw[0] : (raw ?? "")), 10);
-	return Number.isFinite(parsed) ? parsed : undefined;
-}
-
-/** Bounds one crawl slice by time and by the remaining Twitch rate-limit bucket. */
-export function createClipSliceGuard(startedAt = Date.now(), deadlineMs = CLIP_SLICE_DEADLINE_MS) {
-	let pauseUntil: string | undefined;
-	return {
-		observe(headers: Record<string, unknown> | undefined) {
-			const limit = headerNumber(headers, "ratelimit-limit");
-			const remaining = headerNumber(headers, "ratelimit-remaining");
-			const reset = headerNumber(headers, "ratelimit-reset");
-			if (limit && remaining !== undefined && remaining < limit * CLIP_RATE_LIMIT_RESERVE) pauseUntil = new Date(reset ? reset * 1000 : Date.now() + 60_000).toISOString();
-		},
-		shouldStop: () => Boolean(pauseUntil) || Date.now() - startedAt >= deadlineMs,
-		pauseUntil: () => pauseUntil,
-	};
 }
 
 async function fetchClipPage(ownerId: string, accessToken: string, first: number, after?: string, startedAt?: string, endedAt?: string, featured?: boolean) {
