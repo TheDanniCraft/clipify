@@ -1,13 +1,11 @@
 import "server-only";
 
-import { eq } from "drizzle-orm";
 import type { WebhookEventEntity } from "creem/models/components";
 
 import { db } from "@/db/client";
-import { usersTable } from "@/db/schema";
 import { applyMigrationOnCreemStart, findMigrationForCreem, recordMigrationCheckoutCompleted } from "@/server/billing-migration/service";
 import { creemId, getCreemSubscription } from "@/server/creem/client";
-import { snapshotCreemSubscription, syncCreemSubscription } from "@/server/creem/sync";
+import { findUserByCreemCustomer, snapshotCreemSubscription, syncCreemSubscription } from "@/server/creem/sync";
 import { queueProPaymentEmail } from "@/server/notifications/pro-events";
 import { queueBillingMigrationEmail } from "@/server/notifications/billing-migration-events";
 import { recordProductOutcome } from "@/server/product-outcomes";
@@ -35,10 +33,6 @@ function stringValue(value: unknown) {
 	return typeof value === "string" && value ? value : null;
 }
 
-async function linkCreemCustomer(userId: string, customerId: string) {
-	await db.update(usersTable).set({ creemCustomerId: customerId, updatedAt: new Date() }).where(eq(usersTable.id, userId));
-}
-
 /**
  * Handles one verified Creem event. Handlers are idempotent per event ID (the route claims it) and per
  * business key: subscription rows only move forward in event time, migrations only move forward in state.
@@ -51,7 +45,6 @@ export async function processCreemEvent(event: Exclude<WebhookEventEntity, { eve
 			const userId = stringValue(metadata.userId);
 			const subscriptionId = creemId(checkout.subscription as string | { id: string } | undefined);
 			const customerId = creemId(checkout.customer as string | { id: string } | undefined);
-			if (userId && customerId) await linkCreemCustomer(userId, customerId);
 			const migration = await findMigrationForCreem({ migrationId: stringValue(metadata.migrationId), requestId: checkout.requestId ?? null, creemSubscriptionId: subscriptionId });
 			if (migration) await recordMigrationCheckoutCompleted(migration, { creemSubscriptionId: subscriptionId, creemCustomerId: customerId, checkoutId: checkout.id });
 			if (subscriptionId) {
@@ -75,7 +68,6 @@ export async function processCreemEvent(event: Exclude<WebhookEventEntity, { eve
 			const snapshot = snapshotCreemSubscription(subscription);
 			const migration = await findMigrationForCreem({ migrationId: stringValue(snapshot.metadata.migrationId), creemSubscriptionId: snapshot.id });
 			const result = await syncCreemSubscription(snapshot, event.createdAt, migration?.userId ?? null);
-			await linkCreemCustomer(result.userId, snapshot.customerId);
 			if (migration && STARTS_MIGRATION.has(event.eventType) && ["trialing", "active"].includes(snapshot.status)) await applyMigrationOnCreemStart(migration, { creemSubscriptionId: snapshot.id, creemCustomerId: snapshot.customerId });
 			if (migration) await queueMigrationChargeNotices(result.userId, migration.id, snapshot);
 			if (event.eventType === "subscription.paid" && result.product.product === BillingProduct.Pro) {
@@ -96,8 +88,8 @@ export async function processCreemEvent(event: Exclude<WebhookEventEntity, { eve
 			const refund = event.object;
 			const customerId = creemId(refund.customer as string | { id: string } | undefined) ?? refund.transaction.customer ?? null;
 			if (!customerId || refund.refundAmount <= 0) return;
-			const owners = await db.select({ id: usersTable.id }).from(usersTable).where(eq(usersTable.creemCustomerId, customerId)).limit(2);
-			if (owners.length === 1) await recordProductOutcome({ outcome: "refund_succeeded", creatorId: owners[0].id, key: refund.id, occurredAt: new Date(event.createdAt), metadata: { amountMinor: refund.refundAmount, currency: refund.refundCurrency, source: "creem" } });
+			const owner = await findUserByCreemCustomer(customerId);
+			if (owner) await recordProductOutcome({ outcome: "refund_succeeded", creatorId: owner, key: refund.id, occurredAt: new Date(event.createdAt), metadata: { amountMinor: refund.refundAmount, currency: refund.refundCurrency, source: "creem" } });
 			return;
 		}
 		case "dispute.created": {

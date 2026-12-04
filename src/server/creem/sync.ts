@@ -3,7 +3,7 @@ import "server-only";
 import { and, eq, sql } from "drizzle-orm";
 
 import { db, type QueryClient } from "@/db/client";
-import { billingMigrationsTable, billingSubscriptionItemsTable, billingSubscriptionsTable, usersTable } from "@/db/schema";
+import { billingMigrationsTable, billingSubscriptionItemsTable, billingSubscriptionsTable } from "@/db/schema";
 import { recomputeBillingEntitlements } from "@/server/billing";
 import { resolveCreemProductKey } from "@/server/creem/catalog";
 import { creemId } from "@/server/creem/client";
@@ -89,8 +89,17 @@ async function resolveUserId(snapshot: CreemSubscriptionSnapshot, fallbackUserId
 		.where(and(eq(billingSubscriptionsTable.provider, "creem"), eq(billingSubscriptionsTable.id, snapshot.id)))
 		.limit(1);
 	if (existing) return existing.userId;
-	const [owner] = await client.select({ id: usersTable.id }).from(usersTable).where(eq(usersTable.creemCustomerId, snapshot.customerId)).limit(2);
-	return owner?.id ?? null;
+	return findUserByCreemCustomer(snapshot.customerId, client);
+}
+
+/** The one user a Creem customer belongs to, from their Creem subscription rows; null when unknown or ambiguous. */
+export async function findUserByCreemCustomer(customerId: string, client: QueryClient = db) {
+	const owners = await client
+		.selectDistinct({ userId: billingSubscriptionsTable.userId })
+		.from(billingSubscriptionsTable)
+		.where(and(eq(billingSubscriptionsTable.provider, "creem"), eq(billingSubscriptionsTable.creemCustomerId, customerId)))
+		.limit(2);
+	return owners.length === 1 ? owners[0].userId : null;
 }
 
 type Previous = typeof billingSubscriptionsTable.$inferSelect | undefined;

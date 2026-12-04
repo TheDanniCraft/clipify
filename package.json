@@ -6,7 +6,7 @@
 		"auth:schema": "bunx auth@1.7.7 generate --config src/auth/config.ts --output src/db/auth-schema.ts",
 		"app:dev": "RUNNER_ARTIFACT_SOURCE=local infisical run --env=dev --watch -- next dev",
 		"app:webhook": "stripe listen --forward-to localhost:3000/payment/webhook",
-		"app:eventsub": "ngrok http 3000 --url https://well-free-wildcat.ngrok-free.app",
+		"app:eventsub": "tailscale funnel --https=8443 3000",
 		"app:build": "node scripts/build-app.mjs",
 		"app:check-action-manifest": "node scripts/check-server-action-manifest.mjs",
 		"app:start": "next start",

@@ -12,7 +12,7 @@ import { cookies } from "next/headers";
 import { validateAuth } from "@actions/auth";
 import { db } from "@/db/client";
 import { auditEventsTable, billingSubscriptionItemsTable, billingSubscriptionsTable, overlaysTable, usersTable } from "@/db/schema";
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { getActiveCampaignOffer } from "@lib/campaignOffers";
 import { tryRateLimit } from "@actions/rateLimit";
 import { resolveUserEntitlements } from "@lib/entitlements";
@@ -198,7 +198,7 @@ export async function getBillingOverview(): Promise<BillingOverview> {
 		currentPeriodEnd: subscription?.currentPeriodEnd?.toISOString() ?? null,
 		cancelAtPeriodEnd: Boolean(subscription?.cancelAtPeriodEnd),
 		products,
-		canManageInApp: Boolean(authUser.stripeCustomerId || authUser.creemCustomerId),
+		canManageInApp: Boolean(authUser.stripeCustomerId || rows.some(({ subscription }) => subscription.provider === "creem")),
 		paymentOverdue: Boolean(!authUser.adminView?.active && activeRows.some(({ subscription }) => isBillingOverdue(subscription.status))),
 		provider: subscription?.provider ?? null,
 	};
@@ -493,14 +493,21 @@ async function currentCreemCustomer(userId: string) {
 		.from(billingSubscriptionsTable)
 		.where(and(eq(billingSubscriptionsTable.userId, userId), eq(billingSubscriptionsTable.provider, "creem"), inArray(billingSubscriptionsTable.status, ["active", "trialing", "past_due", "unpaid", "paused"])))
 		.limit(1);
-	return row?.customer ?? null;
+	if (row?.customer) return row.customer;
+	// A former Creem subscriber with no Stripe customer still manages invoices in the Creem portal.
+	const [previous] = await db
+		.select({ customer: billingSubscriptionsTable.creemCustomerId })
+		.from(billingSubscriptionsTable)
+		.where(and(eq(billingSubscriptionsTable.userId, userId), eq(billingSubscriptionsTable.provider, "creem")))
+		.orderBy(desc(billingSubscriptionsTable.updatedAt))
+		.limit(1);
+	return previous?.customer ?? null;
 }
 
 export async function getPortalLink() {
 	const authUser = await getAuthorizedUser();
 	const creemCustomer = await currentCreemCustomer(authUser.id);
 	if (creemCustomer) return getCreemPortalLink(creemCustomer);
-	if (!authUser.stripeCustomerId && authUser.creemCustomerId) return getCreemPortalLink(authUser.creemCustomerId);
 	if (!authUser.stripeCustomerId) {
 		throw new Error("User does not have a Stripe customer ID");
 	}
