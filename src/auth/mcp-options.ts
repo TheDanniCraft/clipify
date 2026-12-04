@@ -5,9 +5,6 @@ import { mcp, type McpOptions } from "@better-auth/mcp";
 import { cimd } from "@better-auth/cimd";
 import { fetchClientMetadataResource } from "@better-auth/cimd/node";
 import type { BetterAuthPlugin } from "better-auth";
-import { eq } from "drizzle-orm";
-import { db } from "@/db/client";
-import { creatorIdentityLinksTable } from "@/db/schema";
 
 import { IDENTITY_SCOPES as IDENTITY_SCOPE_LIST, isIdentityRequest as identityOnly, MCP_SCOPES } from "@/server/mcp/scopes";
 import { connectedAppResource, CONNECTED_APP_SCOPE, requireConnectedAppAdmin } from "@/server/connected-apps/oauth-policy";
@@ -141,6 +138,8 @@ export function createMcpPlugins(input: { origin: string; options?: Partial<McpO
 	// same person across a Clipify and a direct Twitch login by this ID.
 	const twitchIdentityClaims = async (user: { id: string }, scopes: readonly string[]) => {
 		if (!scopes.includes("profile")) return {};
+		// Load lazily: the auth configuration must not open the database pool at import time.
+		const [{ eq }, { db }, { creatorIdentityLinksTable }] = await Promise.all([import("drizzle-orm"), import("@/db/client"), import("@/db/schema")]);
 		const [link] = await db.select({ creatorId: creatorIdentityLinksTable.creatorId }).from(creatorIdentityLinksTable).where(eq(creatorIdentityLinksTable.authUserId, user.id)).limit(1);
 		return link ? { twitch_user_id: link.creatorId } : {};
 	};
