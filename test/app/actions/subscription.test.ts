@@ -45,9 +45,22 @@ updateBuilder.set.mockImplementation(() => updateBuilder);
 updateBuilder.where.mockImplementation(() => updateBuilder);
 updateBuilder.returning.mockImplementation(() => updateBuilder);
 
+const creemRows = jest.fn((): unknown[] => []);
+const selectBuilder: Record<string, unknown> = {};
+for (const method of ["from", "innerJoin", "leftJoin", "where", "orderBy"]) selectBuilder[method] = () => selectBuilder;
+selectBuilder.limit = () => Promise.resolve(creemRows());
+selectBuilder.then = (resolve: (value: unknown) => unknown, reject: (reason: unknown) => unknown) => Promise.resolve(creemRows()).then(resolve, reject);
 const db = {
 	update: jest.fn(() => updateBuilder),
+	select: jest.fn(() => selectBuilder),
 };
+const usesCreemCheckout = jest.fn().mockResolvedValue(false);
+const isMigratingStripeSubscription = jest.fn().mockResolvedValue(false);
+const creemClient = { cancelCreemSubscription: jest.fn(), createCreemCheckout: jest.fn(), getCreemPortalLink: jest.fn() };
+jest.mock("@/server/billing-migration/settings", () => ({ usesCreemCheckout: (...args: unknown[]) => usesCreemCheckout(...args) }));
+jest.mock("@/server/billing-migration/service", () => ({ isMigratingStripeSubscription: (...args: unknown[]) => isMigratingStripeSubscription(...args) }));
+jest.mock("@/server/creem/client", () => ({ cancelCreemSubscription: (...args: unknown[]) => creemClient.cancelCreemSubscription(...args), createCreemCheckout: (...args: unknown[]) => creemClient.createCreemCheckout(...args), getCreemPortalLink: (...args: unknown[]) => creemClient.getCreemPortalLink(...args) }));
+jest.mock("@/server/creem/catalog", () => ({ resolveCreemDisplayPrices: jest.fn(), resolveCreemProduct: jest.fn() }));
 
 jest.mock("stripe", () => ({
 	__esModule: true,
@@ -404,7 +417,7 @@ describe("actions/subscription", () => {
 			subscriptionsRetrieve.mockResolvedValue({ customer: "cus_owner", status: "past_due", latest_invoice: { status: "open", amount_remaining: 200, customer: "cus_owner", hosted_invoice_url: url } });
 			const { getPaymentRecoveryLink } = await loadSubscription();
 			await expect(getPaymentRecoveryLink()).resolves.toEqual({ url });
-			expect(findOverdueProSubscription).toHaveBeenCalledWith("user-1", "cus_owner");
+			expect(findOverdueProSubscription).toHaveBeenCalledWith("user-1");
 			expect(portalCreate).not.toHaveBeenCalled();
 		});
 

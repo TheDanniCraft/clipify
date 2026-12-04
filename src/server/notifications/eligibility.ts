@@ -5,6 +5,7 @@ import { eq } from "drizzle-orm";
 import { db } from "@/db/client";
 import { accountDeletionRequestsTable, agencyLicenseAllocationsTable, entitlementGrantsTable, billingSubscriptionsTable, usersTable } from "@/db/schema";
 import type { DeliveryRecord } from "./delivery";
+import { billingMigrationNoticeApplies } from "./billing-migration-events";
 
 async function accountNoticeApplies(record: DeliveryRecord): Promise<boolean> {
 	const [user] = await db
@@ -177,6 +178,7 @@ const eligibilityChecks: Record<string, (record: DeliveryRecord, now: Date) => P
 	entitlement: entitlementNoticeApplies,
 	"account-lifecycle": lifecycleNoticeApplies,
 	"agency-allocation": agencyNoticeApplies,
+	"billing-migration": billingMigrationNoticeApplies,
 };
 export async function notificationStillApplies(record: DeliveryRecord, now: Date): Promise<boolean> {
 	if (record.payload.benefit === "runner" || record.payload.product === "runner") return false;
