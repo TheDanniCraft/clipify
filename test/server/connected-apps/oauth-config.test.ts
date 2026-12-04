@@ -113,6 +113,19 @@ test("identity-only login bypasses creator consent references but preserves MCP 
 	expect(selected).not.toHaveBeenCalled();
 	await expect(opts.postLogin.consentReferenceId({ user: { id: "u" }, scopes: ["creator:read"] })).resolves.toBe("mcp-reference");
 });
+test("Sign in with Clipify shares the user's own Twitch ID with the profile scope", async () => {
+	const query = { from: () => query, where: () => query, limit: async () => [{ creatorId: "12345" }] };
+	jest.mocked(db.select).mockReturnValue(query as never);
+	const o = provider();
+	await expect(o.customIdTokenClaims({ user: { id: "u" }, scopes: ["openid", "profile", "email"] })).resolves.toEqual({ twitch_user_id: "12345" });
+	await expect(o.customUserInfoClaims({ user: { id: "u" }, scopes: ["openid", "profile"], jwt: {}, requestedClaims: [] })).resolves.toEqual({ twitch_user_id: "12345" });
+	await expect(o.customIdTokenClaims({ user: { id: "u" }, scopes: ["openid", "email"] })).resolves.toEqual({});
+});
+test("Sign in with Clipify omits the Twitch ID when the user has no Twitch identity", async () => {
+	const query = { from: () => query, where: () => query, limit: async () => [] };
+	jest.mocked(db.select).mockReturnValue(query as never);
+	await expect(provider().customIdTokenClaims({ user: { id: "u" }, scopes: ["openid", "profile"] })).resolves.toEqual({});
+});
 test("identity access tokens require a real user, exact audience and identity-only scopes", async () => {
 	const callback = jest.fn().mockResolvedValue({ clipify_grant_id: "must-not-leak" });
 	const claims = provider({ customAccessTokenClaims: callback }).customAccessTokenClaims;

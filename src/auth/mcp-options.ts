@@ -5,6 +5,9 @@ import { mcp, type McpOptions } from "@better-auth/mcp";
 import { cimd } from "@better-auth/cimd";
 import { fetchClientMetadataResource } from "@better-auth/cimd/node";
 import type { BetterAuthPlugin } from "better-auth";
+import { eq } from "drizzle-orm";
+import { db } from "@/db/client";
+import { creatorIdentityLinksTable } from "@/db/schema";
 
 import { IDENTITY_SCOPES as IDENTITY_SCOPE_LIST, isIdentityRequest as identityOnly, MCP_SCOPES } from "@/server/mcp/scopes";
 import { connectedAppResource, CONNECTED_APP_SCOPE, requireConnectedAppAdmin } from "@/server/connected-apps/oauth-policy";
@@ -134,6 +137,15 @@ export function createMcpPlugins(input: { origin: string; options?: Partial<McpO
 		allowDynamicClientRegistration: true,
 		allowUnauthenticatedClientRegistration: true,
 	};
+	// Sign in with Clipify: connected apps such as Babbler Awards recognise the
+	// same person across a Clipify and a direct Twitch login by this ID.
+	const twitchIdentityClaims = async (user: { id: string }, scopes: readonly string[]) => {
+		if (!scopes.includes("profile")) return {};
+		const [link] = await db.select({ creatorId: creatorIdentityLinksTable.creatorId }).from(creatorIdentityLinksTable).where(eq(creatorIdentityLinksTable.authUserId, user.id)).limit(1);
+		return link ? { twitch_user_id: link.creatorId } : {};
+	};
+	options.customIdTokenClaims = async (info) => ({ ...((await input.options?.customIdTokenClaims?.(info)) ?? {}), ...(await twitchIdentityClaims(info.user, info.scopes)) });
+	options.customUserInfoClaims = async (info) => ({ ...((await input.options?.customUserInfoClaims?.(info)) ?? {}), ...(await twitchIdentityClaims(info.user, info.scopes)) });
 	if (input.options?.postLogin) {
 		const postLogin = input.options.postLogin;
 		options.postLogin = { ...postLogin, consentReferenceId: async (context) => (identityOnly(context.scopes) ? undefined : postLogin.consentReferenceId?.(context)) };
