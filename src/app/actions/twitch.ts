@@ -5,6 +5,7 @@ import { resolveTwitchClipPlaybackUrl } from "@/server/clip-playback-resolver";
 
 import axios, { type AxiosResponse } from "axios";
 import { crawlRecentClips, type RecentCrawlState } from "@/server/clip-crawler/recent";
+import { crawlHistory, DEFAULT_HISTORY_MAX_WINDOW_MS, type HistoryCrawlState } from "@/server/clip-crawler/history";
 import type { ClipCrawlOptions, ClipCrawlResult } from "@/server/clip-crawler/types";
 import { AuthenticatedUser, Game, Overlay, OverlayType, PlaybackMode, RewardStatus, TwitchApiResponse, TwitchAppAccessTokenResponse, TwitchCacheType, TwitchClip, TwitchClipResponse, TwitchReward, TwitchRewardResponse, TwitchUserResponse } from "@types";
 import { getAccessToken, getAccessTokenServer, getClipQueueByOverlayId, getModQueueByBroadcasterId, getOverlayBySecret, getOverlayPublic, getPlaylistRuntimeClipsForOwnerServer, getTwitchCache, getTwitchCacheBatch, getTwitchCacheEntry, getTwitchCacheStale, getTwitchCacheStaleBatch, setTwitchCache, setTwitchCacheBatch } from "@actions/database";
@@ -41,16 +42,17 @@ type EventSubSubscription = {
 	};
 };
 
-type ClipSyncState = RecentCrawlState & {
-	lastIncrementalSyncAt?: string;
-	lastBackfillSyncAt?: string;
-	backfillCursor?: string;
-	backfillWindowEnd?: string;
-	backfillWindowSizeMs?: number;
-	backfillComplete?: boolean;
-	backfillWindowPages?: number;
-	rateLimitedUntil?: string;
-};
+type ClipSyncState = RecentCrawlState &
+	HistoryCrawlState & {
+		lastIncrementalSyncAt?: string;
+		lastBackfillSyncAt?: string;
+		backfillCursor?: string;
+		backfillWindowEnd?: string;
+		backfillWindowSizeMs?: number;
+		backfillComplete?: boolean;
+		backfillWindowPages?: number;
+		rateLimitedUntil?: string;
+	};
 
 type CachedClipValue = {
 	clip: TwitchClip;
@@ -70,6 +72,8 @@ function parsePositiveInt(value: string | undefined, fallback: number) {
 	if (!Number.isFinite(parsed) || parsed <= 0) return fallback;
 	return Math.floor(parsed);
 }
+/** Widest queued history window; lower it to trade more requests for less listing loss per pass. */
+const CLIP_HISTORY_MAX_WINDOW_MS = Math.min(DEFAULT_HISTORY_MAX_WINDOW_MS, parsePositiveInt(process.env.CLIP_BACKFILL_MAX_WINDOW_DAYS, 365) * 24 * 60 * 60 * 1000);
 const CLIP_VALIDATION_STALE_MS = Math.max(5 * 60 * 1000, parsePositiveInt(process.env.CLIP_VALIDATION_STALE_MS, 6 * 60 * 60 * 1000));
 const CLIP_CACHE_PREFIX = (ownerId: string) => `clip:${ownerId}:`;
 const CLIP_SYNC_STATE_KEY = (ownerId: string) => `clip-sync:${ownerId}`;
@@ -501,7 +505,7 @@ export async function resolvePlayableClip(overlayId: string, clip: TwitchClip, o
 	return fresh;
 }
 
-async function fetchClipPage(ownerId: string, accessToken: string, first: number, after?: string, startedAt?: string, endedAt?: string) {
+async function fetchClipPage(ownerId: string, accessToken: string, first: number, after?: string, startedAt?: string, endedAt?: string, featured?: boolean) {
 	const url = "https://api.twitch.tv/helix/clips";
 	const response = await axios.get<TwitchApiResponse<TwitchClipResponse>>(url, {
 		timeout: 15_000,
@@ -515,6 +519,7 @@ async function fetchClipPage(ownerId: string, accessToken: string, first: number
 			after,
 			started_at: startedAt,
 			ended_at: endedAt,
+			is_featured: featured,
 		},
 	});
 	return { clips: response.data.data, cursor: response.data.pagination?.cursor };
@@ -929,10 +934,12 @@ async function runIncrementalSync(ownerId: string, accessToken: string, nextStat
 	}
 }
 
-async function runBackfillSync(ownerId: string, accessToken: string, nextState: ClipSyncState, ownerBackfillLowerBoundMs: number, nowMs: number, initialRequestsUsed: number, requestBudget = CLIP_SYNC_REQUEST_BUDGET_PER_RUN, durable = false): Promise<boolean> {
+/** Legacy inline backfill for playback callers; queued jobs use crawlHistory. */
+async function runBackfillSync(ownerId: string, accessToken: string, nextState: ClipSyncState, ownerBackfillLowerBoundMs: number, nowMs: number, initialRequestsUsed: number): Promise<boolean> {
+	const requestBudget = CLIP_SYNC_REQUEST_BUDGET_PER_RUN;
 	// Legacy cursor check: if we have a cursor but no window state, it's from the old sync logic.
 	// Twitch cursors are query-specific, so we must reset it to avoid 400 errors.
-	if (nextState.backfillCursor && (!nextState.backfillWindowEnd || (durable && nextState.backfillWindowPages === undefined))) {
+	if (nextState.backfillCursor && !nextState.backfillWindowEnd) {
 		nextState.backfillCursor = undefined;
 	}
 
@@ -949,7 +956,7 @@ async function runBackfillSync(ownerId: string, accessToken: string, nextState: 
 			const currentEndMs = nextState.backfillWindowEnd ? new Date(nextState.backfillWindowEnd).getTime() : nowMs - CLIP_SYNC_RECENT_WINDOW_DAYS * 24 * 60 * 60 * 1000;
 
 			const MAX_WINDOW_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
-			const MIN_WINDOW_MS = durable ? 1000 : 10 * 60 * 1000; // Queued jobs can subdivide dense history to one second.
+			const MIN_WINDOW_MS = 10 * 60 * 1000; // 10 minutes
 			const DEFAULT_WINDOW_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
 
 			const rawWindowSizeMs = Number(nextState.backfillWindowSizeMs);
@@ -977,7 +984,7 @@ async function runBackfillSync(ownerId: string, accessToken: string, nextState: 
 			while (pagesFetchedInWindow < remainingBudget && currentEndMs > ownerBackfillLowerBoundMs) {
 				try {
 					const page = await fetchClipPage(ownerId, accessToken, 100, cursor, startedAtIso, endedAtIso);
-					await upsertClipsByOwner(ownerId, page.clips, durable);
+					await upsertClipsByOwner(ownerId, page.clips);
 					clipsFetchedInWindow += page.clips.length;
 					recentRequestsUsed += 1;
 					pagesFetchedInWindow += 1;
@@ -985,7 +992,7 @@ async function runBackfillSync(ownerId: string, accessToken: string, nextState: 
 					nextState.backfillWindowPages = totalWindowPages;
 					cursor = page.cursor;
 
-					if ((cursor || (durable && page.clips.length === 100)) && (clipsFetchedInWindow >= 1000 || totalWindowPages >= 10)) {
+					if (cursor && (clipsFetchedInWindow >= 1000 || totalWindowPages >= 10)) {
 						hitLimitInWindow = true;
 						break;
 					}
@@ -1021,12 +1028,6 @@ async function runBackfillSync(ownerId: string, accessToken: string, nextState: 
 				nextState.backfillCursor = undefined;
 				nextState.backfillWindowPages = 0;
 				break; // Stop this run's loop to avoid getting stuck if remainingBudget is low
-			} else if (durable && hitLimitInWindow) {
-				failed = true;
-				nextState.backfillWindowEnd = endedAtIso;
-				nextState.backfillCursor = undefined;
-				nextState.backfillWindowPages = 0;
-				break;
 			} else if (windowFailed && pagesFetchedInWindow > 0) {
 				// Persist partial progress in the SAME window and retry later from the saved cursor.
 				nextState.backfillWindowEnd = endedAtIso;
@@ -1169,10 +1170,26 @@ export async function syncOwnerClipCache(ownerId: string, ensurePackSize = 0, op
 			rateLimited = result.rateLimited;
 		}
 
-		const backfillDue = !nextState.backfillComplete && (options?.kind === "backfill" || isSyncDue(nextState.lastBackfillSyncAt, CLIP_SYNC_BACKFILL_INTERVAL_MS));
+		const backfillDue = !nextState.backfillComplete && isSyncDue(nextState.lastBackfillSyncAt, CLIP_SYNC_BACKFILL_INTERVAL_MS);
 
-		if (!rateLimited && backfillDue && options?.kind !== "recent") {
-			succeeded = await runBackfillSync(ownerId, token.accessToken, nextState, ownerBackfillLowerBoundMs, now, recentRequestsUsed, options?.requestBudget, Boolean(options));
+		if (options?.kind === "backfill" && !nextState.backfillComplete) {
+			try {
+				await crawlHistory(nextState, {
+					now,
+					lowerBound: ownerBackfillLowerBoundMs,
+					budget: options.requestBudget,
+					maxWindowMs: CLIP_HISTORY_MAX_WINDOW_MS,
+					fetch: (request) => fetchClipPage(ownerId, token.accessToken, 100, request.cursor, request.start, request.end, request.featured),
+					store: (clips) => upsertClipsByOwner(ownerId, clips, true),
+				});
+			} catch (error) {
+				if (!axios.isAxiosError(error) || error.response?.status !== 429) logTwitchError("Queued clip history crawl failed", error);
+				nextState.rateLimitedUntil = getRateLimitResumeAt(error, now) ?? undefined;
+				succeeded = false;
+			}
+		} else if (!options && !rateLimited && backfillDue && !nextState.firstFetchAt) {
+			// Once the queued crawler has started history, it alone owns the window state.
+			succeeded = await runBackfillSync(ownerId, token.accessToken, nextState, ownerBackfillLowerBoundMs, now, recentRequestsUsed);
 		}
 
 		if (JSON.stringify(syncState) !== JSON.stringify(nextState)) {

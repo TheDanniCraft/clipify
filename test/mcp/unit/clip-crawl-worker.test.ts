@@ -9,7 +9,8 @@ const claim = jest.fn(),
 	renew = jest.fn();
 jest.mock("server-only", () => ({}));
 jest.mock("@/app/actions/twitch", () => ({ syncOwnerClipCache: (...args: unknown[]) => syncOwnerClipCache(...args) }));
-jest.mock("@/db/client", () => ({ dbPool: { query: async () => ({ rows: [{ active: true }] }) } }));
+const dbQuery = jest.fn();
+jest.mock("@/db/client", () => ({ dbPool: { query: (...args: unknown[]) => dbQuery(...args) } }));
 jest.mock("@/app/lib/sentryServer", () => ({ captureUnexpectedError: jest.fn() }));
 jest.mock("@/app/lib/operationalHealth", () => ({ operationalCount: jest.fn(), operationalDuration: jest.fn() }));
 jest.mock("@/server/clip-crawler/queue", () => ({ claimClipCrawlJob: (...args: unknown[]) => claim(...args), completeClipCrawlJob: (...args: unknown[]) => complete(...args), retryClipCrawlJob: (...args: unknown[]) => retry(...args), renewClipCrawlLease: (...args: unknown[]) => renew(...args) }));
@@ -26,6 +27,7 @@ beforeEach(() => {
 	retry.mockResolvedValue(true);
 	renew.mockResolvedValue(true);
 	syncOwnerClipCache.mockResolvedValue({ status: "completed" });
+	dbQuery.mockResolvedValue({ rows: [{ active: true }] });
 });
 test("a batch claims at most 50 jobs and runs at most four provider jobs concurrently", async () => {
 	let count = 0,
@@ -170,4 +172,59 @@ test("a retry-write outage retains the original failure and releases capacity", 
 	await expect(runClipCrawlerBatch({ maxJobs: 1 })).rejects.toThrow("Provider failed");
 	expect(globalThis.__clipCrawlActiveWorkers).toBe(0);
 	expect(complete).not.toHaveBeenCalled();
+});
+
+test("targeted wakeups claim only the requested job kind for that creator", async () => {
+	await runClipCrawlerBatch({ creatorId: "new-creator", kind: "backfill", maxJobs: 1 });
+	expect(claim).toHaveBeenCalledWith({ preferManual: true, creatorId: "new-creator", kind: "backfill" });
+});
+
+test("a new creator's unfinished history uses the larger seed budget and stays due", async () => {
+	const history = { ...job("new-creator"), kind: "backfill" as const };
+	claim.mockResolvedValueOnce(history);
+	dbQuery.mockImplementation(async (statement: string) => ({ rows: [statement.includes("FROM users") ? { seeding: true } : { active: false }] }));
+	syncOwnerClipCache.mockResolvedValue({ status: "completed", backfillComplete: false });
+	const before = Date.now();
+	await runClipCrawlerBatch({ maxJobs: 1 });
+	expect(syncOwnerClipCache).toHaveBeenCalledWith("new-creator", 0, expect.objectContaining({ kind: "backfill", requestBudget: 25 }));
+	const next = complete.mock.calls[0][1] as Date;
+	expect(next.getTime() - before).toBeLessThan(1000);
+});
+
+test("established creators keep the ordinary budget and history cadence", async () => {
+	const history = { ...job("old-creator"), kind: "backfill" as const };
+	claim.mockResolvedValueOnce(history);
+	dbQuery.mockImplementation(async (statement: string) => ({ rows: [statement.includes("FROM users") ? { seeding: false } : { active: false }] }));
+	syncOwnerClipCache.mockResolvedValue({ status: "completed", backfillComplete: false });
+	const before = Date.now();
+	await runClipCrawlerBatch({ maxJobs: 1 });
+	expect(syncOwnerClipCache).toHaveBeenCalledWith("old-creator", 0, expect.objectContaining({ requestBudget: 5 }));
+	expect((complete.mock.calls[0][1] as Date).getTime() - before).toBeGreaterThanOrEqual(300_000);
+});
+
+test("operators can raise crawl concurrency above the old cap of four", async () => {
+	const previous = process.env.CLIP_CRAWL_CONCURRENCY;
+	process.env.CLIP_CRAWL_CONCURRENCY = "8";
+	try {
+		let isolated!: typeof import("@/server/clip-crawler/worker");
+		jest.isolateModules(() => {
+			isolated = require("@/server/clip-crawler/worker");
+		});
+		let count = 0,
+			active = 0,
+			maximum = 0;
+		claim.mockImplementation(async () => job(String(count++)));
+		syncOwnerClipCache.mockImplementation(async () => {
+			active++;
+			maximum = Math.max(maximum, active);
+			await flush();
+			active--;
+			return { status: "completed" };
+		});
+		await isolated.runClipCrawlerBatch({ maxJobs: 16 });
+		expect(maximum).toBe(8);
+	} finally {
+		if (previous === undefined) delete process.env.CLIP_CRAWL_CONCURRENCY;
+		else process.env.CLIP_CRAWL_CONCURRENCY = previous;
+	}
 });

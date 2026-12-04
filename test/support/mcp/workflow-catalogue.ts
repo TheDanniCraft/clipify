@@ -97,10 +97,12 @@ export async function runWorkflowCatalogue(input: { fixture: Awaited<ReturnType<
 	if (["search_clips", "preview_playlist_import", "commit_playlist_import", "get_clip_crawler_status", "refresh_clips"].includes(name)) {
 		for (const clip of cachedClips) await fixture.pool.query("INSERT INTO \"twitchCache\"(type,key,value) VALUES('clip',$1,$2)", [`clip:fixture-creator:${clip.id}`, JSON.stringify(clip)]);
 		await fixture.pool.query("INSERT INTO \"twitchCache\"(type,key,value) VALUES('clip','clip-sync:fixture-creator',$1),('game','27471',$2)", [
-			JSON.stringify({ lastIncrementalSyncAt: variant === "history_before_recent" ? undefined : new Date().toISOString(), backfillComplete: !["provider_partial", "history_incomplete", "backfill_resume"].includes(variant), ...(["history_incomplete", "backfill_resume"].includes(variant) ? { backfillWindowEnd: "2020-01-01T00:00:00.000Z", backfillCursor: "history-cursor", backfillWindowPages: 2 } : {}) }),
+			JSON.stringify({ lastIncrementalSyncAt: variant === "history_before_recent" ? undefined : new Date().toISOString(), backfillComplete: !["provider_partial", "history_incomplete", "backfill_resume"].includes(variant), ...(["history_incomplete", "backfill_resume"].includes(variant) ? { backfillWindowEnd: "2020-01-01T00:00:00.000Z", backfillCursor: "history-cursor", backfillWindowPages: 2, firstFetchAt: "2026-01-01T00:00:00.000Z" } : {}) }),
 			JSON.stringify({ id: "27471", name: "Minecraft" }),
 		]);
 	}
+	// An established creator midway through history: no new-creator seed budget or first top-clips fetch.
+	if (variant === "backfill_resume") await fixture.pool.query("UPDATE users SET twitch_created_at=coalesce(twitch_created_at,created_at),created_at=least(created_at,now()-interval '30 days') WHERE id='fixture-creator'");
 	if (variant === "status_unavailable") await fixture.pool.query("DROP TABLE clip_crawl_jobs");
 	if (variant === "history_before_recent") {
 		await fixture.pool.query("INSERT INTO clip_crawl_jobs(creator_id,kind,next_run_at) VALUES('fixture-creator','recent',now()) ON CONFLICT DO NOTHING");

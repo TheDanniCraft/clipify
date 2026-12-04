@@ -11,15 +11,27 @@ function setting(name: string, fallback: number, maximum: number) {
 	return Number.isFinite(value) && value > 0 ? Math.min(maximum, Math.max(1, Math.floor(value))) : fallback;
 }
 export const clipCrawlBatchSize = setting("CLIP_CRAWL_BATCH_SIZE", 50, 200);
-const concurrency = setting("CLIP_CRAWL_CONCURRENCY", 4, 4);
+const concurrency = setting("CLIP_CRAWL_CONCURRENCY", 4, 32);
 const requestBudget = setting("CLIP_CRAWL_REQUEST_BUDGET", 5, 50);
+/** New creators finish history in a few large slices instead of many small ones. */
+const seedRequestBudget = setting("CLIP_CRAWL_SEED_REQUEST_BUDGET", 25, 50);
+const SEED_CREATOR_AGE = "7 days";
+/** Unfinished new-creator history stays due so the onboarding wake and scheduler continue it. */
+const SEED_CONTINUE_MS = 0;
 declare global {
 	var __clipCrawlActiveWorkers: number | undefined;
 	var __clipCrawlClaimCounter: number | undefined;
 }
 
-async function nextCrawlTime(job: CrawlJob, complete: boolean, recentPending: boolean) {
+async function isSeedingHistory(job: CrawlJob) {
+	if (job.kind !== "backfill") return false;
+	const result = await dbPool.query(`SELECT created_at>now()-$2::interval AS seeding FROM users WHERE id=$1`, [job.creator_id, SEED_CREATOR_AGE]);
+	return Boolean(result.rows[0]?.seeding);
+}
+
+async function nextCrawlTime(job: CrawlJob, complete: boolean, recentPending: boolean, seeding: boolean) {
 	if (job.kind === "backfill" && complete) return null;
+	if (seeding) return new Date(Date.now() + SEED_CONTINUE_MS);
 	if (recentPending) return new Date(Date.now() + 60_000);
 	const activity = await dbPool.query(
 		`SELECT EXISTS(SELECT 1 FROM overlays WHERE owner_id=$1 AND status='active'
@@ -54,12 +66,13 @@ async function processJob(job: CrawlJob) {
 	}, 30_000);
 	timer.unref?.();
 	try {
-		const result = await syncOwnerClipCache(job.creator_id, 0, { kind: job.kind, forceRecent: job.requested_at !== null, requestMarker: job.request_marker ?? undefined, requestBudget });
+		const seeding = await isSeedingHistory(job);
+		const result = await syncOwnerClipCache(job.creator_id, 0, { kind: job.kind, forceRecent: job.requested_at !== null, requestMarker: job.request_marker ?? undefined, requestBudget: seeding ? seedRequestBudget : requestBudget });
 		await heartbeat;
 		if (leaseLost) return;
 		if (result?.status === "completed") {
 			if (job.kind === "recent") await collectBroadcastMetadata(job.creator_id);
-			const next = await nextCrawlTime(job, Boolean(result.backfillComplete), Boolean(result.recentPending));
+			const next = await nextCrawlTime(job, Boolean(result.backfillComplete), Boolean(result.recentPending), seeding);
 			if (result.recentPending) await completeClipCrawlJob(job, next, undefined, true);
 			else await completeClipCrawlJob(job, next);
 			operationalCount("clipify.clip_cache.jobs", 1, { kind: job.kind, status: "completed" });
@@ -89,7 +102,7 @@ async function processJob(job: CrawlJob) {
 }
 
 /** Claim only when a worker is free, sharing capacity with immediate manual refreshes. */
-export async function runClipCrawlerBatch(options: { maxJobs?: number; creatorId?: string } = {}) {
+export async function runClipCrawlerBatch(options: { maxJobs?: number; creatorId?: string; kind?: CrawlJob["kind"] } = {}) {
 	const maximum = Math.max(1, Math.min(clipCrawlBatchSize, Math.floor(options.maxJobs ?? clipCrawlBatchSize)));
 	const deadline = Date.now() + 60_000;
 	let claimed = 0;
@@ -103,7 +116,7 @@ export async function runClipCrawlerBatch(options: { maxJobs?: number; creatorId
 				claimed += 1;
 				const sequence = globalThis.__clipCrawlClaimCounter ?? 0;
 				globalThis.__clipCrawlClaimCounter = sequence + 1;
-				const job = await claimClipCrawlJob({ preferManual: Boolean(options.creatorId) || sequence % 2 === 0, creatorId: options.creatorId });
+				const job = await claimClipCrawlJob({ preferManual: Boolean(options.creatorId) || sequence % 2 === 0, creatorId: options.creatorId, kind: options.kind });
 				if (!job) break;
 				owners.add(job.creator_id);
 				await processJob(job);

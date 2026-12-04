@@ -242,6 +242,16 @@ export async function completeTwitchSignIn(creatorId: string, authUserId: string
 
 	await initializeCreator(creatorId, twitchCreatedAt, authUserId);
 
+	// First clips should not wait for the next scheduler tick; the committed jobs remain the fallback.
+	if (process.env.DISABLE_BACKGROUND_JOBS !== "true") {
+		try {
+			const { wakeNewCreatorCrawl } = await import("./clip-cache");
+			wakeNewCreatorCrawl(creatorId);
+		} catch (error) {
+			console.error("[creator-onboarding] clip crawl wake failed", error);
+		}
+	}
+
 	// Match the legacy callback's best-effort contact sync without blocking sign-in.
 	try {
 		const [settings] = await db.select().from(settingsTable).where(eq(settingsTable.id, creatorId));

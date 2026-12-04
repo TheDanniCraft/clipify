@@ -632,6 +632,28 @@ describe("dashboard overlay settings playlist mode", () => {
 		if (warning) expect(screen.getByText(new RegExp(warning))).toBeInTheDocument();
 		else expect(screen.queryByText(/still syncing|not fully cached/)).not.toBeInTheDocument();
 	});
+	it("offers All clips when a Featured overlay's channel has clips but none are featured", async () => {
+		getOverlay.mockResolvedValue({ ...buildOverlay(), type: "Featured", playlistId: null });
+		getClipCacheStatus.mockResolvedValue({ backfillComplete: true, cachedClipCount: 12 });
+		getTwitchClips.mockResolvedValue([]);
+		await openPage();
+		expect(await screen.findByText(/no featured clips yet/)).toBeInTheDocument();
+		await press("Use all clips");
+		await waitFor(() => expect(screen.queryByText(/no featured clips yet/)).not.toBeInTheDocument());
+		await submit();
+		expect(saveOverlay).toHaveBeenCalledWith("overlay-1", expect.objectContaining({ type: "All" }), 4);
+	});
+	it.each([
+		{ name: "featured clips exist", type: "Featured", clips: 1, cached: 12 },
+		{ name: "no clips are cached yet", type: "Featured", clips: 0, cached: 0 },
+		{ name: "another source is selected", type: "All", clips: 0, cached: 12 },
+	])("does not warn about missing featured clips when $name", async ({ type, clips, cached }) => {
+		getOverlay.mockResolvedValue({ ...buildOverlay(), type, playlistId: null });
+		getClipCacheStatus.mockResolvedValue({ backfillComplete: true, cachedClipCount: cached });
+		getTwitchClips.mockResolvedValue(clips ? [clip("featured")] : []);
+		await openPage();
+		expect(screen.queryByText(/no featured clips yet/)).not.toBeInTheDocument();
+	});
 	it.each(["found", "not-found", "unavailable", "conflict"])("reward metadata %s uses the owned overlay revision and safe feedback", async (mode) => {
 		getOverlay.mockResolvedValue({ ...buildOverlay(), rewardId: "reward" });
 		if (mode === "found") getReward.mockResolvedValue({ id: "reward", title: "Reward title" });

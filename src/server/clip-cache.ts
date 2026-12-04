@@ -15,6 +15,22 @@ const pendingRefreshes = new Set<Promise<void>>();
 export async function drainClipRefreshes() {
 	await Promise.all([...pendingRefreshes]);
 }
+function trackCrawl(label: string, work: () => Promise<void>) {
+	const pending = withoutDatabaseRequest(work).catch((error) => logTwitchError(label, error));
+	pendingRefreshes.add(pending);
+	void pending.finally(() => pendingRefreshes.delete(pending));
+}
+const NEW_CREATOR_HISTORY_SLICES = 20;
+/** First clips without waiting for the scheduler: a history slice (top and featured first), the recent week, then the rest of history. */
+export function wakeNewCreatorCrawl(creatorId: string) {
+	trackCrawl("wakeNewCreatorCrawl", async () => {
+		await runClipCrawlerBatch({ creatorId, kind: "backfill", maxJobs: 1 });
+		await runClipCrawlerBatch({ creatorId, kind: "recent", maxJobs: 1 });
+		for (let slice = 0; slice < NEW_CREATOR_HISTORY_SLICES; slice++) {
+			if ((await runClipCrawlerBatch({ creatorId, kind: "backfill", maxJobs: 1 })) === 0) break;
+		}
+	});
+}
 type SyncState = { lastIncrementalSyncAt?: string; lastBackfillSyncAt?: string; rateLimitedUntil?: string };
 export async function clipCrawlerStatus(creatorId: string) {
 	const [refresh, progress, state, clips, jobs] = await Promise.all([
@@ -70,11 +86,7 @@ export async function refreshCreatorClips(creatorId: string, context?: { tx: Tra
 			if (owned) await connection.query("ROLLBACK");
 			throw error;
 		}
-		const wake = () => {
-			const pending = withoutDatabaseRequest(() => runClipCrawlerBatch({ creatorId, maxJobs: 1 }).then(() => undefined)).catch((error) => logTwitchError("refreshCreatorClips", error));
-			pendingRefreshes.add(pending);
-			void pending.finally(() => pendingRefreshes.delete(pending));
-		};
+		const wake = () => trackCrawl("refreshCreatorClips", () => runClipCrawlerBatch({ creatorId, maxJobs: 1 }).then(() => undefined));
 		if (context) context.afterCommit(wake);
 		else wake();
 		return { ok: true as const, accepted: true, lastForcedAt, cooldownMs: clipRefreshCooldownMs, nextAllowedAt: new Date(Date.parse(lastForcedAt) + clipRefreshCooldownMs).toISOString(), remainingMs: clipRefreshCooldownMs };
