@@ -14,6 +14,7 @@ import { getTrialEndingNotice, type BillingNotice } from "@lib/billingNotice";
 import DashboardContentHost from "@components/dashboardContentHost";
 import { getPendingDashboardContent } from "@lib/dashboardContent";
 import MigrationBanner from "@components/migrationBanner";
+import DashboardNoticeProvider from "@components/dashboardNotice";
 import { getMigrationNotice } from "@lib/billingMigrationNotice";
 
 export default async function DashboardLayout({ children }: { children: ReactNode }) {
@@ -28,8 +29,7 @@ export default async function DashboardLayout({ children }: { children: ReactNod
 	const migrationBanner = migrationNotice ? <MigrationBanner notice={migrationNotice} /> : null;
 	const content = user ? (
 		<DashboardShell key={user.id} creatorId={user.id} permissions={permissions} isAdmin={user.role === "admin" && !user.adminView?.active} showClipped={Boolean(user.adminView?.active) || Boolean(grant?.allowed && grant.accessPath === "owner")}>
-			{migrationBanner}
-			{children}
+			<DashboardNoticeProvider notice={migrationBanner}>{children}</DashboardNoticeProvider>
 		</DashboardShell>
 	) : (
 		children

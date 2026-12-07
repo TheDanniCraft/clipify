@@ -12,6 +12,7 @@ import { notify } from "@lib/toast";
 import { DashboardNavigationContext, DashboardNavigationControls, DashboardBreadcrumbs } from "@components/dashboardNavigation";
 import CountdownTimer from "@components/countdownTimer";
 import DashboardUserAvatar from "@components/dashboardUserAvatar";
+import { DashboardNoticeContext } from "@components/dashboardNotice";
 import ConfirmModal from "@components/confirmModal";
 import { useRouter } from "next/navigation";
 import { getAdminViewCandidates, stopAdminView, switchAdminView, type AdminViewCandidate } from "@actions/adminView";
@@ -45,6 +46,7 @@ function accountType(organization: OrganizationOption) {
 
 export default function DashboardNavbar({ children, user, title, tagline, organizationId, stickyHeading = false }: { children?: React.ReactNode; user: DashboardNavbarUser; title: string; tagline: string; organizationId?: string; stickyHeading?: boolean }) {
 	const navigation = useContext(DashboardNavigationContext);
+	const notice = useContext(DashboardNoticeContext);
 	const inShell = navigation !== null;
 
 	const AccountControlsContainer = inShell ? DashboardUtilityPortal : Fragment;
@@ -441,6 +443,7 @@ export default function DashboardNavbar({ children, user, title, tagline, organi
 				</DashboardUtilityPortal>
 			) : null}
 
+			{inShell ? notice : null}
 			{showUpgradeItem && campaignOffer?.showDashboardBanner ? (
 				<div className='w-full border-b border-default bg-surface/95'>
 					<div className='mx-auto flex w-full max-w-5xl flex-col gap-2 px-4 py-3 lg:flex-row lg:items-center lg:justify-between lg:px-8'>

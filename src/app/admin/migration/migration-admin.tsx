@@ -1,7 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
-import { Alert, Button, Card, Chip, Description, Input, Label, ListBox, Modal, NumberField, Select, Spinner, Switch, TextArea, TextField } from "@heroui/react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { Alert, Button, Card, Chip, Description, Input, Label, ListBox, Modal, NumberField, Select, Separator, Spinner, Switch, Table, TextArea, TextField } from "@heroui/react";
 import { IconAlertTriangle, IconDeviceFloppy, IconRefresh } from "@tabler/icons-react";
 import LocalizedDate from "@components/localizedDate";
 import ReauthenticationModal from "@components/reauthenticationModal";
@@ -32,14 +32,41 @@ function draftFrom(overview: MigrationAdminOverview): MigrationSettingsInput {
 	return { phase: s.phase, opensAt: s.opensAt, cutoffAt: s.cutoffAt, bonusDaysMonthly: s.bonusDaysMonthly, bonusDaysYearly: s.bonusDaysYearly, reminderOffsetsDays: s.reminderOffsetsDays, lateMigrationAllowed: s.lateMigrationAllowed, creemRolloutPercent: s.creemRolloutPercent, creemAllowlistUserIds: s.creemAllowlistUserIds };
 }
 
+const STATE_HELP: Record<string, string> = {
+	checkout_created: "Opened the Creem checkout but hasn't finished it.",
+	checkout_completed: "Finished checkout, waiting for the Creem subscription.",
+	creem_active: "Creem subscription runs, Stripe isn't set to cancel yet.",
+	stripe_cancel_scheduled: "Moved. Stripe ends at the paid period end.",
+	complete: "Stripe has ended. Fully on Creem.",
+	failed: "Needs a look. See recent problems.",
+	abandoned: "Checkout expired without a card.",
+	stripe_ended_unmigrated: "Stripe ended before the subscriber moved.",
+};
+const PHASE_CHIP: Record<MigrationSettingsInput["phase"], { label: string; color: "default" | "success" | "warning" | "accent" }> = {
+	closed: { label: "Closed", color: "default" },
+	open: { label: "Open", color: "success" },
+	cutoff_scheduled: { label: "Cutoff scheduled", color: "warning" },
+	cutoff_done: { label: "Cutoff done", color: "accent" },
+};
+
 function Stat({ label, value, tone = "default" }: { label: string; value: number | string; tone?: "default" | "warning" | "danger" | "success" }) {
 	return (
-		<Card variant='secondary'>
-			<Card.Header>
-				<Card.Description>{label}</Card.Description>
-				<Card.Title className={tone === "danger" ? "text-danger" : tone === "warning" ? "text-warning" : tone === "success" ? "text-success" : undefined}>{value}</Card.Title>
-			</Card.Header>
-		</Card>
+		<div className='rounded-lg border border-border p-3'>
+			<p className='text-xs text-muted'>{label}</p>
+			<p className={`text-xl font-semibold tabular-nums ${tone === "danger" ? "text-danger" : tone === "warning" ? "text-warning" : tone === "success" ? "text-success" : ""}`}>{value}</p>
+		</div>
+	);
+}
+
+function Section({ title, description, children }: { title: string; description: string; children: ReactNode }) {
+	return (
+		<section className='grid gap-5 lg:grid-cols-[16rem_1fr]'>
+			<div>
+				<h3 className='font-semibold'>{title}</h3>
+				<p className='text-sm text-muted'>{description}</p>
+			</div>
+			<div className='grid gap-5 md:grid-cols-2'>{children}</div>
+		</section>
 	);
 }
 
@@ -161,103 +188,140 @@ export default function MigrationAdmin() {
 
 	const s = overview.settings;
 	const cutoffRunning = Boolean(s.cutoffStartedAt && !s.cutoffCompletedAt);
+	const moved = (overview.byState.complete ?? 0) + (overview.byState.stripe_cancel_scheduled ?? 0);
+	const phase = PHASE_CHIP[s.phase];
 	return (
 		<div className='mt-6 flex flex-col gap-6 pb-10'>
-			<div className='grid gap-4 sm:grid-cols-2 lg:grid-cols-4'>
-				<Stat label='Stripe subscriptions left' value={overview.stripeRemaining} tone={overview.stripeRemaining ? "warning" : "success"} />
-				<Stat label='Stripe still renewing' value={overview.stripeRenewing} />
-				<Stat label='Moves complete' value={(overview.byState.complete ?? 0) + (overview.byState.stripe_cancel_scheduled ?? 0)} tone='success' />
-				<Stat label='Failed' value={overview.byState.failed ?? 0} tone={overview.byState.failed ? "danger" : "default"} />
-			</div>
-
-			<Card>
-				<Card.Header>
-					<Card.Title>Moves by state</Card.Title>
+			<Card role='region' aria-label='Migration overview'>
+				<Card.Header className='flex w-full flex-col items-start gap-3 sm:flex-row sm:items-start sm:justify-between'>
+					<div>
+						<h2 className='text-lg font-semibold'>Overview</h2>
+						<Card.Description>Where Stripe subscribers stand in the move to Creem.</Card.Description>
+					</div>
+					<Chip color={phase.color} variant='soft'>
+						Phase: {phase.label}
+					</Chip>
 				</Card.Header>
-				<Card.Content className='flex flex-wrap gap-2'>
-					{Object.keys(STATE_LABELS).map((state) => (
-						<Chip key={state} variant='soft' color={state === "failed" ? "danger" : state === "complete" ? "success" : "default"}>
-							{STATE_LABELS[state]}: {overview.byState[state] ?? 0}
-						</Chip>
-					))}
+				<Card.Content className='flex flex-col gap-4'>
+					<div className='grid grid-cols-2 gap-3 lg:grid-cols-4'>
+						<Stat label='Stripe subscriptions left' value={overview.stripeRemaining} tone={overview.stripeRemaining ? "warning" : "success"} />
+						<Stat label='Still renewing on Stripe' value={overview.stripeRenewing} />
+						<Stat label='Moved to Creem' value={moved} tone={moved ? "success" : "default"} />
+						<Stat label='Failed' value={overview.byState.failed ?? 0} tone={overview.byState.failed ? "danger" : "default"} />
+					</div>
+					<Table>
+						<Table.ScrollContainer>
+							<Table.Content aria-label='Moves by state' className='min-w-[560px]'>
+								<Table.Header>
+									<Table.Column isRowHeader>State</Table.Column>
+									<Table.Column>Moves</Table.Column>
+									<Table.Column>Meaning</Table.Column>
+								</Table.Header>
+								<Table.Body>
+									{Object.keys(STATE_LABELS).map((state) => {
+										const count = overview.byState[state] ?? 0;
+										return (
+											<Table.Row key={state} id={state}>
+												<Table.Cell>
+													<Chip size='sm' variant='soft' color={state === "failed" && count ? "danger" : state === "complete" || state === "stripe_cancel_scheduled" ? "success" : "default"}>
+														{STATE_LABELS[state]}
+													</Chip>
+												</Table.Cell>
+												<Table.Cell className={`tabular-nums ${count ? "font-semibold" : "text-muted"}`}>{count}</Table.Cell>
+												<Table.Cell className='text-muted'>{STATE_HELP[state]}</Table.Cell>
+											</Table.Row>
+										);
+									})}
+								</Table.Body>
+							</Table.Content>
+						</Table.ScrollContainer>
+					</Table>
 				</Card.Content>
 			</Card>
 
 			<Card>
 				<Card.Header>
-					<Card.Title>Settings</Card.Title>
+					<h2 className='text-lg font-semibold'>Settings</h2>
 					<Card.Description>Dates use your local time zone. Changes apply to new moves; a started move keeps the offer it was given.</Card.Description>
 				</Card.Header>
-				<Card.Content className='grid gap-5 md:grid-cols-2'>
-					<Select variant='secondary' selectedKey={draft.phase} onSelectionChange={(key) => setDraft({ ...draft, phase: key as MigrationSettingsInput["phase"] })} isDisabled={cutoffRunning}>
-						<Label>Phase</Label>
-						<Select.Trigger>
-							<Select.Value />
-							<Select.Indicator />
-						</Select.Trigger>
-						<Select.Popover>
-							<ListBox>
-								{PHASES.map((phase) => (
-									<ListBox.Item key={phase.id} id={phase.id} textValue={phase.label}>
-										{phase.label}
-										<ListBox.ItemIndicator />
-									</ListBox.Item>
-								))}
-							</ListBox>
-						</Select.Popover>
-						<Description>Open shows the banner and the migration page to every Stripe subscriber.</Description>
-					</Select>
-					<NumberField fullWidth variant='secondary' minValue={0} maxValue={100} step={5} value={draft.creemRolloutPercent} onChange={(value) => setDraft({ ...draft, creemRolloutPercent: Number(value) || 0 })}>
-						<Label>New checkouts on Creem (%)</Label>
-						<NumberField.Group>
-							<NumberField.DecrementButton />
-							<NumberField.Input />
-							<NumberField.IncrementButton />
-						</NumberField.Group>
-						<Description>100 sends every new subscriber to Creem at the new price.</Description>
-					</NumberField>
-					<DateTimeField label='Opens at' value={draft.opensAt} onChange={(opensAt) => setDraft({ ...draft, opensAt })} description='Launch (T0). Leave empty to open as soon as the phase is Open.' errorMessage={fieldErrors.opensAt} />
-					<DateTimeField label='Cutoff at' value={draft.cutoffAt} onChange={(cutoffAt) => setDraft({ ...draft, cutoffAt })} description='After this, the offer is gone and remaining Stripe subscriptions stop renewing.' errorMessage={fieldErrors.cutoffAt} />
-					<NumberField fullWidth variant='secondary' minValue={0} maxValue={120} value={draft.bonusDaysMonthly} onChange={(value) => setDraft({ ...draft, bonusDaysMonthly: Number(value) || 0 })}>
-						<Label>Bonus days, monthly plans</Label>
-						<NumberField.Group>
-							<NumberField.DecrementButton />
-							<NumberField.Input />
-							<NumberField.IncrementButton />
-						</NumberField.Group>
-					</NumberField>
-					<NumberField fullWidth variant='secondary' minValue={0} maxValue={120} value={draft.bonusDaysYearly} onChange={(value) => setDraft({ ...draft, bonusDaysYearly: Number(value) || 0 })}>
-						<Label>Bonus days, yearly plans</Label>
-						<NumberField.Group>
-							<NumberField.DecrementButton />
-							<NumberField.Input />
-							<NumberField.IncrementButton />
-						</NumberField.Group>
-						<Description>Yearly trials are refused above Creem&apos;s 400 day limit.</Description>
-					</NumberField>
-					<TextField value={offsetsText} onChange={setOffsetsText} isInvalid={Boolean(fieldErrors.reminderOffsetsDays)}>
-						<Label>Reminder emails (days before cutoff)</Label>
-						<Input variant='secondary' placeholder='30, 14, 7, 3, 1' />
-						{fieldErrors.reminderOffsetsDays ? <p className='text-sm text-danger'>{fieldErrors.reminderOffsetsDays}</p> : <Description>Sent to subscribers who haven&apos;t moved yet.</Description>}
-					</TextField>
-					<div className='flex items-center justify-between gap-6 rounded-2xl bg-surface-secondary p-4'>
-						<div>
-							<p className='font-medium'>Allow moving after the cutoff</p>
-							<p className='text-sm text-muted'>At the new price, without the bonus.</p>
+				<Card.Content className='flex flex-col gap-6'>
+					<Section title='Launch' description='Who sees the move and when the old subscriptions stop.'>
+						<Select variant='secondary' selectedKey={draft.phase} onSelectionChange={(key) => setDraft({ ...draft, phase: key as MigrationSettingsInput["phase"] })} isDisabled={cutoffRunning}>
+							<Label>Phase</Label>
+							<Select.Trigger>
+								<Select.Value />
+								<Select.Indicator />
+							</Select.Trigger>
+							<Select.Popover>
+								<ListBox>
+									{PHASES.map((option) => (
+										<ListBox.Item key={option.id} id={option.id} textValue={option.label}>
+											{option.label}
+											<ListBox.ItemIndicator />
+										</ListBox.Item>
+									))}
+								</ListBox>
+							</Select.Popover>
+							<Description>Open shows the banner and the migration page to every Stripe subscriber.</Description>
+						</Select>
+						<NumberField fullWidth variant='secondary' minValue={0} maxValue={100} step={5} value={draft.creemRolloutPercent} onChange={(value) => setDraft({ ...draft, creemRolloutPercent: Number(value) || 0 })}>
+							<Label>New checkouts on Creem (%)</Label>
+							<NumberField.Group>
+								<NumberField.DecrementButton />
+								<NumberField.Input />
+								<NumberField.IncrementButton />
+							</NumberField.Group>
+							<Description>100 sends every new subscriber to Creem at the new price.</Description>
+						</NumberField>
+						<DateTimeField label='Opens at' value={draft.opensAt} onChange={(opensAt) => setDraft({ ...draft, opensAt })} description='Leave empty to open as soon as the phase is Open.' errorMessage={fieldErrors.opensAt} />
+						<DateTimeField label='Cutoff at' value={draft.cutoffAt} onChange={(cutoffAt) => setDraft({ ...draft, cutoffAt })} description='After this, the offer is gone and remaining Stripe subscriptions stop renewing.' errorMessage={fieldErrors.cutoffAt} />
+					</Section>
+					<Separator />
+					<Section title='Offer' description='Extra free days on top of the time subscribers already paid for.'>
+						<NumberField fullWidth variant='secondary' minValue={0} maxValue={120} value={draft.bonusDaysMonthly} onChange={(value) => setDraft({ ...draft, bonusDaysMonthly: Number(value) || 0 })}>
+							<Label>Bonus days, monthly plans</Label>
+							<NumberField.Group>
+								<NumberField.DecrementButton />
+								<NumberField.Input />
+								<NumberField.IncrementButton />
+							</NumberField.Group>
+						</NumberField>
+						<NumberField fullWidth variant='secondary' minValue={0} maxValue={120} value={draft.bonusDaysYearly} onChange={(value) => setDraft({ ...draft, bonusDaysYearly: Number(value) || 0 })}>
+							<Label>Bonus days, yearly plans</Label>
+							<NumberField.Group>
+								<NumberField.DecrementButton />
+								<NumberField.Input />
+								<NumberField.IncrementButton />
+							</NumberField.Group>
+							<Description>Yearly trials are refused above Creem&apos;s 400 day limit.</Description>
+						</NumberField>
+						<div className='flex items-center justify-between gap-6 rounded-2xl bg-surface-secondary p-4 md:col-span-2'>
+							<div>
+								<p className='font-medium'>Allow moving after the cutoff</p>
+								<p className='text-sm text-muted'>At the new price, without the bonus.</p>
+							</div>
+							<Switch isSelected={draft.lateMigrationAllowed} aria-label='Allow moving after the cutoff' onChange={(lateMigrationAllowed) => setDraft({ ...draft, lateMigrationAllowed })}>
+								<Switch.Content>
+									<Switch.Control>
+										<Switch.Thumb />
+									</Switch.Control>
+								</Switch.Content>
+							</Switch>
 						</div>
-						<Switch isSelected={draft.lateMigrationAllowed} aria-label='Allow moving after the cutoff' onChange={(lateMigrationAllowed) => setDraft({ ...draft, lateMigrationAllowed })}>
-							<Switch.Content>
-								<Switch.Control>
-									<Switch.Thumb />
-								</Switch.Control>
-							</Switch.Content>
-						</Switch>
-					</div>
-					<TextField className='md:col-span-2' value={allowlistText} onChange={setAllowlistText}>
-						<Label>Allowlist (user IDs)</Label>
-						<TextArea variant='secondary' rows={3} placeholder='One Clipify user ID per line' />
-						<Description>These users use Creem checkout and see the migration page even while the phase is Closed.</Description>
-					</TextField>
+					</Section>
+					<Separator />
+					<Section title='Reminders and early access' description='Emails before the cutoff, and accounts that can move while the phase is Closed.'>
+						<TextField value={offsetsText} onChange={setOffsetsText} isInvalid={Boolean(fieldErrors.reminderOffsetsDays)}>
+							<Label>Reminder emails (days before cutoff)</Label>
+							<Input variant='secondary' placeholder='30, 14, 7, 3, 1' />
+							{fieldErrors.reminderOffsetsDays ? <p className='text-sm text-danger'>{fieldErrors.reminderOffsetsDays}</p> : <Description>Sent to subscribers who haven&apos;t moved yet.</Description>}
+						</TextField>
+						<TextField value={allowlistText} onChange={setAllowlistText}>
+							<Label>Allowlist (user IDs)</Label>
+							<TextArea variant='secondary' rows={3} placeholder='One Clipify user ID per line' />
+							<Description>These users get the Creem checkout and the migration page early.</Description>
+						</TextField>
+					</Section>
 				</Card.Content>
 				<Card.Footer className='flex justify-end'>
 					<Button variant='primary' isPending={saving} onPress={() => void save()}>
@@ -267,83 +331,117 @@ export default function MigrationAdmin() {
 				</Card.Footer>
 			</Card>
 
-			<div className='grid gap-6 lg:grid-cols-2'>
+			<div className='grid gap-6 xl:grid-cols-2'>
 				<Card>
 					<Card.Header>
-						<Card.Title>First Creem charges in the next 14 days</Card.Title>
+						<h2 className='text-lg font-semibold'>First Creem charges</h2>
+						<Card.Description>Moved subscribers whose first Creem charge is in the next 14 days.</Card.Description>
 					</Card.Header>
 					<Card.Content>
 						{overview.upcomingCharges.length ? (
-							<ul className='divide-y divide-separator text-sm'>
-								{overview.upcomingCharges.map((row) => (
-									<li key={row.id} className='flex justify-between gap-4 py-2'>
-										<span>{row.username}</span>
-										<span className='text-muted'>
-											<LocalizedDate value={row.firstChargeAt} /> {row.legacyPrice ? "(legacy price)" : ""}
-										</span>
-									</li>
-								))}
-							</ul>
+							<Table>
+								<Table.ScrollContainer>
+									<Table.Content aria-label='First Creem charges in the next 14 days'>
+										<Table.Header>
+											<Table.Column isRowHeader>Subscriber</Table.Column>
+											<Table.Column>First charge</Table.Column>
+											<Table.Column>Price</Table.Column>
+										</Table.Header>
+										<Table.Body>
+											{overview.upcomingCharges.map((row) => (
+												<Table.Row key={row.id} id={row.id}>
+													<Table.Cell>{row.username}</Table.Cell>
+													<Table.Cell className='tabular-nums'>
+														<LocalizedDate value={row.firstChargeAt} />
+													</Table.Cell>
+													<Table.Cell>
+														<Chip size='sm' variant='soft' color={row.legacyPrice ? "success" : "default"}>
+															{row.legacyPrice ? "Legacy" : "New"}, {row.planCycle}
+														</Chip>
+													</Table.Cell>
+												</Table.Row>
+											))}
+										</Table.Body>
+									</Table.Content>
+								</Table.ScrollContainer>
+							</Table>
 						) : (
-							<p className='text-sm text-muted'>No first charges in the next 14 days.</p>
+							<p className='rounded-lg border border-dashed border-border p-6 text-center text-sm text-muted'>No first charges in the next 14 days.</p>
 						)}
 					</Card.Content>
 				</Card>
 				<Card>
 					<Card.Header>
-						<Card.Title>Recent problems</Card.Title>
+						<h2 className='text-lg font-semibold'>Recent problems</h2>
+						<Card.Description>Moves that failed or need a look.</Card.Description>
 					</Card.Header>
 					<Card.Content>
 						{overview.recentFailures.length ? (
-							<ul className='divide-y divide-separator text-sm'>
-								{overview.recentFailures.map((row) => (
-									<li key={row.id} className='py-2'>
-										<p className='font-medium'>
-											{row.username} <span className='text-muted'>({STATE_LABELS[row.state] ?? row.state})</span>
-										</p>
-										<p className='text-muted'>{row.lastError ?? "No details"}</p>
-									</li>
-								))}
-							</ul>
+							<Table>
+								<Table.ScrollContainer>
+									<Table.Content aria-label='Recent problems'>
+										<Table.Header>
+											<Table.Column isRowHeader>Subscriber</Table.Column>
+											<Table.Column>State</Table.Column>
+											<Table.Column>Details</Table.Column>
+										</Table.Header>
+										<Table.Body>
+											{overview.recentFailures.map((row) => (
+												<Table.Row key={row.id} id={row.id}>
+													<Table.Cell>{row.username}</Table.Cell>
+													<Table.Cell>
+														<Chip size='sm' variant='soft' color='danger'>
+															{STATE_LABELS[row.state] ?? row.state}
+														</Chip>
+													</Table.Cell>
+													<Table.Cell className='text-muted'>{row.lastError ?? "No details"}</Table.Cell>
+												</Table.Row>
+											))}
+										</Table.Body>
+									</Table.Content>
+								</Table.ScrollContainer>
+							</Table>
 						) : (
-							<p className='text-sm text-muted'>No failed moves.</p>
+							<p className='rounded-lg border border-dashed border-border p-6 text-center text-sm text-muted'>No failed moves.</p>
 						)}
 					</Card.Content>
 				</Card>
 			</div>
 
-			<Card>
-				<Card.Header>
-					<Card.Title>Force cutoff</Card.Title>
-					<Card.Description>Sets every remaining Stripe subscription to cancel at the end of its paid period. Nobody loses time they paid for. Subscribers get an email that tells them to subscribe again on Creem.</Card.Description>
-				</Card.Header>
-				<Card.Content>
-					{s.cutoffCompletedAt ? (
-						<Alert status='success'>
-							<Alert.Indicator />
-							<Alert.Content>
-								<Alert.Description>
-									Cutoff finished <LocalizedDate value={s.cutoffCompletedAt} showTime />.
-								</Alert.Description>
-							</Alert.Content>
-						</Alert>
-					) : cutoffRunning ? (
-						<Alert status='warning'>
-							<Alert.Indicator />
-							<Alert.Content>
-								<Alert.Description>
-									Cutoff running since <LocalizedDate value={s.cutoffStartedAt!} showTime />. {overview.stripeRenewing} subscriptions left.
-								</Alert.Description>
-							</Alert.Content>
-						</Alert>
-					) : null}
-				</Card.Content>
-				<Card.Footer className='flex justify-end'>
-					<Button variant='danger' isDisabled={cutoffRunning} onPress={() => void openCutoff()}>
+			<Card className='border border-danger/30'>
+				<Card.Header className='flex w-full flex-col items-start gap-4 sm:flex-row sm:items-center sm:justify-between'>
+					<div className='max-w-2xl'>
+						<h2 className='text-lg font-semibold text-danger'>Force cutoff</h2>
+						<Card.Description>Sets every remaining Stripe subscription to cancel at the end of its paid period. Nobody loses time they paid for. Subscribers get an email that tells them to subscribe again on Creem.</Card.Description>
+					</div>
+					<Button variant='danger' className='shrink-0' isDisabled={cutoffRunning} onPress={() => void openCutoff()}>
 						<IconAlertTriangle size={18} aria-hidden='true' />
-						Cancel all remaining Stripe subscriptions at period end
+						Start cutoff
 					</Button>
-				</Card.Footer>
+				</Card.Header>
+				{s.cutoffCompletedAt || cutoffRunning ? (
+					<Card.Content>
+						{s.cutoffCompletedAt ? (
+							<Alert status='success'>
+								<Alert.Indicator />
+								<Alert.Content>
+									<Alert.Description>
+										Cutoff finished <LocalizedDate value={s.cutoffCompletedAt} showTime />.
+									</Alert.Description>
+								</Alert.Content>
+							</Alert>
+						) : (
+							<Alert status='warning'>
+								<Alert.Indicator />
+								<Alert.Content>
+									<Alert.Description>
+										Cutoff running since <LocalizedDate value={s.cutoffStartedAt!} showTime />. {overview.stripeRenewing} subscriptions left.
+									</Alert.Description>
+								</Alert.Content>
+							</Alert>
+						)}
+					</Card.Content>
+				) : null}
 			</Card>
 
 			<Modal.Backdrop isOpen={cutoffOpen} onOpenChange={setCutoffOpen}>
