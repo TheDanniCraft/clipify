@@ -218,7 +218,7 @@ jobs:
       JWT_SECRET: clipify-e2e-jwt-secret-not-for-production
     services:
       postgres:
-        image: postgres:18
+        image: postgres:19
         env:
           POSTGRES_DB: clipify_e2e
           POSTGRES_PASSWORD: clipify_e2e
@@ -584,7 +584,7 @@ jobs:
       JWT_SECRET: clipify-e2e-jwt-secret-not-for-production
     services:
       postgres:
-        image: postgres:18
+        image: postgres:19
         env:
           POSTGRES_DB: clipify_e2e
           POSTGRES_PASSWORD: clipify_e2e
@@ -712,7 +712,7 @@ jobs:
       MCP_TEST_TEMPLATE_ID: browser-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.label }}
     services:
       postgres:
-        image: postgres:18
+        image: postgres:19
         env:
           POSTGRES_DB: clipify_e2e
           POSTGRES_PASSWORD: clipify_e2e
