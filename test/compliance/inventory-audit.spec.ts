@@ -81,9 +81,9 @@ async function collectPublicFlow(browser: Browser) {
 		await expect(page.getByRole("heading", { name: "Cookie Policy" })).toBeVisible();
 		await waitForDocumentReady(page);
 		await expect(page.getByRole("complementary", { name: "Your privacy choices", exact: true })).toBeVisible();
-		await expect.poll(async () => (await context.cookies()).some(({ name }) => name === "c15t-sid")).toBe(true);
-		const subjectCookie = (await context.cookies()).find(({ name }) => name === "c15t-sid")!;
-		expect(subjectCookie.expires).toBeLessThanOrEqual(Date.now() / 1000 + CONSENT_LIFETIME_DAYS * 86400 + 60);
+		// c15t stores the subject ID with the first saved choice, so nothing identifies the visitor before that.
+		expect((await context.cookies()).some(({ name }) => name === "c15t-sid")).toBe(false);
+		expect(await page.evaluate(() => localStorage.getItem("c15t-sid"))).toBeNull();
 		await expect(page.locator(`script[src="${CHATWOOT_BASE_URL}/packs/js/sdk.js"]`)).toHaveCount(0);
 		expect(await page.evaluate(() => sessionStorage.getItem("sentryReplaySession"))).toBeNull();
 		return collectInventory(page, "public:default", requestedOrigins);
@@ -130,7 +130,11 @@ async function collectConsentEnabledFlow(browser: Browser) {
 			await Promise.all([page.waitForEvent("load"), preferences.getByRole("button", { name: action, exact: true }).click()]);
 			await expect(page.locator(`script[src="${CHATWOOT_BASE_URL}/packs/js/sdk.js"]`)).toHaveCount(enabled ? 1 : 0);
 			await expect.poll(() => page.evaluate(() => sessionStorage.getItem("sentryReplaySession") !== null)).toBe(enabled);
-			expect((await context.cookies()).some(({ name }) => name === "c15t-sid")).toBe(true);
+			const cookies = await context.cookies();
+			expect(cookies.some(({ name }) => name === "c15t-sid")).toBe(false);
+			const consentCookie = cookies.find(({ name }) => name === "c15t");
+			expect(consentCookie).toBeDefined();
+			expect(consentCookie!.expires).toBeLessThanOrEqual(Date.now() / 1000 + CONSENT_LIFETIME_DAYS * 86400 + 60);
 		}
 		await waitForDocumentReady(page);
 		return collectInventory(page, "public:consent-enabled", requestedOrigins);

@@ -135,8 +135,6 @@ export const necessaryConsentServices = [
 		storageDeclarations: [
 			{ type: "cookie", name: "c15t" },
 			{ type: "localStorage", name: "c15t" },
-			{ type: "cookie", name: "c15t-sid" },
-			{ type: "localStorage", name: "c15t-sid" },
 		],
 		storage: "Cookie and local storage",
 		scope: "First-party",
