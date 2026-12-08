@@ -70,6 +70,7 @@ jest.mock("@actions/twitch", () => ({
 	getTwitchClips: (...args: unknown[]) => getTwitchClips(...args),
 	getCachedClipsByOwner: (...args: unknown[]) => getCachedClipsByOwner(...args),
 	getGameDetails: (...args: unknown[]) => getGameDetails(...args),
+	getGamesDetailsBulk: async (ids: string[], authUserId: string) => (await Promise.all(ids.map((id) => getGameDetails(id, authUserId)))).filter(Boolean),
 	getTwitchGames: (...args: unknown[]) => getTwitchGames(...args),
 	getReward: (...args: unknown[]) => getReward(...args),
 	createChannelReward: (...args: unknown[]) => createChannelReward(...args),
@@ -1206,5 +1207,32 @@ describe("dashboard overlay settings playlist mode", () => {
 		fireEvent.click(screen.getByRole("button", { name: "Save Playlist" }));
 		await waitFor(() => expect(upsertPlaylistClips).toHaveBeenCalledWith("playlist-1", [], "replace", 3, "Renamed"));
 		expect(savePlaylist).not.toHaveBeenCalled();
+	});
+	it("does not reload preview clips once their categories resolve", async () => {
+		getTwitchClips.mockResolvedValue([clip("a", { game_id: "a" }), clip("b", { game_id: "b" })]);
+		getGameDetails.mockImplementation(async (id) => ({ id, name: `Game ${id}`, box_art_url: "", igdb_id: "" }));
+		await openPage();
+		await waitFor(() => expect(getGameDetails).toHaveBeenCalledTimes(2));
+		await act(async () => {
+			await new Promise((resolve) => setTimeout(resolve, 50));
+		});
+		// One load for the overlay's own source and one for its playlist snapshot; resolved categories add none.
+		expect(getTwitchClips).toHaveBeenCalledTimes(2);
+		expect(getGameDetails).toHaveBeenCalledTimes(2);
+	});
+
+	it("keeps the editor usable when preview clips cannot be loaded", async () => {
+		const unhandled = jest.fn();
+		process.on("unhandledRejection", unhandled);
+		try {
+			getTwitchClips.mockRejectedValue(new TypeError("Load failed"));
+			await openPage();
+			await act(async () => {
+				await new Promise((resolve) => setTimeout(resolve, 50));
+			});
+			expect(unhandled).not.toHaveBeenCalled();
+		} finally {
+			process.off("unhandledRejection", unhandled);
+		}
 	});
 });
