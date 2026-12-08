@@ -36,6 +36,7 @@ The public catalog contains {{MCP_TOOL_COUNT}} tools and {{MCP_PROMPT_COUNT}} op
 
 - [Changelog](https://clipify.us/changelog): Released changes.
 - [Roadmap](https://clipify.us/roadmap): Planned work, not a promise of existing functionality.
+- [Referral program](https://clipify.us/referral-program): Earn a commission for referring Clipify Pro subscribers, run through Creem.
 - [Service status](https://status.thedannicraft.de/status/clipify): Availability and incidents.
 - [Privacy](https://clipify.us/legal/privacy), [Cookies](https://clipify.us/legal/cookies), [Terms](https://clipify.us/legal/terms) and [Privacy requests](https://clipify.us/legal/privacy-requests).
 
