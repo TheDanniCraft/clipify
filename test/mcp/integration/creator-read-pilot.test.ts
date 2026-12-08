@@ -67,3 +67,29 @@ test("TDD-US1-031 creator pilot returns an allowlisted DTO", async () => {
 	expect(creatorService?.getCreatorSummary).toEqual(expect.any(Function));
 	expect(await creatorService.getCreatorSummary(principal, "creator")).toEqual({ id: "creator", name: "Safe creator", avatarUrl: null });
 });
+
+describe("capability listings decide many permissions from one authority read", () => {
+	beforeEach(() => {
+		rows.length = 0;
+		jest.clearAllMocks();
+	});
+	const list = (input: any) => (operations as any).listTrustedCreatorPermissions(input);
+	test("a custom role is read once however many permissions are asked", async () => {
+		rows.push([account], [creator], [{ role: "custom-reader" }], [{ permission: JSON.stringify({ creator: ["read"], overlay: ["read"] }) }]);
+		const granted = await list({ principal, creatorId: "creator", permissions: ["creator:read", "overlay:read", "overlay:create", "overlay:read", "playlist:delete"] });
+		expect([...granted].sort()).toEqual(["creator:read", "overlay:read"]);
+		expect(jest.requireMock("@/db/client").db.select).toHaveBeenCalledTimes(4);
+	});
+	test("OAuth consent bounds each permission separately and unknown creators cost no read", async () => {
+		const oauth = { ...principal, kind: "oauth", clientId: "client", grantId: "grant", generation: 1, scopes: ["creator:read", "overlay:read"], creators: [{ creatorId: "creator", agencyOrganizationId: null, scopes: ["creator:read"] }] };
+		rows.push([account], [creator], [{ role: "owner" }], []);
+		expect([...(await list({ principal: oauth, creatorId: "creator", permissions: ["creator:read", "overlay:read", "overlay:create"] }))]).toEqual(["creator:read"]);
+		jest.clearAllMocks();
+		expect((await list({ principal: oauth, creatorId: "other", permissions: ["creator:read"] })).size).toBe(0);
+		expect(jest.requireMock("@/db/client").db.select).not.toHaveBeenCalled();
+	});
+	test("a suspended creator grants nothing", async () => {
+		rows.push([{ ...account, status: "suspended" }], [creator], [{ role: "owner" }], []);
+		expect((await list({ principal, creatorId: "creator", permissions: ["creator:read"] })).size).toBe(0);
+	});
+});

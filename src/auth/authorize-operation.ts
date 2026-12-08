@@ -75,23 +75,24 @@ export async function authorizeCreatorOperation(input: { creatorId: string; perm
 	return authorizeTrustedCreatorOperation({ ...input, principal });
 }
 
-export async function authorizeTrustedCreatorOperation(input: { creatorId: string; permission: Permission; permissions?: readonly Permission[]; resourceOwnerId?: string; requiredEntitlement?: "pro" | "runner"; requireRecentAuth?: boolean; ownerOnlyAction?: NonDelegableAction; now?: Date; requestHeaders?: Headers } & { principal: TrustedCreatorPrincipal; client?: QueryClient }): Promise<CreatorOperationResult> {
-	const { principal } = input;
-	// One request-local authority snapshot can check every selected consent scope.
-	const permissions = [...new Set([input.permission, ...(input.permissions ?? [])])];
-	const client = input.client ?? db;
-	let organizationId = principal.organizationId;
-	if (principal.kind === "oauth") {
-		const target = principal.creators?.find((creator) => creator.creatorId === input.creatorId);
-		if (!target) return { allowed: false, code: "ACCESS_PATH_REQUIRED" };
-		if (permissions.some((permission) => !principal.scopes?.includes(permission) || (target.scopes && !target.scopes.includes(permission)))) return { allowed: false, code: "PERMISSION_DENIED" };
-		organizationId = target.agencyOrganizationId;
-	}
+type TrustedOperationOptions = { resourceOwnerId?: string; requiredEntitlement?: "pro" | "runner"; requireRecentAuth?: boolean; ownerOnlyAction?: NonDelegableAction; now?: Date };
 
-	const [accountRows, creatorRows] = await Promise.all([client.select().from(creatorAccountsTable).where(eq(creatorAccountsTable.creatorId, input.creatorId)).limit(1), client.select().from(usersTable).where(eq(usersTable.id, input.creatorId)).limit(1)]);
+/** The principal's OAuth consent for one creator, checked before any database read. */
+function oauthConsentDenial(principal: TrustedCreatorPrincipal, creatorId: string, permissions: readonly Permission[]): "ACCESS_PATH_REQUIRED" | "PERMISSION_DENIED" | null {
+	if (principal.kind !== "oauth") return null;
+	const target = principal.creators?.find((creator) => creator.creatorId === creatorId);
+	if (!target) return "ACCESS_PATH_REQUIRED";
+	if (permissions.some((permission) => !principal.scopes?.includes(permission) || (target.scopes && !target.scopes.includes(permission)))) return "PERMISSION_DENIED";
+	return null;
+}
+
+/** Reads the creator, membership and entitlements once so any number of permissions can be decided from them. */
+async function resolveTrustedCreatorAuthority(principal: TrustedCreatorPrincipal, creatorId: string, client: QueryClient) {
+	const organizationId = principal.kind === "oauth" ? principal.creators?.find((creator) => creator.creatorId === creatorId)?.agencyOrganizationId : principal.organizationId;
+	const [accountRows, creatorRows] = await Promise.all([client.select().from(creatorAccountsTable).where(eq(creatorAccountsTable.creatorId, creatorId)).limit(1), client.select().from(usersTable).where(eq(usersTable.id, creatorId)).limit(1)]);
 	const account = accountRows[0];
 	const creator = creatorRows[0];
-	if (!account || !creator || creator.disabled) return { allowed: false, code: "ACCOUNT_SUSPENDED" };
+	if (!account || !creator || creator.disabled) return null;
 
 	const directMembership = await client
 		.select({ role: authMemberTable.role })
@@ -100,7 +101,7 @@ export async function authorizeTrustedCreatorOperation(input: { creatorId: strin
 		.limit(1);
 
 	async function resolveCreatorAccessPath() {
-		if (principal.kind === "session" && principal.adminViewCreatorId === input.creatorId) return { access: { kind: "direct" as const, permissions: PERMISSIONS } };
+		if (principal.kind === "session" && principal.adminViewCreatorId === creatorId) return { access: { kind: "direct" as const, permissions: PERMISSIONS } };
 		let access = resolveDirectAccessGrant({ owner: false, activeMember: false, memberPermissions: [], ownerPermissions: STANDARD_ROLES.owner });
 		const directRole = directMembership[0]?.role;
 		if (directRole) {
@@ -135,30 +136,53 @@ export async function authorizeTrustedCreatorOperation(input: { creatorId: strin
 
 	const entitlements = await resolveUserEntitlements(creator, client);
 	const entitlementNames = [entitlements.proAccess ? "pro" : null].filter((value): value is string => value !== null);
-	const now = input.now ?? new Date();
-	const decisions = permissions.map((permission) =>
+	const decide = (permission: Permission, options: TrustedOperationOptions, now: Date) =>
 		authorize({
 			session: { userId: principal.authUserId, authenticatedAt: principal.authenticatedAt },
 			creatorId: account.creatorId,
 			lifecycle: account.status,
-			resourceOwnerId: input.resourceOwnerId,
+			resourceOwnerId: options.resourceOwnerId,
 			permission,
 			access,
 			entitlements: entitlementNames,
 			// Direct team membership is a creator Pro capability. Owners always retain
 			// access to their own account, while agency access follows the separately
 			// contracted agency/allocation path.
-			requiredEntitlement: input.requiredEntitlement ?? (access.kind === "direct" ? "pro" : undefined),
-			requireRecentAuth: input.requireRecentAuth,
-			ownerOnlyAction: input.ownerOnlyAction,
+			requiredEntitlement: options.requiredEntitlement ?? (access.kind === "direct" ? "pro" : undefined),
+			requireRecentAuth: options.requireRecentAuth,
+			ownerOnlyAction: options.ownerOnlyAction,
 			now,
-		}),
-	);
+		});
+	return { account, creator, decide };
+}
+
+export async function authorizeTrustedCreatorOperation(input: { creatorId: string; permission: Permission; permissions?: readonly Permission[]; requestHeaders?: Headers } & TrustedOperationOptions & { principal: TrustedCreatorPrincipal; client?: QueryClient }): Promise<CreatorOperationResult> {
+	const { principal } = input;
+	// One request-local authority snapshot can check every selected consent scope.
+	const permissions = [...new Set([input.permission, ...(input.permissions ?? [])])];
+	const consentDenial = oauthConsentDenial(principal, input.creatorId, permissions);
+	if (consentDenial) return { allowed: false, code: consentDenial };
+
+	const authority = await resolveTrustedCreatorAuthority(principal, input.creatorId, input.client ?? db);
+	if (!authority) return { allowed: false, code: "ACCOUNT_SUSPENDED" };
+	const now = input.now ?? new Date();
+	const decisions = permissions.map((permission) => authority.decide(permission, input, now));
 	const denied = decisions.find((decision) => !decision.allowed);
 	if (denied) return denied;
 	const decision = decisions[0];
 	if (!decision.allowed) return decision;
-	return { allowed: true, accessPath: decision.accessPath, authUserId: principal.authUserId, sessionId: principal.sessionId ?? "", creator, creatorOrganizationId: account.organizationId };
+	return { allowed: true, accessPath: decision.accessPath, authUserId: principal.authUserId, sessionId: principal.sessionId ?? "", creator: authority.creator, creatorOrganizationId: authority.account.organizationId };
+}
+
+/** Decides each permission independently from one authority snapshot, for listings that describe many operations at once. */
+export async function listTrustedCreatorPermissions(input: { principal: TrustedCreatorPrincipal; creatorId: string; permissions: readonly Permission[]; client?: QueryClient; now?: Date }): Promise<Set<Permission>> {
+	const { principal } = input;
+	const consented = [...new Set(input.permissions)].filter((permission) => !oauthConsentDenial(principal, input.creatorId, [permission]));
+	if (consented.length === 0) return new Set();
+	const authority = await resolveTrustedCreatorAuthority(principal, input.creatorId, input.client ?? db);
+	if (!authority) return new Set();
+	const now = input.now ?? new Date();
+	return new Set(consented.filter((permission) => authority.decide(permission, {}, now).allowed));
 }
 
 export async function listAuthorizedCreatorOperations(input: { permission: Permission; requiredEntitlement?: "pro" | "runner"; requestHeaders?: Headers; principal?: TrustedCreatorPrincipal & { kind: "session" } }): Promise<Array<Extract<CreatorOperationResult, { allowed: true }>>> {
