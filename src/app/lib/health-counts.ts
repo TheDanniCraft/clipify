@@ -1,7 +1,7 @@
 import { count, countDistinct, sql } from "drizzle-orm";
 import { usersTable, overlaysTable, settingsTable, runnersTable, streamSessionsTable, clipCrawlJobsTable, notificationOutboxTable, twitchCacheTable } from "@/db/schema";
 import { account as authAccountTable } from "@/db/auth-schema";
-import { StatusOptions, RunnerStatus, StreamState, TwitchCacheType } from "@types";
+import { StatusOptions, RunnerStatus, StreamState } from "@types";
 
 // Multiple filtered counts share a query while preserving fresh values on every poll.
 export function userHealthCounts(dayAgo: Date, weekAgo: Date, monthAgo: Date) {
@@ -107,12 +107,16 @@ export function streamHealthCounts() {
 	};
 }
 
-export function cacheHealthCounts(now: Date) {
-	const cache = twitchCacheTable;
-	return {
-		count: count(),
-		// CASE prevents decoding large owner-list payloads while counting individual clips.
-		unavailable: sql<number>`count(*) filter (where case when ${cache.type} = ${TwitchCacheType.Clip} and ${cache.key} like 'clip:%' then coalesce((${cache.value}::jsonb ->> 'unavailable')::boolean, false) else false end)`,
-		staleValidated: sql<number>`count(*) filter (where case when ${cache.type} = ${TwitchCacheType.Clip} and ${cache.key} like 'clip:%' and ${cache.fetchedAt} < ${now.toISOString()}::timestamptz - interval '6 hours' then ${cache.value}::jsonb ? 'lastValidatedAt' else false end)`,
-	};
+// Individual clip metadata only. Written as plain conjunctions with literal values so PostgreSQL can
+// answer each count from its matching partial index instead of decoding every cached payload.
+const individualClip = sql`${twitchCacheTable.type} = 'clip' AND ${twitchCacheTable.key} LIKE 'clip:%'`;
+
+/** Matches twitch_cache_clip_unavailable_idx. */
+export function unavailableClipFilter() {
+	return sql`${individualClip} AND (${twitchCacheTable.value}::jsonb ->> 'unavailable') = 'true'`;
+}
+
+/** Matches twitch_cache_clip_validation_idx, which is ordered by fetched_at. */
+export function staleValidatedClipFilter(now: Date) {
+	return sql`${individualClip} AND ${twitchCacheTable.value}::jsonb ? 'lastValidatedAt' AND ${twitchCacheTable.fetchedAt} < ${now.toISOString()}::timestamptz - interval '6 hours'`;
 }
