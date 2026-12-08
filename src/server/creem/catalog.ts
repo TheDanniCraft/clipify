@@ -1,7 +1,7 @@
 import "server-only";
 
 import { BillingProduct } from "@types";
-import { CREEM_PRODUCTS, creemProductSpec, creemSpecForExternalId, type BillingCycle, type CreemPriceTier, type CreemProductSpec } from "@lib/creemCatalog";
+import { CREEM_PRODUCTS, creemProductSpec, creemSpecForExternalId, EARLY_SUPPORTER_DISCOUNT_MINOR, type BillingCycle, type CreemProductSpec } from "@lib/creemCatalog";
 import { findCreemProductByExternalId, isCreemConfigured } from "@/server/creem/client";
 
 export type ResolvedCreemProduct = CreemProductSpec & { productId: string; amount: number; formatted: string };
@@ -27,20 +27,23 @@ async function loadCatalog() {
 	return byExternalId;
 }
 
-export async function resolveCreemProduct(product: BillingProduct, cycle: BillingCycle, tier: CreemPriceTier = "standard") {
-	const spec = creemProductSpec(product, cycle, tier);
+export async function resolveCreemProduct(product: BillingProduct, cycle: BillingCycle) {
+	const spec = creemProductSpec(product, cycle);
 	const resolved = (await loadCatalog()).get(spec.externalId);
 	if (!resolved) throw new Error(`Creem product ${spec.externalId} does not exist. Run scripts/creem-products.mjs.`);
 	return resolved;
 }
 
-/** Prices for display. Falls back to the configured spec so pricing pages never break on a Creem outage. */
-export async function resolveCreemDisplayPrices(tier: CreemPriceTier = "standard"): Promise<Record<BillingCycle, { amount: number; currency: string; formatted: string }>> {
+/**
+ * Prices for display. Falls back to the configured spec so pricing pages never break on a Creem outage.
+ * The early supporter price is the standard price minus the permanent migration discount.
+ */
+export async function resolveCreemDisplayPrices(tier: "standard" | "early_supporter" = "standard"): Promise<Record<BillingCycle, { amount: number; currency: string; formatted: string }>> {
 	const resolved = isCreemConfigured() ? await loadCatalog().catch(() => new Map<string, ResolvedCreemProduct>()) : new Map<string, ResolvedCreemProduct>();
 	const entry = (cycle: BillingCycle) => {
-		const spec = creemProductSpec(BillingProduct.Pro, cycle, tier);
+		const spec = creemProductSpec(BillingProduct.Pro, cycle);
 		const product = resolved.get(spec.externalId);
-		const amountMinor = product?.amount ?? spec.price;
+		const amountMinor = (product?.amount ?? spec.price) - (tier === "early_supporter" ? EARLY_SUPPORTER_DISCOUNT_MINOR[cycle] : 0);
 		return { amount: amountMinor / 100, currency: spec.currency, formatted: format(amountMinor, spec.currency) };
 	};
 	return { monthly: entry("monthly"), yearly: entry("yearly") };

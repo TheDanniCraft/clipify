@@ -65,14 +65,16 @@ export async function queueMigrationReminders(settings: MigrationSettings, now =
 	}
 }
 
-/** Checkouts opened but not finished within a day: mark them abandoned and nudge the user once. */
+/**
+ * Checkouts opened but not finished within a day are marked abandoned for the admin overview.
+ * Reminder emails come from Creem's abandoned cart recovery, which is turned on per product.
+ */
 export async function handleAbandonedCheckouts(now = new Date()) {
 	const stale = await db
 		.update(billingMigrationsTable)
 		.set({ state: "abandoned", updatedAt: now })
 		.where(and(eq(billingMigrationsTable.state, "checkout_created"), lt(billingMigrationsTable.createdAt, new Date(now.getTime() - DAY_MS))))
-		.returning({ id: billingMigrationsTable.id, userId: billingMigrationsTable.userId });
-	for (const row of stale) await queueBillingMigrationEmail({ userId: row.userId, event: "checkout-abandoned", migrationId: row.id }, `billing-migration:abandoned:${row.userId}`, now);
+		.returning({ id: billingMigrationsTable.id });
 	return stale.length;
 }
 

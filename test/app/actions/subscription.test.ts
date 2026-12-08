@@ -193,7 +193,7 @@ describe("actions/subscription", () => {
 		validateAuth.mockResolvedValue({ id: "user-1", email: "alice@example.com", stripeCustomerId: "cus_analytics" });
 		checkoutCreate.mockResolvedValue({ id: "cs_feature", url: "https://checkout.stripe.test/feature" });
 		const { generateCheckout } = await loadSubscription();
-		await generateCheckout(["pro" as never], "monthly", undefined, undefined, "upgrade_modal", { analyticsFeature: "theme_studio" });
+		await generateCheckout(["pro" as never], "monthly", undefined, "upgrade_modal", { analyticsFeature: "theme_studio" });
 		const params = checkoutCreate.mock.calls[0][0];
 		expect(params.metadata.analyticsFeature).toBe(allowed ? "theme_studio" : undefined);
 		expect(params.subscription_data.metadata.analyticsFeature).toBe(allowed ? "theme_studio" : undefined);
@@ -210,7 +210,7 @@ describe("actions/subscription", () => {
 		validateAuth.mockResolvedValue({ id: "user-1", email: "alice@example.com", stripeCustomerId: "cus_analytics" });
 		checkoutCreate.mockResolvedValue({ id: "cs_feature", url: "https://checkout.stripe.test/feature" });
 		const { generateCheckout } = await loadSubscription();
-		await expect(generateCheckout(["pro" as never], "monthly", undefined, undefined, "upgrade_modal", { analyticsFeature: "theme_studio" })).resolves.toBe("https://checkout.stripe.test/feature");
+		await expect(generateCheckout(["pro" as never], "monthly", undefined, "upgrade_modal", { analyticsFeature: "theme_studio" })).resolves.toBe("https://checkout.stripe.test/feature");
 		expect(checkoutCreate.mock.calls[0][0].metadata).not.toHaveProperty("analyticsFeature");
 	});
 
@@ -219,7 +219,7 @@ describe("actions/subscription", () => {
 		checkoutCreate.mockResolvedValue({ id: "cs_fixture", url: "https://checkout.stripe.test/session-1" });
 
 		const { generatePaymentLink } = await loadSubscription();
-		const result = await generatePaymentLink("monthly", "/dashboard/settings", undefined, "upgrade_modal");
+		const result = await generatePaymentLink("monthly", "/dashboard/settings", "upgrade_modal");
 
 		expect(customersCreate).toHaveBeenCalledWith(
 			expect.objectContaining({
@@ -261,7 +261,7 @@ describe("actions/subscription", () => {
 		validateAuth.mockResolvedValue({ id: "user-1", email: "alice@example.com", stripeCustomerId: "cus_123" });
 		checkoutCreate.mockResolvedValue({ id: "cs_fixture", url: "https://checkout.stripe.test/session-1" });
 		const { generateCheckout } = await loadSubscription();
-		await generateCheckout(["pro" as never], "yearly", undefined, undefined, undefined, { successUrl: "https://evil.example/success", cancelUrl: "//evil.example/cancel" });
+		await generateCheckout(["pro" as never], "yearly", undefined, undefined, { successUrl: "https://evil.example/success", cancelUrl: "//evil.example/cancel" });
 		expect(checkoutCreate).toHaveBeenCalledWith(expect.objectContaining({ success_url: "https://clipify.us/dashboard/settings", cancel_url: "https://clipify.us/dashboard/settings?checkout=cancelled" }));
 	});
 
@@ -275,7 +275,7 @@ describe("actions/subscription", () => {
 		checkoutCreate.mockResolvedValue({ url: "https://checkout.stripe.test/reverse-trial-upgrade" });
 
 		const { generatePaymentLink } = await loadSubscription();
-		await expect(generatePaymentLink("yearly", "/dashboard/settings", undefined, "pricing_page")).resolves.toBe("https://checkout.stripe.test/reverse-trial-upgrade");
+		await expect(generatePaymentLink("yearly", "/dashboard/settings", "pricing_page")).resolves.toBe("https://checkout.stripe.test/reverse-trial-upgrade");
 
 		expect(checkoutCreate).toHaveBeenCalledWith(expect.objectContaining({ mode: "subscription", customer: "cus_reverse_trial" }));
 	});
@@ -289,7 +289,7 @@ describe("actions/subscription", () => {
 		});
 
 		const { generatePaymentLink } = await loadSubscription();
-		await expect(generatePaymentLink("monthly", "/dashboard/settings", undefined, "pricing_page")).rejects.toThrow("You already own every selected product");
+		await expect(generatePaymentLink("monthly", "/dashboard/settings", "pricing_page")).rejects.toThrow("You already own every selected product");
 		expect(checkoutCreate).not.toHaveBeenCalled();
 		expect(customersCreate).not.toHaveBeenCalled();
 	});

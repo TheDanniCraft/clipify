@@ -274,7 +274,7 @@ export default function UpgradeModal({ isOpen, onOpenChange, user, title, descri
 												cycle: billingCycle,
 											});
 											const products = payableProducts.map((option) => ({ product: option.key, billingCycle: cycleFor(option) }));
-											const link = await generateCheckout(products, billingCycle, returnUrl ?? (typeof window !== "undefined" ? window.location.href : undefined), window.numok?.getStripeMetadata(), source, { analyticsFeature: feature });
+											const link = await generateCheckout(products, billingCycle, returnUrl ?? (typeof window !== "undefined" ? window.location.href : undefined), source, { analyticsFeature: feature });
 
 											if (typeof link === "string" && link) {
 												trackPaywallEvent("checkout_start", {

@@ -4,7 +4,7 @@
 import Stripe from "stripe";
 import { getUpgradeCopy } from "@lib/upgradeCopy";
 import { recordProductOutcome } from "@/server/product-outcomes";
-import { BillingProduct, NumokStripeMetadata } from "@types";
+import { BillingProduct } from "@types";
 import { resolveBillingCatalog, resolveBillingPrice, resolveBillingProductForPrice } from "@/server/billingCatalog";
 import { getStripe as getServerStripe } from "@/server/stripe";
 import { getBaseUrl } from "@actions/utils";
@@ -140,7 +140,7 @@ export async function getBillingProductOptions(primaryProduct: BillingProduct) {
 	const entitlements = await resolveUserEntitlements(authUser);
 	const onCreem = await usesCreemCheckout(authUser.id);
 	const catalog = await resolveBillingCatalog();
-	const creemPrices = onCreem ? await resolveCreemDisplayPrices("standard") : null;
+	const creemPrices = onCreem ? await resolveCreemDisplayPrices() : null;
 	let preferredBillingCycle: BillingCycle | null = null;
 	if (authUser.stripeCustomerId) {
 		const stripe = getServerStripe();
@@ -314,7 +314,7 @@ async function persistStripeCustomerId(userId: string, customerId: string) {
 	return result.length > 0;
 }
 
-export async function generateCheckout(productKeys: BillingProduct[] | Array<{ product: BillingProduct; billingCycle: BillingCycle }>, billingCycle: BillingCycle = "yearly", returnUrl?: string, numokMetadata?: NumokStripeMetadata, source?: PaywallSource, checkoutOptions?: { idempotencyKey?: string; successUrl?: string; cancelUrl?: string; analyticsFeature?: string }) {
+export async function generateCheckout(productKeys: BillingProduct[] | Array<{ product: BillingProduct; billingCycle: BillingCycle }>, billingCycle: BillingCycle = "yearly", returnUrl?: string, source?: PaywallSource, checkoutOptions?: { idempotencyKey?: string; successUrl?: string; cancelUrl?: string; analyticsFeature?: string }) {
 	if (!productKeys.length || productKeys.some((entry) => (typeof entry === "string" ? entry : entry.product) !== BillingProduct.Pro)) return { success: false as const, code: "INVALID_PRODUCT" as const, error: "Choose a supported plan." };
 	const authUser = await getAuthorizedUser();
 	// Receipts and billing notices go to this address, so it has to be confirmed first.
@@ -412,7 +412,6 @@ export async function generateCheckout(productKeys: BillingProduct[] | Array<{ p
 			billingCycles: checkoutProducts.map((entry) => `${entry.product}:${entry.billingCycle}`).join(","),
 			campaignSlug: campaignOffer?.slug ?? "",
 			offerCode: offerCode ?? "",
-			...numokMetadata,
 			...(analyticsFeature ? { analyticsFeature } : {}),
 		},
 		tax_id_collection: {
@@ -475,7 +474,7 @@ async function generateCreemCheckout(authUser: { id: string; email: string }, cy
 	const offerCode = rawOfferCode?.trim().toUpperCase();
 	const requestId = `checkout_${authUser.id}_${Date.now()}`;
 	if (usesE2EBillingAdapter()) return successUrl.toString();
-	const product = await resolveCreemProduct(BillingProduct.Pro, cycle, "standard");
+	const product = await resolveCreemProduct(BillingProduct.Pro, cycle);
 	const checkout = await createCreemCheckout({
 		productId: product.productId,
 		requestId,
@@ -488,8 +487,8 @@ async function generateCreemCheckout(authUser: { id: string; email: string }, cy
 	return checkout.checkoutUrl ?? null;
 }
 
-export async function generatePaymentLink(billingCycle: BillingCycle, returnUrl?: string, numokMetadata?: NumokStripeMetadata, source?: PaywallSource) {
-	return generateCheckout([BillingProduct.Pro], billingCycle, returnUrl, numokMetadata, source);
+export async function generatePaymentLink(billingCycle: BillingCycle, returnUrl?: string, source?: PaywallSource) {
+	return generateCheckout([BillingProduct.Pro], billingCycle, returnUrl, source);
 }
 
 async function currentCreemCustomer(userId: string) {

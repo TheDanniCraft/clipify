@@ -23,6 +23,16 @@ describe("billing migration offer", () => {
 		expect(offer).toMatchObject({ kind: "offer", cycle: "yearly", bonusDays: 45, trialDays: 145 });
 	});
 
+	it("lets monthly subscribers switch to yearly, keeping their paid days and getting the yearly bonus", () => {
+		const offer = decideMigrationOffer(stripe(), { ...open, bonusDaysYearly: 45 }, now, { cycle: "yearly" });
+		expect(offer).toMatchObject({ kind: "offer", cycle: "yearly", legacyPrice: true, remainingDays: 10, bonusDays: 45, trialDays: 55 });
+	});
+
+	it("never moves yearly subscribers to monthly", () => {
+		const offer = decideMigrationOffer(stripe({ cycle: "yearly", currentPeriodEnd: new Date(now.getTime() + 100 * DAY_MS) }), open, now, { cycle: "monthly" });
+		expect(offer).toMatchObject({ kind: "offer", cycle: "yearly" });
+	});
+
 	it("gives already cancelling subscribers the new price without a bonus and leaves Stripe alone", () => {
 		expect(decideMigrationOffer(stripe({ cancelAtPeriodEnd: true }), open, now)).toMatchObject({ kind: "offer", tier: "new_price", legacyPrice: false, stripeAction: "none", bonusDays: 0, trialDays: 10 });
 	});

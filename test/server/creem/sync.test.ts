@@ -29,7 +29,7 @@ describe("Creem status normaliser", () => {
 });
 
 describe("Creem subscription snapshot", () => {
-	const base = { id: "sub_c1", status: "trialing", customer: { id: "cust_1" }, product: { id: "prod_1", externalId: "clipify_pro_monthly_legacy", billingPeriod: "every-month", price: 200, currency: "EUR" }, metadata: { userId: "user-1" } };
+	const base = { id: "sub_c1", status: "trialing", customer: { id: "cust_1" }, product: { id: "prod_1", externalId: "clipify_pro_monthly", billingPeriod: "every-month", price: 299, currency: "EUR" }, metadata: { userId: "user-1" } };
 
 	it("uses the trial end as the period end", () => {
 		const end = new Date("2027-02-10T00:00:00Z");

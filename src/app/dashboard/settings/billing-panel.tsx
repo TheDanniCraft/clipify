@@ -262,7 +262,6 @@ export default function BillingPanel({ user }: { user: AuthenticatedUser }) {
 									additions.map((addition) => ({ product: addition.option.key, billingCycle: addition.billingCycle })),
 									"yearly",
 									"/dashboard/settings",
-									undefined,
 									"upgrade_modal",
 								);
 								if (typeof link === "string" && link) window.location.href = link;

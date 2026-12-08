@@ -35,7 +35,7 @@ const migration = { id: "6f1c3c8e-0000-4000-8000-000000000001", userId: "user-1"
 const trialEnd = new Date(Date.now() + 40 * 24 * 60 * 60 * 1000);
 
 function subscription(status: string, extra: Record<string, unknown> = {}) {
-	return { id: "sub_c1", status, customer: { id: "cust_1" }, product: { id: "prod_1", externalId: "clipify_pro_monthly_legacy", billingPeriod: "every-month", price: 200, currency: "EUR" }, currentPeriodEndDate: trialEnd, metadata: { userId: "user-1", migrationId: migration.id }, ...extra };
+	return { id: "sub_c1", status, customer: { id: "cust_1" }, product: { id: "prod_1", externalId: "clipify_pro_monthly", billingPeriod: "every-month", price: 299, currency: "EUR" }, currentPeriodEndDate: trialEnd, metadata: { userId: "user-1", migrationId: migration.id }, ...extra };
 }
 function event(eventType: string, object: unknown): Known {
 	return { id: `evt_${eventType}`, eventType, createdAt: Date.now(), object } as unknown as Known;

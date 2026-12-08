@@ -4,7 +4,7 @@ import { createElement } from "react";
 
 export type BillingMigrationEmail = {
 	type: "billing-migration";
-	event: "announcement" | "reminder" | "checkout-abandoned" | "first-charge" | "first-charge-failed" | "cutoff-cancelled";
+	event: "announcement" | "reminder" | "first-charge" | "first-charge-failed" | "cutoff-cancelled";
 	name: string;
 	cutoffAt?: string | null;
 	daysLeft?: number;
@@ -52,13 +52,6 @@ export async function renderBillingMigrationEmail(input: BillingMigrationEmail) 
 				action: { label: "Move my subscription", url: emailUrl(MIGRATION_PATH) },
 			});
 		}
-		case "checkout-abandoned":
-			return renderBrandedEmail({
-				emailType: "billing-migration",
-				subject: "Your Clipify Pro move isn't finished yet",
-				paragraphs: [hi, "You started moving your Clipify Pro subscription to the new payment provider, but the checkout wasn't completed.", "You can pick it up again from your settings. Your offer is still the same.", signOff],
-				action: { label: "Finish moving", url: emailUrl(MIGRATION_PATH) },
-			});
 		case "first-charge": {
 			const when = input.firstChargeAt ? formatEmailDate(new Date(input.firstChargeAt)) : "soon";
 			return renderBrandedEmail({

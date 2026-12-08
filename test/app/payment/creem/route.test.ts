@@ -21,7 +21,7 @@ function subscriptionEvent(id = "evt_1", eventType = "subscription.trialing") {
 			id: "sub_c1",
 			mode: "test",
 			object: "subscription",
-			product: { id: "prod_1", mode: "test", object: "product", name: "Pro", description: "Pro", price: 200, currency: "EUR", billing_type: "recurring", billing_period: "every-month", status: "active", tax_mode: "inclusive", tax_category: "saas", external_id: "clipify_pro_monthly_legacy", metadata: null, created_at: "2027-01-01T00:00:00Z", updated_at: "2027-01-01T00:00:00Z" },
+			product: { id: "prod_1", mode: "test", object: "product", name: "Pro", description: "Pro", price: 299, currency: "EUR", billing_type: "recurring", billing_period: "every-month", status: "active", tax_mode: "inclusive", tax_category: "saas", external_id: "clipify_pro_monthly", metadata: null, created_at: "2027-01-01T00:00:00Z", updated_at: "2027-01-01T00:00:00Z" },
 			customer: { id: "cust_1", mode: "test", object: "customer", email: "a@example.com", country: "DE", created_at: "2027-01-01T00:00:00Z", updated_at: "2027-01-01T00:00:00Z" },
 			collection_method: "charge_automatically",
 			status: "trialing",

@@ -61,14 +61,16 @@ export function remainingPaidDays(periodEnd: Date | null, now: Date) {
  * Decides what a Stripe subscriber is offered on the migration page. The decision is recorded on the
  * migration row when the checkout is created, so a later settings change never alters a started migration.
  */
-export function decideMigrationOffer(stripe: StripeSubscriptionState | null, settings: MigrationWindowSettings, now: Date, options: { forceWindowOpen?: boolean } = {}): MigrationOffer | MigrationIneligible {
+export function decideMigrationOffer(stripe: StripeSubscriptionState | null, settings: MigrationWindowSettings, now: Date, options: { forceWindowOpen?: boolean; cycle?: MigrationCycle } = {}): MigrationOffer | MigrationIneligible {
 	if (!stripe || !ENTITLED_STRIPE_STATUSES.includes(stripe.status)) return { kind: "ineligible", reason: "no_subscription" };
 	if (stripe.hasDiscount) return { kind: "ineligible", reason: "discount" };
 	const windowOpen = options.forceWindowOpen || isMigrationWindowOpen(settings, now);
 	const afterCutoff = settings.phase === "cutoff_done" || (settings.cutoffAt !== null && now >= settings.cutoffAt);
 	if (!windowOpen && !(afterCutoff && settings.lateMigrationAllowed)) return { kind: "ineligible", reason: "window_closed" };
 
-	const configuredBonus = stripe.cycle === "yearly" ? settings.bonusDaysYearly : settings.bonusDaysMonthly;
+	// Monthly subscribers may switch to yearly when they move; yearly never moves down to monthly.
+	const cycle: MigrationCycle = stripe.cycle === "monthly" && options.cycle === "yearly" ? "yearly" : stripe.cycle;
+	const configuredBonus = cycle === "yearly" ? settings.bonusDaysYearly : settings.bonusDaysMonthly;
 	const overdue = OVERDUE.includes(stripe.status);
 	let tier: MigrationTier;
 	let stripeAction: MigrationStripeAction;
@@ -100,7 +102,7 @@ export function decideMigrationOffer(stripe: StripeSubscriptionState | null, set
 		tier,
 		legacyPrice: tier !== "new_price",
 		stripeAction,
-		cycle: stripe.cycle,
+		cycle,
 		stripeSubscriptionId: stripe.id,
 		stripePeriodEnd: stripe.currentPeriodEnd,
 		remainingDays,

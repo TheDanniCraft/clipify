@@ -21,7 +21,7 @@ test("keeps the same selection and idempotency key after a transient failure", a
 	expect(clearCheckoutIntent).not.toHaveBeenCalled();
 	expect((await GET()).headers.get("location")).toBe("https://checkout.stripe.com/example");
 	expect(generateCheckout.mock.calls[0]).toEqual(generateCheckout.mock.calls[1]);
-	expect(generateCheckout).toHaveBeenCalledWith(intent.products, "yearly", undefined, undefined, "pricing_page", expect.objectContaining({ idempotencyKey: "checkout-intent:creator:retry-nonce" }));
+	expect(generateCheckout).toHaveBeenCalledWith(intent.products, "yearly", undefined, "pricing_page", expect.objectContaining({ idempotencyKey: "checkout-intent:creator:retry-nonce" }));
 });
 test("handles typed unavailability and an already-owned plan locally", async () => {
 	generateCheckout.mockResolvedValueOnce({ success: false, code: "INVALID_PRODUCT" });

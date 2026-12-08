@@ -5,9 +5,10 @@ import { and, desc, eq, inArray, sql } from "drizzle-orm";
 
 import { db } from "@/db/client";
 import { billingMigrationsTable, billingSubscriptionsTable } from "@/db/schema";
-import { decideMigrationOffer, stripeActionForCurrentStatus, type MigrationIneligible, type MigrationOffer } from "@lib/billingMigration";
+import { decideMigrationOffer, stripeActionForCurrentStatus, type MigrationCycle, type MigrationIneligible, type MigrationOffer } from "@lib/billingMigration";
 import { BillingProduct } from "@types";
 import { resolveCreemDisplayPrices, resolveCreemProduct } from "@/server/creem/catalog";
+import { migrationCheckoutPricing } from "@lib/creemCatalog";
 import { createCreemCheckout } from "@/server/creem/client";
 import { getMigrationSettings, isAllowlisted } from "@/server/billing-migration/settings";
 import { applyStripeAction, currentStripeState, readLiveStripeState, usesE2EBillingAdapter } from "@/server/billing-migration/stripe-state";
@@ -19,11 +20,16 @@ const CHECKOUT_STALE_MS = 2 * 60 * 60 * 1000;
 
 export type MigrationStage = "not_started" | "checkout_open" | "checkout_done" | "creem_active" | "stripe_cancel_scheduled" | "complete";
 
+type DisplayPrice = { amount: number; currency: string; formatted: string };
+export type MigrationOfferView = Omit<MigrationOffer, "stripePeriodEnd" | "firstChargeAt" | "blockedUntil"> & { stripePeriodEnd: string | null; firstChargeAt: string; blockedUntil: string | null; price: DisplayPrice; standardPrice: DisplayPrice };
+
 export type MigrationView = {
 	stage: MigrationStage;
 	windowOpen: boolean;
 	cutoffAt: string | null;
-	offer: (Omit<MigrationOffer, "stripePeriodEnd" | "firstChargeAt" | "blockedUntil"> & { stripePeriodEnd: string | null; firstChargeAt: string; blockedUntil: string | null; price: { amount: number; currency: string; formatted: string }; standardPrice: { amount: number; currency: string; formatted: string } }) | null;
+	offer: MigrationOfferView | null;
+	/** The same move on the yearly plan, offered to monthly subscribers. */
+	yearlyOffer: MigrationOfferView | null;
 	ineligibleReason: MigrationIneligible["reason"] | null;
 	migration: { id: string; state: MigrationRow["state"]; tier: MigrationRow["tier"]; trialDays: number; bonusDays: number; legacyPrice: boolean; planCycle: "monthly" | "yearly"; stripePeriodEnd: string | null; firstChargeAt: string | null; checkoutUrl: string | null; lastError: string | null } | null;
 };
@@ -55,11 +61,11 @@ function viewRow(row: MigrationRow): NonNullable<MigrationView["migration"]> {
 	return { id: row.id, state: row.state, tier: row.tier, trialDays: row.trialDays, bonusDays: row.bonusDays, legacyPrice: row.legacyPrice, planCycle: row.planCycle, stripePeriodEnd: row.stripePeriodEndAtStart?.toISOString() ?? null, firstChargeAt: row.firstChargeAt?.toISOString() ?? null, checkoutUrl: row.state === "checkout_created" ? row.creemCheckoutUrl : null, lastError: row.lastError };
 }
 
-export async function computeOffer(userId: string, now = new Date()) {
+export async function computeOffer(userId: string, now = new Date(), cycle?: MigrationCycle) {
 	const settings = await getMigrationSettings();
 	const stripe = await currentStripeState(userId);
 	const forceWindowOpen = settings.phase === "closed" && isAllowlisted(userId, settings);
-	return { settings, offer: decideMigrationOffer(stripe, settings, now, { forceWindowOpen }) };
+	return { settings, stripe, offer: decideMigrationOffer(stripe, settings, now, { forceWindowOpen, cycle }), yearly: stripe?.cycle === "monthly" ? decideMigrationOffer(stripe, settings, now, { forceWindowOpen, cycle: "yearly" }) : null };
 }
 
 export async function getMigrationView(userId: string, now = new Date()): Promise<MigrationView> {
@@ -69,17 +75,13 @@ export async function getMigrationView(userId: string, now = new Date()): Promis
 	const stage = isOpenOrDone ? stageFor(latest) : "not_started";
 	const windowOpen = (settings.phase === "closed" && isAllowlisted(userId, settings)) || ((settings.phase === "open" || settings.phase === "cutoff_scheduled") && (!settings.cutoffAt || now < settings.cutoffAt));
 	const base = { stage, windowOpen, cutoffAt: settings.cutoffAt?.toISOString() ?? null, migration: latest && isOpenOrDone ? viewRow(latest) : null };
-	if (stage !== "not_started" && stage !== "checkout_open") return { ...base, offer: null, ineligibleReason: null };
+	if (stage !== "not_started" && stage !== "checkout_open") return { ...base, offer: null, yearlyOffer: null, ineligibleReason: null };
 
-	const { offer } = await computeOffer(userId, now);
-	if (offer.kind === "ineligible") return { ...base, offer: null, ineligibleReason: offer.reason };
-	const [legacy, standard] = await Promise.all([resolveCreemDisplayPrices("legacy"), resolveCreemDisplayPrices("standard")]);
-	const price = (offer.legacyPrice ? legacy : standard)[offer.cycle];
-	return {
-		...base,
-		ineligibleReason: null,
-		offer: { ...offer, stripePeriodEnd: offer.stripePeriodEnd?.toISOString() ?? null, firstChargeAt: offer.firstChargeAt.toISOString(), blockedUntil: offer.blockedUntil?.toISOString() ?? null, price, standardPrice: standard[offer.cycle] },
-	};
+	const { offer, yearly } = await computeOffer(userId, now);
+	if (offer.kind === "ineligible") return { ...base, offer: null, yearlyOffer: null, ineligibleReason: offer.reason };
+	const [legacy, standard] = await Promise.all([resolveCreemDisplayPrices("early_supporter"), resolveCreemDisplayPrices("standard")]);
+	const toView = (entry: MigrationOffer): MigrationOfferView => ({ ...entry, stripePeriodEnd: entry.stripePeriodEnd?.toISOString() ?? null, firstChargeAt: entry.firstChargeAt.toISOString(), blockedUntil: entry.blockedUntil?.toISOString() ?? null, price: (entry.legacyPrice ? legacy : standard)[entry.cycle], standardPrice: standard[entry.cycle] });
+	return { ...base, ineligibleReason: null, offer: toView(offer), yearlyOffer: yearly?.kind === "offer" ? toView(yearly) : null };
 }
 
 export type StartMigrationResult = { ok: true; url: string } | { ok: false; code: "NOT_ELIGIBLE" | "RENEWAL_TOO_SOON" | "IN_PROGRESS" | "ALREADY_MIGRATED" | "CHECKOUT_FAILED"; reason?: MigrationIneligible["reason"]; retryAt?: string };
@@ -88,8 +90,8 @@ export type StartMigrationResult = { ok: true; url: string } | { ok: false; code
  * Creates the migration checkout at click time. One open migration per user (advisory lock plus a
  * partial unique index); the Creem request_id makes a repeated create return the same checkout.
  */
-export async function startMigration(user: { id: string; email: string }, successUrl: string, now = new Date()): Promise<StartMigrationResult> {
-	const { offer } = await computeOffer(user.id, now);
+export async function startMigration(user: { id: string; email: string }, successUrl: string, now = new Date(), options: { cycle?: MigrationCycle } = {}): Promise<StartMigrationResult> {
+	const { offer } = await computeOffer(user.id, now, options.cycle);
 	const reserved = await db.transaction(async (tx) => {
 		await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`billing-migration:${user.id}`}))`);
 		const [open] = await tx
@@ -99,12 +101,14 @@ export async function startMigration(user: { id: string; email: string }, succes
 			.limit(1)
 			.for("update");
 		if (open && open.state !== "checkout_created") return { kind: "done" as const };
-		if (open && open.creemCheckoutUrl && now.getTime() - open.createdAt.getTime() < CHECKOUT_STALE_MS) return { kind: "reuse" as const, url: open.creemCheckoutUrl };
+		// A checkout for the other billing cycle is replaced, so switching between monthly and yearly opens the right one.
+		const sameCycle = offer.kind !== "offer" || open?.planCycle === offer.cycle;
+		if (open && open.creemCheckoutUrl && sameCycle && now.getTime() - open.createdAt.getTime() < CHECKOUT_STALE_MS) return { kind: "reuse" as const, url: open.creemCheckoutUrl };
 		if (open && !open.creemCheckoutUrl && now.getTime() - open.createdAt.getTime() < 60_000) return { kind: "in_progress" as const };
 		if (open) await tx.update(billingMigrationsTable).set({ state: "abandoned", updatedAt: now }).where(eq(billingMigrationsTable.id, open.id));
 		if (offer.kind === "ineligible") return { kind: "ineligible" as const, reason: offer.reason };
 		if (offer.blockedUntil) return { kind: "blocked" as const, retryAt: offer.blockedUntil };
-		const product = usesE2EBillingAdapter() ? { productId: `e2e-creem-${offer.legacyPrice ? "legacy" : "standard"}-${offer.cycle}` } : await resolveCreemProduct(BillingProduct.Pro, offer.cycle, offer.legacyPrice ? "legacy" : "standard");
+		const product = usesE2EBillingAdapter() ? { productId: `e2e-creem-standard-${offer.cycle}` } : await resolveCreemProduct(BillingProduct.Pro, offer.cycle);
 		const [row] = await tx
 			.insert(billingMigrationsTable)
 			.values({ userId: user.id, state: "checkout_created", tier: offer.tier, legacyPrice: offer.legacyPrice, stripeAction: offer.stripeAction, stripeSubscriptionId: offer.stripeSubscriptionId, planCycle: offer.cycle, stripePeriodEndAtStart: offer.stripePeriodEnd, trialDays: offer.trialDays, bonusDays: offer.bonusDays, requestId: `migration_${randomUUID()}`, creemProductId: product.productId, firstChargeAt: offer.firstChargeAt })
@@ -122,7 +126,7 @@ export async function startMigration(user: { id: string; email: string }, succes
 	try {
 		const success = new URL(successUrl);
 		success.searchParams.set("migration", row.id);
-		const checkout = usesE2EBillingAdapter() ? { id: `e2e-checkout-${row.id}`, checkoutUrl: success.toString() } : await createCreemCheckout({ productId: row.creemProductId, requestId: row.requestId, email: user.email, successUrl: success.toString(), trialPeriodDays: row.trialDays || undefined, metadata: { userId: user.id, migrationId: row.id, kind: "migration", tier: row.tier } });
+		const checkout = usesE2EBillingAdapter() ? { id: `e2e-checkout-${row.id}`, checkoutUrl: success.toString() } : await createCreemCheckout({ productId: row.creemProductId, discountCode: migrationCheckoutPricing({ legacyPrice: row.legacyPrice, cycle: row.planCycle }).discountCode, requestId: row.requestId, email: user.email, successUrl: success.toString(), trialPeriodDays: row.trialDays || undefined, metadata: { userId: user.id, migrationId: row.id, kind: "migration", tier: row.tier } });
 		if (!checkout.checkoutUrl) throw new Error("Creem returned no checkout URL");
 		await db.update(billingMigrationsTable).set({ creemCheckoutId: checkout.id, creemCheckoutUrl: checkout.checkoutUrl, updatedAt: new Date() }).where(eq(billingMigrationsTable.id, row.id));
 		return { ok: true, url: checkout.checkoutUrl };

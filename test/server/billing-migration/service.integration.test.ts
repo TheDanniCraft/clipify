@@ -51,7 +51,7 @@ describe("billing migration against PostgreSQL", () => {
 		expect(rows[0]).toMatchObject({ state: "checkout_created", tier: "legacy_bonus", trial_days: 50, bonus_days: 30, legacy_price: true, stripe_action: "cancel_at_period_end" });
 
 		const migration = await findMigrationForCreem({ migrationId: rows[0].id });
-		const snapshot = snapshotCreemSubscription({ id: "creem_sub_mover", status: "trialing", customer: { id: "creem_cust_mover" }, product: { id: "prod_legacy", externalId: "clipify_pro_monthly_legacy", billingPeriod: "every-month", price: 200, currency: "EUR" }, currentPeriodEndDate: new Date(now.getTime() + 50 * DAY), metadata: { userId: "mover", migrationId: rows[0].id } } as never);
+		const snapshot = snapshotCreemSubscription({ id: "creem_sub_mover", status: "trialing", customer: { id: "creem_cust_mover" }, product: { id: "prod_legacy", externalId: "clipify_pro_monthly", billingPeriod: "every-month", price: 299, currency: "EUR" }, currentPeriodEndDate: new Date(now.getTime() + 50 * DAY), metadata: { userId: "mover", migrationId: rows[0].id } } as never);
 		await syncCreemSubscription(snapshot, now.getTime(), "mover");
 		await applyMigrationOnCreemStart(migration!, { creemSubscriptionId: "creem_sub_mover", creemCustomerId: "creem_cust_mover" });
 
@@ -62,6 +62,20 @@ describe("billing migration against PostgreSQL", () => {
 		expect(creem).toMatchObject({ provider: "creem", status: "trialing", creem_customer_id: "creem_cust_mover" });
 		expect(state.state).toBe("stripe_cancel_scheduled");
 		expect(await startMigration({ id: "mover", email: "mover@example.invalid" }, "https://clipify.test/x", now)).toMatchObject({ ok: false, code: "ALREADY_MIGRATED" });
+	});
+
+	it("switches an open monthly checkout to yearly when the subscriber picks yearly", async () => {
+		const now = new Date();
+		await seedStripeSubscriber("switcher", new Date(now.getTime() + 20 * DAY));
+		const monthly = await startMigration({ id: "switcher", email: "switcher@example.invalid" }, "https://clipify.test/x", now);
+		const yearly = await startMigration({ id: "switcher", email: "switcher@example.invalid" }, "https://clipify.test/x", now, { cycle: "yearly" });
+		const again = await startMigration({ id: "switcher", email: "switcher@example.invalid" }, "https://clipify.test/x", now, { cycle: "yearly" });
+		expect(monthly.ok && yearly.ok).toBe(true);
+		expect(yearly).not.toEqual(monthly);
+		expect(again).toEqual(yearly);
+		const rows = (await fixture.pool.query("SELECT state,plan_cycle,creem_product_id,legacy_price,trial_days FROM billing_migrations WHERE user_id='switcher' ORDER BY created_at, state")).rows;
+		expect(rows).toEqual(expect.arrayContaining([expect.objectContaining({ state: "abandoned", plan_cycle: "monthly" }), expect.objectContaining({ state: "checkout_created", plan_cycle: "yearly", creem_product_id: "e2e-creem-standard-yearly", legacy_price: true, trial_days: 50 })]));
+		expect(rows).toHaveLength(2);
 	});
 
 	it("offers a cancelling subscriber the new price with no bonus", async () => {

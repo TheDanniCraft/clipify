@@ -15,8 +15,3 @@ export function getTrialEndingNotice(endsAt: string | Date | null | undefined, n
 
 /** Shown to Stripe subscribers until they move to Creem. Not dismissable: the old subscription stops renewing at the cutoff. */
 export type MigrationNotice = { kind: "migrate"; cutoffAt: string | null; bonusDays: number; legacyPrice: boolean; daysLeft: number | null };
-
-export function migrationNoticeTone(notice: MigrationNotice): "accent" | "warning" | "danger" {
-	if (notice.daysLeft === null || notice.daysLeft > 14) return "accent";
-	return notice.daysLeft > 3 ? "warning" : "danger";
-}

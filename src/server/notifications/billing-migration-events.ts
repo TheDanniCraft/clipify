@@ -55,10 +55,6 @@ export async function billingMigrationNoticeApplies(record: DeliveryRecord): Pro
 		case "announcement":
 		case "reminder":
 			return (await hasEntitledStripe(userId)) && !(await hasMigrated(userId));
-		case "checkout-abandoned": {
-			if (await hasMigrated(userId)) return false;
-			return hasEntitledStripe(userId);
-		}
 		case "first-charge": {
 			const row = await subscription(record.payload.subscriptionId);
 			return Boolean(row && row.provider === "creem" && row.status === "trialing" && !row.cancelAtPeriodEnd && row.currentPeriodEnd?.toISOString() === record.payload.firstChargeAt);

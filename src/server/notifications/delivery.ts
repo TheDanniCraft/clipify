@@ -45,7 +45,7 @@ const benefitPayload = z.object({
 });
 const billingMigrationPayload = z.object({
 	type: z.literal("billing-migration"),
-	event: z.enum(["announcement", "reminder", "checkout-abandoned", "first-charge", "first-charge-failed", "cutoff-cancelled"]),
+	event: z.enum(["announcement", "reminder", "first-charge", "first-charge-failed", "cutoff-cancelled"]),
 	name: z.string(),
 	cutoffAt: z.iso.datetime().nullable().optional(),
 	daysLeft: z.number().int().min(0).max(400).optional(),
