@@ -30,6 +30,17 @@ describe("app/login/page", () => {
 		expect(redirect).toHaveBeenCalledWith("/dashboard/agency");
 	});
 
+	it("looks the session up once per visit", async () => {
+		getAuthSession.mockResolvedValue(null);
+		const LoginPage = (await import("@/app/login/page")).default;
+
+		renderToStaticMarkup(await LoginPage({ searchParams: Promise.resolve({}) }));
+
+		expect(getAuthSession).toHaveBeenCalledTimes(1);
+		expect(validateAuth).not.toHaveBeenCalled();
+		expect(redirect).not.toHaveBeenCalled();
+	});
+
 	it.each(["//example.com", "/\\example.com", "/\t/example.com"])("rejects an external return URL %p", async (returnUrl) => {
 		const LoginPage = (await import("@/app/login/page")).default;
 
