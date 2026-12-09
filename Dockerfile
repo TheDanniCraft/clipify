@@ -41,7 +41,7 @@ RUN --mount=type=secret,id=SENTRY_DSN,env=SENTRY_DSN,required=true \
 # -------------------------
 # runner (production)
 # -------------------------
-FROM node:26.13.1-bookworm-slim AS runner
+FROM node:26.14.0-bookworm-slim AS runner
 WORKDIR /app
 
 ENV NODE_ENV=production
