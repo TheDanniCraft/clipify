@@ -1,6 +1,6 @@
 import "server-only";
 import { publicTwitchImageUrl } from "@/server/resources/twitch-image";
-import { authorizeTrustedCreatorOperation, type TrustedCreatorPrincipal } from "@/auth/authorize-operation";
+import { authorizeTrustedCreatorOperation, listTrustedCreatorPermissions, type TrustedCreatorPrincipal } from "@/auth/authorize-operation";
 import type { QueryClient } from "@/db/client";
 export async function getCreatorSummary(principal: TrustedCreatorPrincipal, creatorId: string, client?: QueryClient) {
 	const decision = await authorizeTrustedCreatorOperation({ principal, creatorId, permission: "creator:read", client });
@@ -54,10 +54,10 @@ export async function getCapabilities(principal: TrustedCreatorPrincipal, creato
 	const limits = { overlays: pro ? null : 1, playlists: pro ? null : FREE_PLAYLIST_LIMIT, playlistItems: pro ? null : FREE_PLAYLIST_CLIP_LIMIT, galleries: pro ? null : FREE_GALLERY_LIMIT };
 	const operations: Record<string, { allowed: boolean; reason?: string }> = {};
 	async function resolveOperationCapabilities() {
+		// One authority snapshot answers every tool; authorizing each tool separately repeated the same reads.
+		const granted = await listTrustedCreatorPermissions({ principal, creatorId, permissions: publicToolNames.map((name) => toolPermissions[name]), client });
 		for (const name of publicToolNames) {
-			const permission = toolPermissions[name];
-			const allowed = await authorizeTrustedCreatorOperation({ principal, creatorId, permission, client });
-			if (!allowed.allowed) operations[name] = { allowed: false, reason: "ACCESS_DENIED" };
+			if (!granted.has(toolPermissions[name])) operations[name] = { allowed: false, reason: "ACCESS_DENIED" };
 			else if ((name === "create_overlay" && limits.overlays !== null && usage.overlays >= limits.overlays) || (name === "create_playlist" && limits.playlists !== null && usage.playlists >= limits.playlists) || (name === "create_gallery" && limits.galleries !== null && usage.galleries >= limits.galleries)) operations[name] = { allowed: false, reason: "PLAN_LIMIT_REACHED" };
 			else if (!pro && ["get_overlay_runtime", "get_overlay_queues", "control_overlay", "play_overlay", "pause_overlay", "skip_overlay", "hide_overlay", "show_overlay", "set_overlay_volume", "mute_overlay", "unmute_overlay", "toggle_overlay_mute", "enqueue_overlay_clip", "clear_overlay_queue", "update_overlay_theme", "update_overlay_filters", "update_overlay_playback"].includes(name)) operations[name] = { allowed: false, reason: "FEATURE_RESTRICTED" };
 			else operations[name] = { allowed: true };

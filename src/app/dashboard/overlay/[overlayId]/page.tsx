@@ -5,7 +5,7 @@ import LocalizedDate from "@components/localizedDate";
 import DashboardEditorLayout from "@components/dashboardEditorLayout";
 import { PreviewTourCheckpoint, useUserTour } from "@components/user-tour/provider";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { useParams, useRouter } from "next/navigation";
 import { createPlaylist, getClipCacheStatus, getOverlay, getOverlayOwnerPlan, getPlaylistsForOwner, previewImportPlaylistClips, saveOverlay, savePlaylist, upsertPlaylistClips } from "@actions/database";
@@ -20,7 +20,7 @@ import DashboardNavbar from "@components/dashboardNavbar";
 import FullscreenLoadingState from "@components/fullscreenLoadingState";
 import { useNavigationGuard } from "nextjs-nav-guard";
 import { validateAuth } from "@actions/auth";
-import { createChannelReward, getCachedClipsByOwner, getGameDetails, getReward, getTwitchClips, getTwitchGames, removeChannelReward } from "@actions/twitch";
+import { createChannelReward, getCachedClipsByOwner, getGameDetails, getGamesDetailsBulk, getReward, getTwitchClips, getTwitchGames, removeChannelReward } from "@actions/twitch";
 import { REWARD_NOT_FOUND } from "@lib/twitchErrors";
 import TagsInput from "@components/tagsInput";
 import { isTitleBlocked } from "@/app/utils/regexFilter";
@@ -158,32 +158,33 @@ export default function OverlaySettings() {
 		setImportEndDate(new Date().toISOString().slice(0, 10));
 	}, []);
 
+	// Ids already looked up for this owner. Reading them from state would give the resolver a new identity
+	// after every lookup, which re-ran the clip effects below and reloaded the same clips in a loop.
+	const requestedGameIds = useRef(new Set<string>());
+	const ownerId = overlay?.ownerId;
 	const resolveGameDetails = useCallback(
 		async (clips: TwitchClip[]) => {
-			if (!overlay?.ownerId) return;
-			const uniqueGameIds = Array.from(new Set(clips.map((clip) => clip.game_id).filter(Boolean)));
-			const missingIds = uniqueGameIds.filter((id) => !gameDetailsById[id]);
+			if (!ownerId) return;
+			const missingIds = Array.from(new Set(clips.map((clip) => clip.game_id).filter(Boolean))).filter((id) => !requestedGameIds.current.has(id));
 			if (missingIds.length === 0) return;
+			for (const id of missingIds) requestedGameIds.current.add(id);
 
-			const resolved = await Promise.all(
-				missingIds.map(async (id) => {
-					const game = await getGameDetails(id, overlay.ownerId);
-					return {
-						id,
-						name: game?.name ?? "Unknown category",
-						box_art_url: game?.box_art_url ?? "",
-						igdb_id: game?.igdb_id ?? "",
-					} as Game;
-				}),
-			);
-
+			let games: Game[];
+			try {
+				games = await getGamesDetailsBulk(missingIds, ownerId);
+			} catch {
+				// Category names are decoration here; a later clip load asks again.
+				for (const id of missingIds) requestedGameIds.current.delete(id);
+				return;
+			}
+			const found = new Map(games.map((game) => [game.id, game]));
 			setGameDetailsById((prev) => {
 				const next = { ...prev };
-				for (const game of resolved) next[game.id] = game;
+				for (const id of missingIds) next[id] ??= found.get(id) ?? ({ id, name: "Unknown category", box_art_url: "", igdb_id: "" } as Game);
 				return next;
 			});
 		},
-		[overlay, gameDetailsById],
+		[ownerId],
 	);
 
 	useEffect(() => {
@@ -485,7 +486,8 @@ export default function OverlaySettings() {
 			setPreviewType(overlay.type);
 			await resolveGameDetails(clips);
 		}
-		getClipsForType();
+		// A dropped connection keeps the last preview; the next edit or visit loads it again.
+		getClipsForType().catch(() => undefined);
 		return () => {
 			active = false;
 		};
@@ -509,7 +511,7 @@ export default function OverlaySettings() {
 			setSavedPlaylistClipIds(clips.map((clip) => clip.id));
 			await resolveGameDetails(clips);
 		}
-		getPlaylistSnapshot();
+		getPlaylistSnapshot().catch(() => undefined);
 	}, [overlay, playlists, resolveGameDetails]);
 
 	useEffect(() => {

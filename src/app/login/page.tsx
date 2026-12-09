@@ -30,8 +30,9 @@ export default async function Login({ searchParams }: { searchParams: Promise<{ 
 	// The OAuth provider resumes its signed request after sign-in. A login prompt
 	// can deliberately require reauthentication even when a session exists.
 	const returnDestination = oauthAuthorization ? "" : checkoutIntent ? "/checkout/continue" : ru;
-	const [session, loggedInUser] = await Promise.all([process.env.E2E_TEST_MODE === "true" ? null : getAuthSession(), validateAuth()]);
-	if (!oauthAuthorization && (session || loggedInUser)) {
+	// validateAuth resolves the same session first, so one lookup answers both; a signed-out visitor needs no second read.
+	const signedIn = process.env.E2E_TEST_MODE === "true" ? await validateAuth() : await getAuthSession();
+	if (!oauthAuthorization && signedIn) {
 		redirect(returnDestination || "/dashboard");
 	}
 
