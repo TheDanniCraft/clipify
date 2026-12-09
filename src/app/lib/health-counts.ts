@@ -109,14 +109,14 @@ export function streamHealthCounts() {
 
 // Individual clip metadata only. Written as plain conjunctions with literal values so PostgreSQL can
 // answer each count from its matching partial index instead of decoding every cached payload.
-const individualClip = sql`${twitchCacheTable.type} = 'clip' AND ${twitchCacheTable.key} LIKE 'clip:%'`;
+const individualClip = () => sql`${twitchCacheTable.type} = 'clip' AND ${twitchCacheTable.key} LIKE 'clip:%'`;
 
 /** Matches twitch_cache_clip_unavailable_idx. */
 export function unavailableClipFilter() {
-	return sql`${individualClip} AND (${twitchCacheTable.value}::jsonb ->> 'unavailable') = 'true'`;
+	return sql`${individualClip()} AND (${twitchCacheTable.value}::jsonb ->> 'unavailable') = 'true'`;
 }
 
 /** Matches twitch_cache_clip_validation_idx, which is ordered by fetched_at. */
 export function staleValidatedClipFilter(now: Date) {
-	return sql`${individualClip} AND ${twitchCacheTable.value}::jsonb ? 'lastValidatedAt' AND ${twitchCacheTable.fetchedAt} < ${now.toISOString()}::timestamptz - interval '6 hours'`;
+	return sql`${individualClip()} AND ${twitchCacheTable.value}::jsonb ? 'lastValidatedAt' AND ${twitchCacheTable.fetchedAt} < ${now.toISOString()}::timestamptz - interval '6 hours'`;
 }
