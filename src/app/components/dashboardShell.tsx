@@ -263,7 +263,8 @@ function NavigationFrame({ children, creatorId, permissions, open, setOpen, isAd
 							href: current.href,
 							title: current.title,
 							detail: Boolean(currentChild) || path !== current.href,
-							detailLabel: currentChild?.title ?? (path === "/dashboard/agency/allocations" ? "Allocations" : path === "/dashboard/clips/layout" ? "Portrait layout" : path.startsWith("/dashboard/clips/") ? "Clip" : undefined) ?? (current.href === "/dashboard/settings" ? (path.startsWith("/dashboard/settings/team") ? "Team" : path.startsWith("/dashboard/settings/agencies") ? "Agency access" : "Account recovery") : undefined),
+							detailLabel:
+								currentChild?.title ?? (path === "/dashboard/agency/allocations" ? "Allocations" : path === "/dashboard/clips/layout" ? "Portrait layout" : path.startsWith("/dashboard/clips/") ? "Clip" : undefined) ?? (current.href === "/dashboard/settings" ? (path.startsWith("/dashboard/settings/team") ? "Team" : path.startsWith("/dashboard/settings/agencies") ? "Agency access" : path.startsWith("/dashboard/settings/security") ? "Sign-in & security" : "Account recovery") : undefined),
 						}
 					: undefined,
 				registerSearch: (node) => {

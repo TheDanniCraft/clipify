@@ -1,7 +1,7 @@
 "use client";
 import NextLink from "next/link";
 
-import { IconBuildingCommunity, IconDiamondFilled, IconMoonFilled, IconSunFilled, IconArrowBackUp, IconLogout } from "@tabler/icons-react";
+import { IconBuildingCommunity, IconDiamondFilled, IconMoonFilled, IconSunFilled, IconArrowBackUp, IconLogout, IconShieldLock } from "@tabler/icons-react";
 import { useTheme } from "next-themes";
 import { Autocomplete, Button, ComboBox, Dropdown, EmptyState, Input, Label, ListBox, SearchField, Spinner, Tooltip, useFilter } from "@heroui/react";
 
@@ -346,6 +346,14 @@ export default function DashboardNavbar({ children, user, title, tagline, organi
 									<div data-tour='nav-menu' className={`flex min-w-0 items-center gap-2 ${navigation.expanded ? "px-2" : "flex-col"}`}>
 										<DashboardUserAvatar username={signedInUsername} avatar={signedInAvatar} showStatus />
 										{navigation.expanded ? <span className='min-w-0 flex-1 truncate text-sm font-medium'>{signedInUsername}</span> : null}
+										{!isImpersonating ? (
+											<Tooltip>
+												<Button isIconOnly variant='ghost' aria-label='Sign-in & security' className='shrink-0 text-muted' onPress={() => router.push("/dashboard/settings/security")}>
+													<IconShieldLock aria-hidden='true' className='size-4' />
+												</Button>
+												<Tooltip.Content>Sign-in &amp; security</Tooltip.Content>
+											</Tooltip>
+										) : null}
 										<Tooltip>
 											<Button isIconOnly variant='ghost' aria-label='Log out' className='shrink-0 text-danger' onPress={() => setLogoutOpen(true)}>
 												<IconLogout className='size-4' />
@@ -397,6 +405,11 @@ export default function DashboardNavbar({ children, user, title, tagline, organi
 												{isImpersonating && !inShell ? (
 													<Dropdown.Item id='exit_admin_view' textValue='Return to Admin' className='text-accent' onAction={handleExitAdminView}>
 														<Label>Return to Admin</Label>
+													</Dropdown.Item>
+												) : null}
+												{!isImpersonating ? (
+													<Dropdown.Item id='sign_in_security' textValue='Sign-in & security' onAction={() => router.push("/dashboard/settings/security")}>
+														<Label>Sign-in &amp; security</Label>
 													</Dropdown.Item>
 												) : null}
 												<Dropdown.Item id='help_and_feedback' textValue='Help' onAction={() => router.push("https://help.clipify.us/hc/clipify/articles/1769328012-getting-started-with-clipify")}>

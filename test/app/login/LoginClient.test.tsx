@@ -11,6 +11,11 @@ jest.mock("@/auth/client", () => ({
 }));
 
 jest.mock("@components/heroui-client", () => ({
+	Link: ({ href, onClick, children }: React.ComponentProps<"a">) => (
+		<a href={href} onClick={onClick}>
+			{children}
+		</a>
+	),
 	Button: ({ children, variant, onPress, isDisabled, isPending: _isPending, size: _size, fullWidth: _fullWidth, ...props }: React.ComponentProps<"button"> & { variant?: string; onPress?: () => void; isDisabled?: boolean; isPending?: boolean; size?: string; fullWidth?: boolean }) => (
 		<button {...props} data-variant={variant} disabled={isDisabled} onClick={onPress}>
 			{children}
@@ -54,7 +59,28 @@ describe("Twitch authorization return links", () => {
 	it("retains the ordinary login defaults without a return destination", async () => {
 		render(<LoginClient returnUrl='' />);
 		fireEvent.click(screen.getByRole("button", { name: "Login with Twitch" }));
-		await waitFor(() => expect(authClient.signIn.social).toHaveBeenCalledWith(expect.objectContaining({ callbackURL: "/dashboard", errorCallbackURL: "/login" })));
+		await waitFor(() => expect(authClient.signIn.social).toHaveBeenCalledWith(expect.objectContaining({ callbackURL: "/login", errorCallbackURL: "/login" })));
+	});
+});
+
+describe("team member link", () => {
+	it.each([
+		["", "/login/editor"],
+		["/dashboard/playlists?sort=new", "/login/editor?returnUrl=%2Fdashboard%2Fplaylists%3Fsort%3Dnew"],
+	])("keeps the destination %p", (returnUrl, href) => {
+		render(<LoginClient returnUrl={returnUrl} />);
+		expect(screen.getByRole("link", { name: "Team member? Sign in here" })).toHaveAttribute("href", href);
+	});
+	it("does not continue an expired app request on the team member page", async () => {
+		window.history.replaceState({}, "", "/login?oauthRetry=12345678-1234-1234-1234-123456789012");
+		sessionStorage.clear();
+		try {
+			render(<LoginClient returnUrl='' oauthAuthorization />);
+			fireEvent.click(screen.getByRole("link", { name: "Team member? Sign in here" }));
+			expect(await screen.findByRole("alert")).toHaveTextContent("This sign-in request expired");
+		} finally {
+			window.history.replaceState({}, "", "/");
+		}
 	});
 });
 

@@ -10,6 +10,7 @@ import { legalDocumentRoutes } from "@lib/legal/documents";
 import LoginClient from "./LoginClient";
 import { getAuthSession } from "@/auth/session";
 import { safeReturnPath } from "@/auth/return-url";
+import { workspaceHome } from "@/auth/workspace-landing";
 
 export const metadata: Metadata = {
 	title: "Sign in with Twitch | Clipify",
@@ -33,7 +34,8 @@ export default async function Login({ searchParams }: { searchParams: Promise<{ 
 	// validateAuth resolves the same session first, so one lookup answers both; a signed-out visitor needs no second read.
 	const signedIn = process.env.E2E_TEST_MODE === "true" ? await validateAuth() : await getAuthSession();
 	if (!oauthAuthorization && signedIn) {
-		redirect(returnDestination || "/dashboard");
+		const activeOrganizationId = "session" in signedIn ? (signedIn.session as { activeOrganizationId?: string | null }).activeOrganizationId : null;
+		redirect(await workspaceHome(activeOrganizationId, returnDestination));
 	}
 
 	return (

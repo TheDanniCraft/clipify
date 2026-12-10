@@ -7,20 +7,17 @@ import { IconCheck, IconMail, IconUsersGroup } from "@tabler/icons-react";
 import { Button, Card, InputOTP, Label, REGEXP_ONLY_DIGITS } from "@heroui/react";
 import { authClient } from "@/auth/client";
 import { notify as addToast } from "@lib/toast";
+import { TeamTwitchOption, TwitchNotice } from "@components/teamTwitchSignIn";
+import { maskedEmail, teamSignInMessage } from "@lib/twitchSignInMessages";
 
 type InvitationPreview = { id: string; email: string; organizationId: string; organizationName: string; isAgency: boolean };
 
-function maskedEmail(email: string) {
-	const [local, domain] = email.split("@");
-	return `${local.slice(0, 2)}${"•".repeat(Math.max(2, local.length - 2))}@${domain}`;
-}
-
-export default function InvitationAcceptance({ invitation }: { invitation: InvitationPreview | null }) {
+export default function InvitationAcceptance({ invitation, twitchError }: { invitation: InvitationPreview | null; twitchError?: string }) {
 	const router = useRouter();
 	const session = authClient.useSession();
 	const [code, setCode] = useState("");
 	const [codeSent, setCodeSent] = useState(false);
-	const [pending, setPending] = useState<"send" | "verify" | "accept" | null>(null);
+	const [pending, setPending] = useState<"send" | "verify" | "accept" | "twitch" | null>(null);
 
 	if (!invitation) {
 		return (
@@ -41,6 +38,7 @@ export default function InvitationAcceptance({ invitation }: { invitation: Invit
 	}
 	const activeInvitation = invitation;
 
+	const notice = teamSignInMessage(twitchError, maskedEmail(activeInvitation.email));
 	const signedInEmail = session.data?.user.email?.toLowerCase();
 	const emailMatches = signedInEmail === activeInvitation.email.toLowerCase();
 
@@ -59,6 +57,20 @@ export default function InvitationAcceptance({ invitation }: { invitation: Invit
 		setPending(null);
 		if (result.error) return addToast({ title: "Code was not accepted", description: result.error.message, color: "danger" });
 		await session.refetch();
+	}
+
+	async function continueWithTwitch() {
+		setPending("twitch");
+		const page = `/accept-invitation?invitationId=${encodeURIComponent(activeInvitation.id)}`;
+		try {
+			// The invitation travels with the sign-in, so a Twitch account for another address is turned away.
+			const result = await authClient.signIn.social({ provider: "twitch", callbackURL: page, errorCallbackURL: page, additionalData: { invitationId: activeInvitation.id } });
+			if (!result.error) return;
+		} catch {
+			// Reported below together with a rejected start.
+		}
+		setPending(null);
+		addToast({ title: "Twitch sign-in could not be started", description: "Please try again or use an email code.", color: "danger" });
 	}
 
 	async function accept() {
@@ -100,9 +112,10 @@ export default function InvitationAcceptance({ invitation }: { invitation: Invit
 					{session.isPending ? <p className='text-sm text-muted'>Checking your sign-in…</p> : null}
 					{!session.data ? (
 						<>
+							{notice && !codeSent ? <TwitchNotice {...notice} /> : null}
 							<div className='rounded-xl border border-divider bg-surface-secondary p-4'>
 								<p className='text-sm font-medium'>Verify the invited account</p>
-								<p className='mt-1 text-sm text-muted'>If you opened the emailed invitation, verification happens automatically. For a copied link, request a one-time code.</p>
+								<p className='mt-1 text-sm text-muted'>If you opened the emailed invitation, verification happens automatically. For a copied link, request a one-time code or use Twitch.</p>
 							</div>
 							{codeSent ? (
 								<div className='flex flex-col gap-2'>
@@ -136,7 +149,7 @@ export default function InvitationAcceptance({ invitation }: { invitation: Invit
 				</Card.Content>
 				<Card.Footer className='flex-col-reverse gap-2 p-6 pt-5 sm:flex-row sm:justify-end'>
 					{!session.data && !codeSent ? (
-						<Button variant='primary' isPending={pending === "send"} onPress={() => void sendCode()}>
+						<Button variant='primary' className='w-full' isPending={pending === "send"} isDisabled={pending !== null} onPress={() => void sendCode()}>
 							<IconMail aria-hidden='true' size={18} />
 							Send sign-in code
 						</Button>
@@ -162,6 +175,11 @@ export default function InvitationAcceptance({ invitation }: { invitation: Invit
 						</Button>
 					) : null}
 				</Card.Footer>
+				{!session.data && !session.isPending ? (
+					<div className='px-6 pb-6'>
+						<TeamTwitchOption isPending={pending === "twitch"} isDisabled={pending !== null} onPress={() => void continueWithTwitch()} />
+					</div>
+				) : null}
 			</Card>
 		</main>
 	);

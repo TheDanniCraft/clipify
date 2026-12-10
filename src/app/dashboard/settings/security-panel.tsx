@@ -3,12 +3,14 @@
 import ReauthenticationModal from "@components/reauthenticationModal";
 import { isRecentAuthRequired } from "@/auth/recent-auth";
 import LocalizedDate from "@components/localizedDate";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Button, Card, Chip, Input, InputOTP, Label, Modal, REGEXP_ONLY_DIGITS, TextField, Tooltip } from "@heroui/react";
 import { IconAt, IconDeviceLaptop, IconInfoCircle, IconPlus, IconTrash } from "@tabler/icons-react";
 import ControlledModal from "@components/controlledModal";
 import { notify as addToast } from "@lib/toast";
 import { authClient } from "@/auth/client";
+import TwitchConnection from "./twitch-connection";
+import TwitchEmailRefresh, { TwitchEmailRefreshResult } from "./twitch-email-refresh";
 import { requestCurrentEmailChangeCode, requestNewEmailChangeCode } from "@/app/actions/account-security";
 
 type PasskeyRow = { id: string; name: string | null; createdAt: Date | string | null };
@@ -19,11 +21,15 @@ function formatDate(value: Date | string | null) {
 	return value ? <LocalizedDate value={value} /> : "Date unavailable";
 }
 
-export default function SecuritySettingsPanel() {
+/** Shown in the workspace settings, and as its own page for people without access to those. */
+export default function SecuritySettingsPanel({ standalone = false }: { standalone?: boolean }) {
+	const page = standalone ? "/dashboard/settings/security?" : "/dashboard/settings?tab=settings&";
 	const session = authClient.useSession();
 	const [passkeys, setPasskeys] = useState<PasskeyRow[]>([]);
 	const [isLoadingPasskeys, setIsLoadingPasskeys] = useState(true);
 	const [emailModalOpen, setEmailModalOpen] = useState(false);
+	const [hasPrimaryTwitch, setHasPrimaryTwitch] = useState(false);
+	const showPrimaryTwitch = useCallback(() => setHasPrimaryTwitch(true), []);
 	const [passkeyModalOpen, setPasskeyModalOpen] = useState(false);
 	const [reauthenticating, setReauthenticating] = useState(false);
 	useEffect(() => {
@@ -34,12 +40,19 @@ export default function SecuritySettingsPanel() {
 				if (!cancelled) setPasskeyModalOpen(true);
 			});
 			params.delete("passkey");
-			window.history.replaceState(null, "", `/dashboard/settings?${params}#security`);
+			window.history.replaceState(null, "", `${window.location.pathname}${params.size ? `?${params}` : ""}#security`);
+		}
+		// The workspace settings page reports this itself.
+		if (standalone && params.get("verification") === "failed") {
+			addToast({ title: "Identity check was not completed", description: "Your action was not carried out. Please try again.", color: "warning" });
+			params.delete("verification");
+			params.delete("error");
+			window.history.replaceState(null, "", `${window.location.pathname}${params.size ? `?${params}` : ""}`);
 		}
 		return () => {
 			cancelled = true;
 		};
-	}, []);
+	}, [standalone]);
 	const [newEmail, setNewEmail] = useState("");
 	const [currentEmailCode, setCurrentEmailCode] = useState("");
 	const [newEmailCode, setNewEmailCode] = useState("");
@@ -174,14 +187,16 @@ export default function SecuritySettingsPanel() {
 	return (
 		<>
 			<Card data-tour='account-security' variant='secondary' className='w-full' id='security'>
-				<Card.Header>
-					<div>
-						<Card.Title>Sign-in &amp; security</Card.Title>
-						<Card.Description>Manage the email and passkeys used to access your account.</Card.Description>
-					</div>
-				</Card.Header>
+				{standalone ? null : (
+					<Card.Header>
+						<div>
+							<Card.Title>Sign-in &amp; security</Card.Title>
+							<Card.Description>Manage how you sign in to your account.</Card.Description>
+						</div>
+					</Card.Header>
+				)}
 				<Card.Content className='divide-y divide-default p-0'>
-					<div className='flex flex-col gap-3 p-5 sm:flex-row sm:items-center sm:justify-between'>
+					<div className='flex flex-col gap-3 p-5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between'>
 						<div className='min-w-0'>
 							<p className='text-sm font-semibold'>Your email</p>
 							<div className='mt-1 flex min-w-0 flex-wrap items-center gap-2 text-sm text-muted'>
@@ -205,10 +220,15 @@ export default function SecuritySettingsPanel() {
 								)}
 							</div>
 						</div>
-						<Button variant='secondary' onPress={() => setEmailModalOpen(true)}>
-							Change email
-						</Button>
+						<div className='flex flex-wrap gap-2'>
+							{hasPrimaryTwitch ? <TwitchEmailRefresh currentEmail={currentEmail} /> : null}
+							<Button variant='secondary' onPress={() => setEmailModalOpen(true)}>
+								Change email
+							</Button>
+						</div>
+						<TwitchEmailRefreshResult />
 					</div>
+					<TwitchConnection onPrimaryAccount={showPrimaryTwitch} />
 					<div className='flex flex-col gap-3 p-5 sm:flex-row sm:items-center sm:justify-between'>
 						<div>
 							<p className='text-sm font-semibold'>Passkeys</p>
@@ -337,7 +357,7 @@ export default function SecuritySettingsPanel() {
 					</Button>
 				</Modal.Footer>
 			</ControlledModal>
-			<ReauthenticationModal isOpen={reauthenticating} onClose={() => setReauthenticating(false)} callbackURL='/dashboard/settings?tab=settings&passkey=resume#security' errorCallbackURL='/dashboard/settings?tab=settings&verification=failed#security' />
+			<ReauthenticationModal isOpen={reauthenticating} onClose={() => setReauthenticating(false)} callbackURL={`${page}passkey=resume#security`} errorCallbackURL={`${page}verification=failed#security`} />
 		</>
 	);
 }

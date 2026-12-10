@@ -5,8 +5,11 @@ import { useRouter } from "next/navigation";
 import { Avatar, Button, Card, Input, InputOTP, Label, Link, ListBox, REGEXP_ONLY_DIGITS, Select, TextField } from "@heroui/react";
 import { IconArrowRight, IconMail } from "@tabler/icons-react";
 import { authClient } from "@/auth/client";
+import { oauthLoginPath, resumeOAuthLogin, saveOAuthLoginRetry } from "@/auth/oauth-login-retry";
+import { TeamTwitchOption, TwitchNotice } from "@components/teamTwitchSignIn";
+import { teamSignInMessage } from "@lib/twitchSignInMessages";
 
-type Workspace = { id: string; name: string; logo?: string | null; metadata?: unknown };
+export type Workspace = { id: string; name: string; logo?: string | null; metadata?: unknown };
 
 function WorkspaceLabel({ workspace }: { workspace: Workspace }) {
 	return (
@@ -33,15 +36,22 @@ function workspaceDestination(workspace: Workspace, returnUrl: string) {
 	return metadata && typeof metadata === "object" && "accountType" in metadata && metadata.accountType === "agency" ? "/dashboard/agency" : returnUrl;
 }
 
-export default function EditorSignIn({ returnUrl, signedInEmail }: { returnUrl: string; signedInEmail: string | null }) {
+type EditorSignInProps = { returnUrl: string; signedInEmail: string | null; initialWorkspaces?: Workspace[] | null; twitchError?: string; oauthAuthorization?: boolean };
+
+const EXPIRED = "This sign-in request expired. Return to the app and start sign-in again.";
+
+export default function EditorSignIn({ returnUrl, signedInEmail, initialWorkspaces = null, twitchError, oauthAuthorization = false }: EditorSignInProps) {
 	const router = useRouter();
 	const [email, setEmail] = useState(signedInEmail ?? "");
 	const [code, setCode] = useState("");
 	const [codeSent, setCodeSent] = useState(false);
 	const [signedIn, setSignedIn] = useState(!!signedInEmail);
-	const [workspaces, setWorkspaces] = useState<Workspace[] | null>(null);
-	const [selectedWorkspaceId, setSelectedWorkspaceId] = useState<string | null>(null);
+	const [workspaces, setWorkspaces] = useState<Workspace[] | null>(initialWorkspaces);
+	const [selectedWorkspaceId, setSelectedWorkspaceId] = useState<string | null>(initialWorkspaces?.length === 1 ? initialWorkspaces[0].id : null);
 	const [pending, setPending] = useState(false);
+	const [twitchPending, setTwitchPending] = useState(false);
+	const [notice, setNotice] = useState(teamSignInMessage(twitchError));
+	const busy = pending || twitchPending;
 	const [error, setError] = useState<string | null>(null);
 	const selectedWorkspace = workspaces?.find((workspace) => workspace.id === selectedWorkspaceId);
 
@@ -82,7 +92,9 @@ export default function EditorSignIn({ returnUrl, signedInEmail }: { returnUrl: 
 		event.preventDefault();
 		setPending(true);
 		setError(null);
+		setNotice(null);
 		try {
+			if (oauthAuthorization && !resumeOAuthLogin()) throw new Error(EXPIRED);
 			if (!codeSent) {
 				const result = await authClient.emailOtp.sendVerificationOtp({ email: email.trim(), type: "sign-in" });
 				if (result.error) throw new Error("We could not send a code. Please try again shortly.");
@@ -100,6 +112,32 @@ export default function EditorSignIn({ returnUrl, signedInEmail }: { returnUrl: 
 		} finally {
 			setPending(false);
 		}
+	}
+
+	async function continueWithTwitch() {
+		setTwitchPending(true);
+		setError(null);
+		setNotice(null);
+		const page = `/login/editor?returnUrl=${encodeURIComponent(returnUrl)}`;
+		try {
+			if (oauthAuthorization && !resumeOAuthLogin()) throw new Error(EXPIRED);
+			const result = await authClient.signIn.social({
+				provider: "twitch",
+				callbackURL: oauthAuthorization ? returnUrl : `${page}&signedIn=twitch`,
+				errorCallbackURL: oauthAuthorization ? saveOAuthLoginRetry(window.sessionStorage, `${window.location.pathname}${window.location.search}`) : page,
+			});
+			if (result.error) throw new Error("Twitch sign-in could not be started. Please try again.");
+		} catch (failure) {
+			setError(failure instanceof Error && failure.message === EXPIRED ? EXPIRED : "Twitch sign-in could not be started. Please try again.");
+			setTwitchPending(false);
+		}
+	}
+
+	function openCreatorSignIn(event: React.MouseEvent) {
+		if (!oauthAuthorization) return;
+		event.preventDefault();
+		if (!resumeOAuthLogin()) return setError(EXPIRED);
+		window.location.assign(oauthLoginPath("/login"));
 	}
 
 	async function changeAccount() {
@@ -125,21 +163,22 @@ export default function EditorSignIn({ returnUrl, signedInEmail }: { returnUrl: 
 			<Card className='w-full max-w-md gap-6 p-6 sm:p-8' variant='secondary'>
 				<Card.Header className='items-center gap-2 text-center'>
 					<IconMail aria-hidden='true' className='text-accent' size={28} />
-					<Card.Title className='text-xl font-semibold'>{signedIn ? (workspaces && workspaces.length > 1 ? "Choose your workspace" : "Continue to Clipify") : "Sign in as an editor"}</Card.Title>
+					<Card.Title className='text-xl font-semibold'>{signedIn ? (workspaces && workspaces.length > 1 ? "Choose your workspace" : "Continue to Clipify") : "Sign in as a team member"}</Card.Title>
 					<Card.Description className='max-w-full break-words'>{signedIn ? `Signed in as ${email}.` : "Use the email address invited to a Clipify workspace."}</Card.Description>
 				</Card.Header>
 				<Card.Content className='gap-4'>
+					{!signedIn && notice ? <TwitchNotice {...notice} /> : null}
 					{!signedIn ? (
 						<form onSubmit={submit} className='space-y-4'>
 							{!codeSent ? (
-								<TextField isRequired isDisabled={pending}>
+								<TextField isRequired isDisabled={busy}>
 									<Label>Email address</Label>
 									<Input type='email' autoComplete='email' value={email} onChange={(event) => setEmail(event.target.value)} />
 								</TextField>
 							) : (
 								<div className='flex flex-col items-center gap-2 text-center'>
 									<Label>Sign-in code</Label>
-									<InputOTP className='justify-center' aria-label='Sign-in code' maxLength={6} value={code} onChange={setCode} pattern={REGEXP_ONLY_DIGITS} inputMode='numeric' autoComplete='one-time-code' isDisabled={pending}>
+									<InputOTP className='justify-center' aria-label='Sign-in code' maxLength={6} value={code} onChange={setCode} pattern={REGEXP_ONLY_DIGITS} inputMode='numeric' autoComplete='one-time-code' isDisabled={busy}>
 										<InputOTP.Group>
 											{Array.from({ length: 6 }, (_, index) => (
 												<InputOTP.Slot key={index} index={index} />
@@ -150,7 +189,7 @@ export default function EditorSignIn({ returnUrl, signedInEmail }: { returnUrl: 
 									<Button
 										variant='tertiary'
 										className='w-full'
-										isDisabled={pending}
+										isDisabled={busy}
 										onPress={() => {
 											setCodeSent(false);
 											setCode("");
@@ -161,7 +200,7 @@ export default function EditorSignIn({ returnUrl, signedInEmail }: { returnUrl: 
 									</Button>
 								</div>
 							)}
-							<Button type='submit' variant='primary' className='w-full' isPending={pending} isDisabled={pending || (codeSent && code.length !== 6)}>
+							<Button type='submit' variant='primary' className='w-full' isPending={pending} isDisabled={busy || (codeSent && code.length !== 6)}>
 								{codeSent ? "Sign in" : "Send sign-in code"}
 							</Button>
 						</form>
@@ -201,9 +240,10 @@ export default function EditorSignIn({ returnUrl, signedInEmail }: { returnUrl: 
 							{error}
 						</p>
 					) : null}
+					{!signedIn ? <TeamTwitchOption isPending={twitchPending} isDisabled={busy} onPress={() => void continueWithTwitch()} /> : null}
 				</Card.Content>
 				<Card.Footer className='justify-center'>
-					<Link href='/login' className='gap-1 text-sm text-muted'>
+					<Link href={returnUrl === "/dashboard" ? "/login" : `/login?returnUrl=${encodeURIComponent(returnUrl)}`} onClick={openCreatorSignIn} className='gap-1 text-sm text-muted'>
 						Creator? Sign in with Twitch
 						<IconArrowRight aria-hidden='true' size={14} />
 					</Link>

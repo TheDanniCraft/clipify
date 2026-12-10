@@ -5,6 +5,7 @@ const routerReplace = jest.fn();
 const routerRefresh = jest.fn();
 const sendVerificationOtp = jest.fn();
 const acceptInvitation = jest.fn();
+const signInSocial = jest.fn();
 const refetchSession = jest.fn();
 const addToast = jest.fn();
 let sessionData: { user: { email: string } } | null = null;
@@ -17,7 +18,7 @@ jest.mock("@/auth/client", () => ({
 	authClient: {
 		useSession: () => ({ data: sessionData, isPending: false, refetch: refetchSession }),
 		emailOtp: { sendVerificationOtp: (...args: unknown[]) => sendVerificationOtp(...args) },
-		signIn: { emailOtp: jest.fn() },
+		signIn: { emailOtp: jest.fn(), social: (...args: unknown[]) => signInSocial(...args) },
 		signOut: jest.fn(),
 		organization: { acceptInvitation: (...args: unknown[]) => acceptInvitation(...args) },
 	},
@@ -36,6 +37,9 @@ jest.mock("@heroui/react", () => {
 			</button>
 		),
 		Card: Object.assign(Wrapper, { Header: Wrapper, Title: Wrapper, Description: Wrapper, Content: Wrapper, Footer: Wrapper }),
+		Alert: Object.assign(({ children }: { children: React.ReactNode }) => <div role='alert'>{children}</div>, { Indicator: () => null, Content: Wrapper, Title: Wrapper, Description: Wrapper }),
+		Separator: () => null,
+		Link: ({ href, children }: { href: string; children: React.ReactNode }) => <a href={href}>{children}</a>,
 		InputOTP,
 		Label: Wrapper,
 		REGEXP_ONLY_DIGITS: "^\\d+$",
@@ -55,6 +59,7 @@ describe("InvitationAcceptance", () => {
 		jest.clearAllMocks();
 		sessionData = null;
 		sendVerificationOtp.mockResolvedValue({ error: null });
+		signInSocial.mockResolvedValue({ error: null });
 		acceptInvitation.mockResolvedValue({ error: null });
 		global.fetch = jest.fn().mockResolvedValue({ ok: true });
 	});
@@ -68,6 +73,33 @@ describe("InvitationAcceptance", () => {
 		await waitFor(() => expect(sendVerificationOtp).toHaveBeenCalledWith({ email: invitation.email, type: "sign-in" }));
 		expect(screen.getByText(/Enter the six-digit code sent to/i)).toBeInTheDocument();
 		expect(screen.getByRole("button", { name: /Verify email/i })).toBeDisabled();
+	});
+
+	it("sends the invitation along with a Twitch sign-in and returns to it", async () => {
+		render(<InvitationAcceptance invitation={invitation} />);
+		fireEvent.click(screen.getByRole("button", { name: "Continue with Twitch" }));
+		const page = "/accept-invitation?invitationId=invitation-1";
+		await waitFor(() => expect(signInSocial).toHaveBeenCalledWith({ provider: "twitch", callbackURL: page, errorCallbackURL: page, additionalData: { invitationId: "invitation-1" } }));
+	});
+
+	it.each([
+		["invitation_email_mismatch", "This Twitch account uses a different email"],
+		["account_not_linked", "Connect Twitch first"],
+	])("explains %s with the invited address masked", (error, title) => {
+		render(<InvitationAcceptance invitation={invitation} twitchError={error} />);
+		expect(screen.getByRole("alert")).toHaveTextContent(title);
+		expect(document.body).not.toHaveTextContent(invitation.email);
+		expect(document.body).toHaveTextContent("me••••@example.test");
+		expect(screen.getByRole("button", { name: /Send sign-in code/i })).toBeEnabled();
+	});
+
+	it.each(["returned", "thrown"])("allows retry after a %s Twitch start failure", async (mode) => {
+		if (mode === "thrown") signInSocial.mockRejectedValueOnce(new Error("network"));
+		else signInSocial.mockResolvedValueOnce({ error: { message: "denied" } });
+		render(<InvitationAcceptance invitation={invitation} />);
+		fireEvent.click(screen.getByRole("button", { name: "Continue with Twitch" }));
+		await waitFor(() => expect(addToast).toHaveBeenCalledWith(expect.objectContaining({ title: "Twitch sign-in could not be started" })));
+		expect(screen.getByRole("button", { name: "Continue with Twitch" })).toBeEnabled();
 	});
 
 	it("shows the verified invitation state after the emailed link signs the recipient in", async () => {
