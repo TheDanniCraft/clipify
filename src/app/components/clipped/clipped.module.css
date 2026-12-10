@@ -56,13 +56,10 @@
 }
 /* A day stays dark until its clip lands on it. */
 .day {
-	background: var(--lit);
-	animation: light-up 520ms ease-out var(--land) backwards;
+	background: var(--default);
 }
-.flyer {
-	opacity: 0;
-	pointer-events: none;
-	animation: fly-in var(--flight) cubic-bezier(0.55, 0.05, 0.75, 0.45) calc(var(--land) - var(--flight)) backwards;
+.day[data-lit="true"] {
+	background: var(--lit);
 }
 .bar {
 	transform-origin: bottom;
@@ -88,7 +85,7 @@
 	animation: wiggle 700ms ease-in-out 300ms 2;
 }
 .feed {
-	mask-image: linear-gradient(transparent, black 30%);
+	position: relative;
 }
 
 /*
@@ -116,8 +113,28 @@
 	animation: grow-right 1600ms cubic-bezier(0.3, 0, 0.2, 1) backwards;
 }
 
+/* The ends fade into the page. A mask looks the same, but has to be worked out again for every frame. */
+.feed::before,
+.credits::before,
+.credits::after {
+	content: "";
+	position: absolute;
+	inset: 0 0 auto;
+	z-index: 1;
+	height: 30%;
+	background: linear-gradient(var(--background), transparent);
+	pointer-events: none;
+}
+.credits::before,
+.credits::after {
+	height: 14%;
+}
+.credits::after {
+	inset: auto 0 0;
+	rotate: 180deg;
+}
 .credits {
-	mask-image: linear-gradient(transparent, black 14%, black 86%, transparent);
+	position: relative;
 }
 .creditsRoll {
 	will-change: transform;
@@ -184,32 +201,6 @@
 	from {
 		grid-template-rows: 0fr;
 		opacity: 0;
-	}
-}
-@keyframes light-up {
-	from {
-		background: var(--default);
-	}
-	35% {
-		background: color-mix(in oklab, var(--accent) 55%, white);
-		transform: scale(1.55);
-	}
-}
-@keyframes fly-in {
-	from {
-		opacity: 0;
-		transform: translate(-50%, -50%) translate(var(--dx), var(--dy)) rotate(var(--turn)) scale(0.7);
-	}
-	30% {
-		opacity: 1;
-		transform: translate(-50%, -50%) translate(calc(var(--dx) * 0.8), calc(var(--dy) * 0.66)) rotate(calc(var(--turn) * 0.6));
-	}
-	96% {
-		opacity: 1;
-	}
-	to {
-		opacity: 0;
-		transform: translate(-50%, -50%) scale(0.16);
 	}
 }
 @keyframes column {
@@ -297,5 +288,9 @@
 	}
 	.credits {
 		overflow-y: auto;
+	}
+	.credits::before,
+	.credits::after {
+		display: none;
 	}
 }

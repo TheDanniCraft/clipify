@@ -1,8 +1,9 @@
 "use client";
-import { memo, useMemo, useState, type CSSProperties, type ReactNode } from "react";
-import { IconPlayerPlayFilled, IconToolsKitchen2 } from "@tabler/icons-react";
+import { memo, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { IconToolsKitchen2 } from "@tabler/icons-react";
 import LocalizedDate from "@components/localizedDate";
 import type { CardOf, ClippedRecap } from "@lib/clipped/types";
+import ClipFlight from "./clipFlight";
 import ClipPile, { type FallingClip } from "./clipPile";
 import ClipStage, { type ClipPlayback } from "./clipStage";
 import { useRecapFormat } from "./format";
@@ -13,12 +14,10 @@ import styles from "./clipped.module.css";
 
 const DAY_MS = 86_400_000;
 
-/** Evenly scattered but repeatable, so a replay looks the same. */
-const scatter = (index: number, salt: number) => (Math.sin(index * 12.9898 + salt * 78.233) * 43758.5453) % 1;
 const { start: YEAR_START, length: YEAR_LENGTH, flight: FLIGHT } = yearTiming;
 
-/** It never changes after it was drawn: all movement is CSS, while the number above counts on its own. */
-const Calendar = memo(function Calendar({ card, recap, days }: { card: CardOf<"year">; recap: ClippedRecap; days: string[] }) {
+/** Drawn once. From then on, the clips that arrive light up its days. */
+const Calendar = memo(function Calendar({ card, recap, isLit }: { card: CardOf<"year">; recap: ClippedRecap; isLit: boolean }) {
 	const format = useRecapFormat();
 	const weeks = useMemo(() => {
 		const first = Date.parse(recap.from);
@@ -31,31 +30,17 @@ const Calendar = memo(function Calendar({ card, recap, days }: { card: CardOf<"y
 			}),
 		);
 	}, [recap.from, recap.to]);
-	const order = new Map(days.map((day, index) => [day, index]));
-	const gap = YEAR_LENGTH / days.length;
 	const busiest = Math.max(...Object.values(card.days));
 	return (
-		<div role='img' aria-label={`A calendar of ${recap.year} with ${days.length} days that have clips`} className={`grid w-full grid-cols-[repeat(27,minmax(0,1fr))] gap-x-[3px] gap-y-4 md:auto-cols-fr md:grid-flow-col md:grid-cols-none md:gap-1`}>
+		<div role='img' aria-label={`A calendar of ${recap.year} with ${Object.keys(card.days).length} days that have clips`} className={`grid w-full grid-cols-[repeat(27,minmax(0,1fr))] gap-x-[3px] gap-y-4 md:auto-cols-fr md:grid-flow-col md:grid-cols-none md:gap-1`}>
 			{weeks.map((week, column) => {
 				const month = week.find((day) => day?.endsWith("-01"));
 				return (
 					<div key={column} className='grid content-start gap-[3px] md:gap-1'>
 						<span className='h-5 w-0 whitespace-nowrap text-xs text-muted md:h-7 md:text-sm'>{month ? format.month(month) : null}</span>
 						{week.map((day, row) => {
-							const index = day ? order.get(day) : undefined;
-							if (!day || index === undefined) return <span key={row} className={`aspect-square rounded-[2px] md:rounded-sm ${day ? "bg-default" : ""}`} />;
-							const title = card.titles[day];
-							const variables = { "--land": `${Math.round(YEAR_START + FLIGHT + index * gap)}ms`, "--flight": `${FLIGHT}ms`, "--dx": `${Math.round(scatter(index, 1) * (column > 40 ? 16 : 30) - (column > 40 ? 14 : 0))}vw`, "--dy": `${Math.round(30 + Math.abs(scatter(index, 2)) * 22)}vh`, "--turn": `${Math.round(scatter(index, 3) * 24)}deg`, "--lit": `color-mix(in oklab, var(--accent) ${35 + Math.round((card.days[day] / busiest) * 65)}%, var(--default))` } as CSSProperties;
-							return (
-								<span key={row} className='relative aspect-square' style={variables}>
-									<span className={`absolute inset-0 rounded-[2px] md:rounded-sm ${styles.day}`} />
-
-									<span aria-hidden='true' className={`absolute left-1/2 top-1/2 z-10 flex h-9 w-max max-w-40 items-center gap-2 rounded-lg bg-accent px-3 text-accent-foreground md:h-11 md:max-w-60 md:px-4 ${styles.flyer}`}>
-										<IconPlayerPlayFilled className='size-4 shrink-0' />
-										<span className='truncate text-sm font-semibold md:text-base'>{title}</span>
-									</span>
-								</span>
-							);
+							if (!day || !card.days[day]) return <span key={row} className={`aspect-square rounded-[2px] md:rounded-sm ${day ? "bg-default" : ""}`} />;
+							return <span key={row} data-day={day} data-lit={isLit || undefined} className={`aspect-square rounded-[2px] md:rounded-sm ${styles.day}`} style={{ "--lit": `color-mix(in oklab, var(--accent) ${35 + Math.round((card.days[day] / busiest) * 65)}%, var(--default))` } as CSSProperties} />;
 						})}
 					</div>
 				);
@@ -75,7 +60,9 @@ function ClipCount({ card, days }: { card: CardOf<"year">; days: string[] }) {
 export function Year({ card, recap }: { card: CardOf<"year">; recap: ClippedRecap }) {
 	const format = useRecapFormat();
 	const days = useMemo(() => Object.keys(card.days).sort(), [card.days]);
-	const isOver = usePlayback(1, 1, YEAR_START + FLIGHT + YEAR_LENGTH) === 1;
+	const titles = useMemo(() => days.map((day) => card.titles[day]), [card.titles, days]);
+	const isOver = usePlayback(1, 1, YEAR_START + FLIGHT + YEAR_LENGTH + yearTiming.glow) === 1;
+	const calendar = useRef<HTMLDivElement>(null);
 	return (
 		<Frame
 			title={
@@ -95,8 +82,9 @@ export function Year({ card, recap }: { card: CardOf<"year">; recap: ClippedReca
 				</>
 			}
 		>
-			<div data-flying={isOver ? undefined : true}>
-				<Calendar card={card} recap={recap} days={days} />
+			<div ref={calendar} data-flying={isOver ? undefined : true}>
+				<Calendar card={card} recap={recap} isLit={isOver} />
+				{isOver ? null : <ClipFlight titles={titles} calendar={calendar} />}
 			</div>
 		</Frame>
 	);
