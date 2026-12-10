@@ -27,8 +27,24 @@ import { providerGrantOptions } from "@/server/mcp/grants";
 import { withResourceSeedErrorCompatibility } from "./resource-seed-adapter";
 import { toPublicResourceError } from "@/server/resources/errors";
 
+/** Preview deployments finish provider callbacks through the OAuth proxy; its older path stays routable until Better Auth removes it. */
+const LEGACY_OAUTH_PROXY_PATH = "/oauth-proxy-callback";
+
+function isOAuthCallback(path?: string) {
+	return path === LEGACY_OAUTH_PROXY_PATH || Boolean(path?.startsWith("/callback/"));
+}
+
+/** A direct or proxied Twitch callback that signs someone in, as opposed to token refreshes and explicit account linking. */
+async function isTwitchSignInCallback(account: { providerId: string }, context?: { path?: string; params?: Record<string, string | undefined> } | null) {
+	if (account.providerId !== "twitch") return false;
+	const path = context?.path;
+	const isTwitchRoute = (path === "/callback/:id" || path === "/callback/:id/oauth-proxy") && context?.params?.id === "twitch";
+	if (!isTwitchRoute && path !== "/callback/twitch" && path !== LEGACY_OAUTH_PROXY_PATH) return false;
+	return !(await getOAuthState())?.link;
+}
+
 async function recordRunnerAccount(account: { id: string; userId: string; providerId: string; scope?: string | null }, path?: string) {
-	if (!path?.startsWith("/callback/")) return false;
+	if (!isOAuthCallback(path)) return false;
 	const state = await getOAuthState();
 	if (state?.link?.userId !== account.userId || !state.runnerConnectionIntent) return false;
 	const { recordStreamingAccount } = await import("@/server/runner/provider-connections");
@@ -129,7 +145,7 @@ export const auth = betterAuth({
 						const { completeTwitchSignIn } = await import("@/server/creator-onboarding");
 						await completeTwitchSignIn(account.accountId, account.userId);
 					}
-					if (!runnerConnection && account.providerId === "twitch" && (context?.path === "/callback/twitch" || (context?.path === "/callback/:id" && context.params?.id === "twitch"))) {
+					if (!runnerConnection && (await isTwitchSignInCallback(account, context))) {
 						const { restoreTwitchAccountAccess } = await import("@/server/notifications/twitch-account-access");
 						await restoreTwitchAccountAccess(account.userId);
 					}
@@ -137,7 +153,7 @@ export const auth = betterAuth({
 			},
 			update: {
 				before: async (account, context) => {
-					if ((account.providerId !== "twitch" && account.providerId !== "google") || !context?.path?.startsWith("/callback/")) return;
+					if ((account.providerId !== "twitch" && account.providerId !== "google") || !isOAuthCallback(context?.path)) return;
 					const state = await getOAuthState();
 					const preserved = state?.serverContext?.runnerAccountTokens;
 					if (!preserved || state?.link) return;
@@ -145,7 +161,7 @@ export const auth = betterAuth({
 				},
 				after: async (account, context) => {
 					const runnerConnection = await recordRunnerAccount(account, context?.path);
-					if (!runnerConnection && account.providerId === "twitch" && (context?.path === "/callback/twitch" || (context?.path === "/callback/:id" && context.params?.id === "twitch"))) {
+					if (!runnerConnection && (await isTwitchSignInCallback(account, context))) {
 						const { completeTwitchSignIn } = await import("@/server/creator-onboarding");
 						await completeTwitchSignIn(account.accountId, account.userId);
 						const { restoreTwitchAccountAccess } = await import("@/server/notifications/twitch-account-access");

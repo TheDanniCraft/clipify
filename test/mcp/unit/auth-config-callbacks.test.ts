@@ -286,6 +286,45 @@ test("native parameterized Twitch callbacks also restore access on account creat
 	expect(restoreTwitchAccountAccess).toHaveBeenCalledWith("identity");
 });
 
+const proxiedTwitchCallbacks = [{ path: "/callback/:id/oauth-proxy", params: { id: "twitch" } }, { path: "/oauth-proxy-callback" }];
+test.each(proxiedTwitchCallbacks)("returning Twitch sign-in completed at $path repairs the creator and restores access", async (callback) => {
+	await options.databaseHooks.account.update.after({ providerId: "twitch", userId: "identity", accountId: "creator" }, callback);
+	expect(completeTwitchSignIn).toHaveBeenCalledWith("creator", "identity");
+	expect(restoreTwitchAccountAccess).toHaveBeenCalledWith("identity");
+});
+test.each(proxiedTwitchCallbacks)("first Twitch sign-in completed at $path restores access", async (callback) => {
+	await options.databaseHooks.account.create.after({ providerId: "twitch", userId: "identity", accountId: "creator" }, callback);
+	expect(completeTwitchSignIn).toHaveBeenCalledTimes(1);
+	expect(restoreTwitchAccountAccess).toHaveBeenCalledWith("identity");
+});
+test.each([{ path: "/callback/:id", params: { id: "twitch" } }, ...proxiedTwitchCallbacks])("account linking completed at $path does not repair the creator", async (callback) => {
+	const account = { id: "account", providerId: "twitch", userId: "identity", accountId: "channel" };
+	jest.mocked(getOAuthState).mockResolvedValue({ link: { userId: "identity" } } as never);
+	await options.databaseHooks.account.update.after(account, callback);
+	expect(recordStreamingAccount).not.toHaveBeenCalled();
+	jest.mocked(getOAuthState).mockResolvedValue({ link: { userId: "identity" }, runnerConnectionIntent: "intent" } as never);
+	await options.databaseHooks.account.update.after(account, callback);
+	expect(recordStreamingAccount).toHaveBeenCalledWith(account, "intent");
+	expect(completeTwitchSignIn).not.toHaveBeenCalled();
+	expect(restoreTwitchAccountAccess).not.toHaveBeenCalled();
+});
+test.each([
+	["google", { path: "/callback/:id/oauth-proxy", params: { id: "google" } }],
+	["google", { path: "/oauth-proxy-callback" }],
+	["twitch", { path: "/callback/:id/oauth-proxy", params: { id: "google" } }],
+	["twitch", { path: "/get-access-token" }],
+])("%s account update at %p does not repair the creator", async (providerId, callback) => {
+	await options.databaseHooks.account.update.after({ providerId, userId: "identity", accountId: "creator" }, callback);
+	expect(completeTwitchSignIn).not.toHaveBeenCalled();
+	expect(restoreTwitchAccountAccess).not.toHaveBeenCalled();
+});
+test.each([{ path: "/callback/:id", params: { id: "twitch" } }, ...proxiedTwitchCallbacks])("sign-in completed at $path keeps saved streaming tokens", async (callback) => {
+	const runnerAccountTokens = { accessToken: "streaming-access", refreshToken: "streaming-refresh" };
+	jest.mocked(getOAuthState).mockResolvedValue({ serverContext: { runnerAccountTokens } } as never);
+	const update = { providerId: "twitch", accessToken: "login-access", refreshToken: "login-refresh" };
+	await expect(options.databaseHooks.account.update.before(update, callback)).resolves.toEqual({ data: { ...update, ...runnerAccountTokens } });
+});
+
 test("explicit linking permits different provider emails without merging users or changing the local profile", () => {
 	expect(options.account.accountLinking).toMatchObject({ enabled: true, disableImplicitLinking: true, allowDifferentEmails: true, updateUserInfoOnLink: false });
 	expect(options.plugins.at(-1).id).toBe("next-cookies");
