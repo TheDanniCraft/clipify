@@ -4,6 +4,8 @@ import { notify as addToast } from "@lib/toast";
 export default function ErrorToast({ error, errorCode }: { error: string; errorCode: string }) {
 	if (error) {
 		let errorMessage;
+		// States the person can resolve are not presented as unexpected errors.
+		let title: string | undefined;
 		let errorDescription = "It seems like something went wrong while trying to authenticate with Twitch. Please try again later, if the issue persists contact the developers";
 		switch (error) {
 			case "access_denied":
@@ -27,6 +29,15 @@ export default function ErrorToast({ error, errorCode }: { error: string; errorC
 				errorMessage = "Twitch account conflict";
 				errorDescription = "This Twitch account is already connected to another Clipify identity. Contact support rather than creating another account.";
 				break;
+			case "email_not_verified":
+			case "email_not_found":
+				title = "Verify your email on Twitch";
+				errorDescription = "Clipify needs a verified email address on your Twitch account. Verify it in your Twitch settings, then sign in again";
+				break;
+			case "account_not_linked":
+				title = "Email already in use";
+				errorDescription = "The email address of this Twitch account already belongs to another Clipify account. Sign in with the Twitch account you used before, or contact support";
+				break;
 			case "twitchAPiError":
 				errorMessage = "Twitch API error";
 				break;
@@ -42,7 +53,7 @@ export default function ErrorToast({ error, errorCode }: { error: string; errorC
 		}
 
 		addToast({
-			title: `An unexpected error occurred: ${errorMessage}`,
+			title: title ?? `An unexpected error occurred: ${errorMessage}`,
 			description: (
 				<>
 					{errorDescription}
