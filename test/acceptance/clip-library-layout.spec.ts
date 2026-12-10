@@ -3,6 +3,7 @@ import type { TourWorld } from "../bdd/support/user-tour";
 import { test, expect } from "../bdd/support/user-tour";
 import { seedCreatorLibrary } from "../support/creator-library";
 import { writeFile } from "node:fs/promises";
+import { openMobileNavigation, waitForMobileNavigation } from "../support/mobile-navigation";
 import { captureInTheme } from "../support/theme";
 const theme = "light";
 async function openLibraryNavigation(page: Page, request: APIRequestContext, tourWorld: TourWorld, info: TestInfo, width: number, theme: "light" | "dark") {
@@ -13,7 +14,7 @@ async function openLibraryNavigation(page: Page, request: APIRequestContext, tou
 	const privacy = page.getByRole("button", { name: "Reject optional", exact: true });
 	await expect(privacy).toBeVisible();
 	if (width === 390) {
-		await page.getByRole("button", { name: "Toggle navigation", exact: true }).click();
+		await openMobileNavigation(page);
 		await expect(page.getByRole("treegrid", { name: "Creator navigation", exact: true })).toBeVisible();
 		await expect(page.locator('[data-slot="sidebar-mobile"]').getByRole("button", { name: "Reject optional", exact: true })).toBeVisible();
 	}
@@ -29,6 +30,7 @@ async function openLibraryNavigation(page: Page, request: APIRequestContext, tou
 	if (width === 390) {
 		await expect(toggle).toHaveAttribute("aria-expanded", "false");
 		await toggle.press("Enter");
+		await waitForMobileNavigation(page);
 		await expect(page.locator('[data-slot="sidebar-mobile"] [data-tour="guide-launcher"]')).toBeVisible();
 		await expect(page.getByRole("treegrid", { name: "Creator navigation", exact: true })).toBeVisible();
 		await page.screenshot({ path: info.outputPath(`drawer-${width}-${theme}.png`), fullPage: true, animations: "disabled" });
@@ -79,7 +81,7 @@ for (const width of [390, 820, 1024, 1440])
 		await page.getByRole("button", { name: "Clear filters", exact: true }).click();
 		await expect(page).not.toHaveURL(/minViews=/);
 		await filters.click();
-		if (width === 390) await toggle.click();
+		if (width === 390) await openMobileNavigation(page);
 		await launcher.click();
 		await input.fill("clutch");
 		await dialog.getByRole("menuitem", { name: "Last night's clutch", exact: true }).click();
@@ -114,7 +116,7 @@ for (const width of [390, 820, 1024, 1440])
 			expect(homeBounds.performance!.x).toBeLessThan(homeBounds.stream!.x);
 		} else expect(homeBounds.performance!.y + homeBounds.performance!.height).toBeLessThanOrEqual(homeBounds.stream!.y);
 		expect(homeBounds.clips!.y).toBeGreaterThanOrEqual(homeBounds.stream!.y + homeBounds.stream!.height);
-		if (width === 390) await toggle.click();
+		if (width === 390) await openMobileNavigation(page);
 		await launcher.press("Enter");
 		await expect(dialog).toBeVisible();
 		await dialog.locator("input").fill("Streams");
@@ -150,7 +152,7 @@ for (const width of [390, 820, 1024, 1440])
 		await page.screenshot({ path: info.outputPath(`selected-library-${width}-${theme}.png`), fullPage: true, animations: "disabled" });
 		expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 		if (width === 390) {
-			await toggle.click();
+			await openMobileNavigation(page);
 			await page.locator('[data-slot="sidebar-mobile"] [data-tour="guide-launcher"]').click();
 			await expect(toggle).toHaveAttribute("aria-expanded", "false");
 			await expect(page.locator('[data-slot="sidebar-mobile"]')).not.toBeVisible();

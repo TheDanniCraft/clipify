@@ -1,6 +1,7 @@
 import { test, expect } from "../bdd/support/user-tour";
 import { seedCreatorLibrary } from "../support/creator-library";
 import { randomUUID } from "node:crypto";
+import { openMobileNavigation } from "../support/mobile-navigation";
 test.use({ navigationTimeout: 15000, actionTimeout: 10000 });
 
 for (const width of [390, 1440])
@@ -24,7 +25,7 @@ for (const width of [390, 1440])
 		await page.keyboard.press("Space");
 		await expect(muted).toBeChecked();
 		const timeOrigin = await page.evaluate(() => performance.timeOrigin);
-		if (width === 390) await page.getByRole("button", { name: "Toggle navigation", exact: true }).click();
+		if (width === 390) await openMobileNavigation(page);
 		const sidebar = page.locator(width === 390 ? '[data-slot="sidebar-mobile"]' : '[data-slot="sidebar"]');
 		const automation = sidebar.getByText("Automations", { exact: true });
 		await expect(automation).toBeVisible();
