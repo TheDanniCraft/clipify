@@ -111,14 +111,17 @@ export async function requestAccountDataExport() {
 	return withSensitiveActionResult(async () => {
 		const { prepareDatabaseAccountDataExport } = await import("@/server/account-lifecycle/database");
 		const identity = await prepareDatabaseAccountDataExport();
+		// The download link goes by email, so it needs an address this person has confirmed.
+		if (!identity.email) throw new Error("EMAIL_CONFIRMATION_REQUIRED");
+		const email = identity.email;
 		const limit = await tryRateLimit({ key: "account-data-export", points: 3, duration: 24 * 60 * 60, identifier: identity.authUserId });
 		if (!limit.success) throw new Error("EXPORT_RATE_LIMITED");
 		const now = new Date();
 		const expiresAt = new Date(now.getTime() + ACCOUNT_DATA_EXPORT_TTL_MS);
 		const token = createAccountDataExportToken({ authUserId: identity.authUserId, creatorId: identity.creatorId, organizationId: identity.organizationId, now });
 		const downloadUrl = new URL(`/api/account/export?token=${encodeURIComponent(token)}`, await getBaseUrl()).toString();
-		if (!usesE2EBillingAdapter()) await sendAccountDataExport({ email: identity.email, downloadUrl, expiresAt });
-		return { email: identity.email, expiresAt: expiresAt.toISOString() };
+		if (!usesE2EBillingAdapter()) await sendAccountDataExport({ email, downloadUrl, expiresAt });
+		return { email, expiresAt: expiresAt.toISOString() };
 	});
 }
 
@@ -282,6 +285,8 @@ async function persistStripeCustomerId(userId: string, customerId: string) {
 export async function generateCheckout(productKeys: BillingProduct[] | Array<{ product: BillingProduct; billingCycle: BillingCycle }>, billingCycle: BillingCycle = "yearly", returnUrl?: string, numokMetadata?: NumokStripeMetadata, source?: PaywallSource, checkoutOptions?: { idempotencyKey?: string; successUrl?: string; cancelUrl?: string; analyticsFeature?: string }) {
 	if (!productKeys.length || productKeys.some((entry) => (typeof entry === "string" ? entry : entry.product) !== BillingProduct.Pro)) return { success: false as const, code: "INVALID_PRODUCT" as const, error: "Choose a supported plan." };
 	const authUser = await getAuthorizedUser();
+	// Receipts and billing notices go to this address, so it has to be confirmed first.
+	if (authUser.emailUnconfirmed) return { success: false as const, code: "EMAIL_CONFIRMATION_REQUIRED" as const, error: "Confirm your email first. We'll send your receipts there." };
 	const selectedProducts = Array.from(new Map(productKeys.map((entry) => (typeof entry === "string" ? [entry, { product: entry, billingCycle }] : [`${entry.product}:${entry.billingCycle}`, entry]))).values());
 	if (selectedProducts.length === 0) throw new Error("Select at least one product");
 	const limit = await tryRateLimit({ key: "billing-checkout", points: 5, duration: 300, identifier: authUser.id });

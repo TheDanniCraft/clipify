@@ -1,3 +1,6 @@
+/** How long a sign-in counts as recent enough for sensitive actions. */
+export const FRESH_SESSION_MS = 5 * 60 * 1000;
+
 export const EMAIL_OTP_POLICY = {
 	storage: "hashed",
 	expiresInSeconds: 10 * 60,

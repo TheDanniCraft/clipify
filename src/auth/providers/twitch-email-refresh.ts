@@ -3,8 +3,9 @@ import type { AuthContext, GenericEndpointContext } from "@better-auth/core";
 import { isPrimaryTwitchAccount } from "@/server/primary-twitch-account";
 import { queueIdentityEmail } from "@/server/notifications/identity-events";
 import { EMAIL_OTP_POLICY } from "../credential-policy";
+import { hasConfirmedSignInEmail } from "../confirmed-email";
+import type { Rejection, TwitchAccount } from "./twitch-sign-in";
 
-type Rejection = { error: string; errorDescription: string };
 type Store = Pick<AuthContext, "internalAdapter">;
 
 const approval = (authUserId: string) => `twitch-email-refresh:${authUserId}`;
@@ -19,13 +20,14 @@ export async function approveEmailRefresh({ internalAdapter }: Store, user: { id
  * Moves a login to the verified email of its own Twitch account, during a fresh Twitch sign-in.
  * A rejection changes nothing. Saving the user also updates the creator profile.
  */
-export async function refreshEmailFromTwitch({ context }: GenericEndpointContext, identity: { email?: unknown; emailVerified?: unknown }, twitchId: unknown, login: { userId: string }): Promise<Rejection | undefined> {
+export async function refreshEmailFromTwitch({ context }: GenericEndpointContext, twitch: TwitchAccount | null, twitchId: unknown, login: { userId: string }): Promise<Rejection | undefined> {
 	const { internalAdapter } = context;
 	if (!(await isPrimaryTwitchAccount({ userId: login.userId, providerId: "twitch", accountId: String(twitchId) }))) return { error: "twitch_account_mismatch", errorDescription: "This is not the Twitch account connected to your login." };
-	if (identity.emailVerified !== true || typeof identity.email !== "string" || !identity.email) return { error: "email_not_verified", errorDescription: "Verify your email on Twitch, then try again." };
+	if (!twitch?.verified) return { error: "email_not_verified", errorDescription: "Verify your email on Twitch, then try again." };
 
-	const email = identity.email.toLowerCase();
+	const { email } = twitch;
 	const current = await internalAdapter.findUserById(login.userId);
+	if (!hasConfirmedSignInEmail(current)) return { error: "email_refresh_expired", errorDescription: "Confirm your email first." };
 	if (current?.email.toLowerCase() === email) return { error: "email_unchanged", errorDescription: "Your Clipify email already matches Twitch." };
 	const inUse = { error: "email_in_use", errorDescription: "Another Clipify login uses this email." };
 	if (await internalAdapter.findUserByEmail(email)) return inUse;

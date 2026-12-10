@@ -1,3 +1,4 @@
+import { shownEmail } from "@/auth/placeholder-email";
 import { redirect } from "next/navigation";
 import { getAuthSession } from "@/auth/session";
 import { safeReturnPath } from "@/auth/return-url";
@@ -11,5 +12,5 @@ export default async function EditorLogin({ searchParams }: { searchParams: Prom
 	const session = oauthAuthorization ? null : await getAuthSession();
 	const landing = session && parameters.signedIn === "twitch" ? await resolveTeamSignIn(session, returnUrl) : null;
 	if (landing && "redirectTo" in landing) redirect(landing.redirectTo);
-	return <EditorSignIn returnUrl={returnUrl} signedInEmail={session?.user.email ?? null} initialWorkspaces={landing?.workspaces ?? null} twitchError={typeof parameters.error === "string" ? parameters.error : undefined} oauthAuthorization={oauthAuthorization} />;
+	return <EditorSignIn returnUrl={returnUrl} signedInEmail={shownEmail(session?.user.email) ?? session?.user.name ?? null} initialWorkspaces={landing?.workspaces ?? null} twitchError={typeof parameters.error === "string" ? parameters.error : undefined} oauthAuthorization={oauthAuthorization} />;
 }

@@ -3,7 +3,7 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { db } from "@/db/client";
-import { invitation as authInvitationTable, member as authMemberTable, organization as authOrganizationTable, organizationRole as authOrganizationRoleTable, user as authUserTable } from "@/db/auth-schema";
+import { invitation as authInvitationTable, member as authMemberTable, organization as authOrganizationTable, organizationRole as authOrganizationRoleTable } from "@/db/auth-schema";
 import { agencyAccountsTable, agencyBillingAccountsTable, agencyCreatorLinksTable, agencyLicenseAllocationsTable, auditEventsTable, creatorAccountsTable, creatorIdentityLinksTable, notificationOutboxTable, usersTable } from "@/db/schema";
 import { getAuthSession } from "@/auth/session";
 import { PERMISSIONS, STANDARD_ROLES, type Permission } from "@/auth/permissions";
@@ -11,6 +11,7 @@ import { resolveAgencyAccess } from "./access";
 import { buildAgencyAllocationGrantIntent, buildAgencyAllocationRemovalIntents } from "@/server/notifications/templates/agency-allocation";
 import { resolveBaseUrl } from "@/app/lib/baseUrl";
 import { sendPersistedInvitationEmail } from "@/auth/invitations";
+import { getConfirmedEmail } from "@/auth/confirmed-email";
 
 const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -229,11 +230,13 @@ export async function proposeDatabaseAgencyLink(input: { creatorOrganizationId: 
 }
 
 async function enqueueAgencyManagementEmail(tx: Parameters<Parameters<typeof db.transaction>[0]>[0], input: { linkId: string; agencyOrganizationId: string; creatorOrganizationId: string; authUserId: string; status: "granted" | "removed"; now: Date }) {
-	const [identity, agency, creator] = await Promise.all([tx.select({ email: authUserTable.email }).from(authUserTable).where(eq(authUserTable.id, input.authUserId)).limit(1), tx.select({ name: authOrganizationTable.name }).from(authOrganizationTable).where(eq(authOrganizationTable.id, input.agencyOrganizationId)).limit(1), tx.select({ name: authOrganizationTable.name }).from(authOrganizationTable).where(eq(authOrganizationTable.id, input.creatorOrganizationId)).limit(1)]);
-	if (!identity[0]?.email || !agency[0]?.name || !creator[0]?.name) throw new Error("AGENCY_NOTIFICATION_RECIPIENT_NOT_FOUND");
+	const [email, agency, creator] = await Promise.all([getConfirmedEmail(input.authUserId, tx), tx.select({ name: authOrganizationTable.name }).from(authOrganizationTable).where(eq(authOrganizationTable.id, input.agencyOrganizationId)).limit(1), tx.select({ name: authOrganizationTable.name }).from(authOrganizationTable).where(eq(authOrganizationTable.id, input.creatorOrganizationId)).limit(1)]);
+	if (!agency[0]?.name || !creator[0]?.name) throw new Error("AGENCY_NOTIFICATION_RECIPIENT_NOT_FOUND");
+	// A creator who only signs in with Twitch and never confirmed an address gets no email.
+	if (!email) return;
 	await tx
 		.insert(notificationOutboxTable)
-		.values({ eventType: "agency-access", recipient: identity[0].email, authorityOrganizationId: input.creatorOrganizationId, templateVersion: "identity-security-v1", locale: "en", payload: { type: "agency-access", agencyName: agency[0].name, creatorName: creator[0].name, status: input.status }, scheduledAt: input.now, dedupeKey: `agency-management:${input.linkId}:${input.status}` })
+		.values({ eventType: "agency-access", recipient: email, authorityOrganizationId: input.creatorOrganizationId, templateVersion: "identity-security-v1", locale: "en", payload: { type: "agency-access", agencyName: agency[0].name, creatorName: creator[0].name, status: input.status }, scheduledAt: input.now, dedupeKey: `agency-management:${input.linkId}:${input.status}` })
 		.onConflictDoNothing({ target: notificationOutboxTable.dedupeKey });
 }
 

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { betterAuth } from "better-auth";
 import { oAuthProxy } from "better-auth/plugins";
 import { createMcpPostgresFixture } from "./postgres";
+import { twitchUserInfo } from "./twitch-profile";
 
 type TwitchIdentity = { subject: string; email: string; verified?: boolean };
 
@@ -27,11 +28,7 @@ async function main() {
 			const provider = (await instance.$context).socialProviders.find((item) => typeof item !== "function" && item.id === "twitch");
 			assert(provider && typeof provider !== "function");
 			provider.validateAuthorizationCode = async () => ({ accessToken: "fixture-access", refreshToken: "fixture-refresh", accessTokenExpiresAt: new Date(Date.now() + 3600000), scopes: ["openid", "user:read:email"] });
-			provider.getUserInfo = async () => {
-				const name = `Twitch${identity.subject}`;
-				const verified = identity.verified !== false;
-				return { user: { name, email: identity.email, emailVerified: verified }, data: { sub: identity.subject, preferred_username: name, email: identity.email, email_verified: verified } };
-			};
+			provider.getUserInfo = async () => twitchUserInfo(provider, { ...identity, name: `Twitch${identity.subject}` });
 		}
 		const cookiesOf = (response: Response) =>
 			response.headers

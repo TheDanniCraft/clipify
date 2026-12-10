@@ -6,7 +6,8 @@ const listLinkedAccounts = jest.fn();
 const linkSocial = jest.fn();
 const notify = jest.fn();
 jest.mock("@/app/actions/account-security", () => ({ listLinkedAccounts: () => listLinkedAccounts() }));
-jest.mock("@/auth/client", () => ({ authClient: { linkSocial: (...args: unknown[]) => linkSocial(...args) } }));
+const signInSocial = jest.fn();
+jest.mock("@/auth/client", () => ({ authClient: { getSession: async () => ({ data: { user: { email: "owner@example.com", emailVerified: true } } }), linkSocial: (...args: unknown[]) => linkSocial(...args), signIn: { social: (...args: unknown[]) => signInSocial(...args) }, emailOtp: { sendVerificationOtp: jest.fn() } } }));
 jest.mock("@lib/toast", () => ({ notify: (...args: unknown[]) => notify(...args) }));
 jest.mock("@components/controlledModal", () => ({ __esModule: true, default: ({ isOpen, children }: { isOpen: boolean; children: React.ReactNode }) => (isOpen ? <div role='dialog'>{children}</div> : null) }));
 beforeEach(() => {
@@ -57,8 +58,7 @@ test("a login with Twitch shows it as connected", async () => {
 });
 
 test.each([
-	["account_already_linked_to_different_user", "It belongs to another Clipify login, so nothing was changed.", true],
-	["email_not_verified", "Verify your email address in your Twitch settings", true],
+	["account_already_linked_to_different_user", "It already has its own email on Clipify. Sign in with that email instead.", true],
 	["twitch_already_connected", "already uses another Twitch account", false],
 	["access_denied", "You canceled on Twitch", false],
 	["twitch_setup_failed", "Nothing was changed. Please try again.", false],
@@ -70,6 +70,26 @@ test.each([
 	expect(notify).toHaveBeenCalledTimes(stays ? 0 : 1);
 	expect(await screen.findByRole("button", { name: "Connect Twitch" })).toBeEnabled();
 	expect(window.location.search).toBe("");
+});
+
+test("asks for a fresh sign-in before joining another login, then reopens the dialog", async () => {
+	window.history.replaceState(null, "", "/dashboard/settings/security?twitch=failed&error=reauthentication_required");
+	const { unmount } = render(<TwitchConnection />);
+	const dialog = within(await screen.findByRole("dialog"));
+	expect(dialog.getByText("Sign in again to continue")).toBeInTheDocument();
+	expect(await dialog.findByRole("button", { name: "Send code by email" })).toBeEnabled();
+	fireEvent.click(dialog.getByRole("button", { name: "Continue with Twitch" }));
+	await waitFor(() => expect(signInSocial).toHaveBeenCalledWith(expect.objectContaining({ callbackURL: "/dashboard/settings/security?twitch=reauthenticated" })));
+	unmount();
+	window.history.replaceState(null, "", "/dashboard/settings/security?twitch=reauthenticated");
+	render(<TwitchConnection />);
+	expect(within(await screen.findByRole("dialog")).getByText("Connect Twitch?")).toBeInTheDocument();
+	expect(window.location.search).toBe("");
+});
+
+test("says the channel comes along when this Twitch account already has its own login", async () => {
+	const dialog = await openConfirmation();
+	expect(dialog.getByText(/Your channel and settings come with you/)).toBeInTheDocument();
 });
 
 test.each(["returned", "thrown"])("retries loading after a %s failure", async (mode) => {
