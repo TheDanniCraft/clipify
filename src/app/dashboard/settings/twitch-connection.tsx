@@ -11,7 +11,8 @@ import { listLinkedAccounts } from "@/app/actions/account-security";
 
 const SECURITY_PAGE = "/dashboard/settings/security";
 
-export default function TwitchConnection() {
+/** `onPrimaryAccount` reports that this login has the Twitch account its creator profile belongs to. */
+export default function TwitchConnection({ onPrimaryAccount }: { onPrimaryAccount?: () => void }) {
 	const [state, setState] = useState<"loading" | "failed" | "connected" | "available">("loading");
 	const [confirming, setConfirming] = useState(false);
 	const [pending, setPending] = useState(false);
@@ -21,11 +22,12 @@ export default function TwitchConnection() {
 	const load = useCallback(async () => {
 		try {
 			const result = await listLinkedAccounts();
+			if (result.data?.some((account) => account.isPrimary)) onPrimaryAccount?.();
 			setState(!result.data ? "failed" : result.data.some((account) => account.providerId === "twitch") ? "connected" : "available");
 		} catch {
 			setState("failed");
 		}
-	}, []);
+	}, [onPrimaryAccount]);
 
 	useEffect(() => {
 		queueMicrotask(() => void load());

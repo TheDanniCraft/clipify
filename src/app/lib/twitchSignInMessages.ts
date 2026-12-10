@@ -40,6 +40,28 @@ export function twitchConnectionMessage(error: string): TwitchMessage {
 	}
 }
 
+/** Explains why the account email was not taken over from Twitch. */
+export function emailRefreshMessage(error: string): TwitchMessage {
+	const title = "Your email was not changed";
+	switch (error) {
+		case "email_unchanged":
+			return { title: "Your email is up to date", description: "Your Clipify email already matches Twitch." };
+		case "email_not_verified":
+		case "email_not_found":
+			return { stays: true, title: "Verify your email on Twitch", description: "Verify your email address in your Twitch settings, then refresh again. Your Clipify email was not changed." };
+		case "email_in_use":
+			return { stays: true, title, description: "Another Clipify login already uses the email of your Twitch account. Use “Change email” to choose a different address." };
+		case "twitch_account_mismatch":
+			return { stays: true, title, description: "You signed in with a different Twitch account. Switch to the one connected to this login, then refresh again." };
+		case "email_refresh_expired":
+			return { title, description: "The confirmation expired. Please start again." };
+		case "access_denied":
+			return { title, description: "You canceled on Twitch." };
+		default:
+			return { title, description: "Twitch sign-in could not be completed. Please try again." };
+	}
+}
+
 export function maskedEmail(email: string) {
 	const [local, domain] = email.split("@");
 	return `${local.slice(0, 2)}${"•".repeat(Math.max(2, local.length - 2))}@${domain}`;

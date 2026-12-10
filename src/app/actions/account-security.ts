@@ -1,7 +1,9 @@
 "use server";
 
 import { headers } from "next/headers";
+import { APIError } from "better-auth/api";
 import { auth } from "@/auth/config";
+import { approveEmailRefresh } from "@/auth/providers/twitch-email-refresh";
 import { isPrimaryTwitchAccount } from "@/server/primary-twitch-account";
 
 const FRESH_SESSION_MS = 5 * 60 * 1000;
@@ -21,7 +23,7 @@ async function sessionIdentity() {
 	const requestHeaders = await headers();
 	const session = await auth.api.getSession({ headers: requestHeaders });
 	if (!session?.user.email) throw new Error("AUTHENTICATION_REQUIRED");
-	return { requestHeaders, email: session.user.email.toLowerCase() };
+	return { requestHeaders, userId: session.user.id, email: session.user.email.toLowerCase() };
 }
 
 export async function requestCurrentEmailChangeCode() {
@@ -33,6 +35,19 @@ export async function requestNewEmailChangeCode(newEmailInput: string, currentEm
 	const { requestHeaders } = await sessionIdentity();
 	const newEmail = newEmailInput.trim().toLowerCase();
 	await auth.api.requestEmailChangeEmailOTP({ headers: requestHeaders, body: { newEmail, otp: currentEmailOtp.trim() } });
+}
+
+/** Accepts the code from the current address, so the next Twitch sign-in may change the account email. */
+export async function confirmTwitchEmailRefresh(currentEmailOtp: string): Promise<{ success: boolean }> {
+	const { requestHeaders, userId, email } = await sessionIdentity();
+	try {
+		await auth.api.verifyEmailOTP({ headers: requestHeaders, body: { email, otp: String(currentEmailOtp).trim() } });
+	} catch (error) {
+		if (error instanceof APIError) return { success: false };
+		throw error;
+	}
+	await approveEmailRefresh(await auth.$context, { id: userId, email });
+	return { success: true };
 }
 
 async function revokeProviderGrant(providerId: string, accessToken: string) {
