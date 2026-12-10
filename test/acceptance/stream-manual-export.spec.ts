@@ -23,6 +23,8 @@ test("saved stream exports every filtered clip across pages after Twitch removes
 	await page.reload();
 	await expect(page.getByRole("heading", { name: "Earlier stream", exact: true })).toBeVisible();
 	await expect(page.getByRole("status", { name: "Inventory results" })).toHaveText("59 clips");
+	// The server-rendered sidebar ignores clicks until it hydrates; the launcher only shows after that.
+	await expect(page.locator('[data-tour="guide-launcher"]')).toBeVisible();
 	await page.getByRole("row", { name: "Tools", exact: true }).click();
 	const automation = page.getByText("Automations", { exact: true });
 	await expect(automation).toBeVisible();
