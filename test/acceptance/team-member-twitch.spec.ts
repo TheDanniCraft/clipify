@@ -55,7 +55,7 @@ test("a team member finds their sign-in from the login page and is told how to s
 
 	const requests = await answerTwitch(page, "sign-in/social", { error: "account_not_linked" });
 	await page.getByRole("button", { name: "Continue with Twitch", exact: true }).click();
-	await expect(page.getByRole("alert").filter({ hasText: "Connect Twitch first" })).toContainText("Sign in with an email code. Then open Sign-in & security next to your name and connect Twitch");
+	await expect(page.getByRole("alert").filter({ hasText: "This email is already in use" })).toContainText("Sign in with your email, then connect Twitch in settings. Not your email? Change it on Twitch.");
 	await expect(page).toHaveURL("/login/editor?returnUrl=%2Fdashboard%2Fplaylists&error=account_not_linked");
 	expect(requests).toEqual([expect.objectContaining({ callbackURL: "/login/editor?returnUrl=%2Fdashboard%2Fplaylists&signedIn=twitch", errorCallbackURL: "/login/editor?returnUrl=%2Fdashboard%2Fplaylists" })]);
 	await expect(page.getByRole("textbox", { name: "Email address" })).toHaveValue("");
@@ -109,7 +109,7 @@ test("an agency member connects Twitch from the sidebar after reading what it do
 		await connect.focus();
 		await page.keyboard.press("Enter");
 		const confirmation = page.getByRole("dialog", { name: "Connect Twitch?" });
-		for (const text of ["Your Pro trial starts right away.", "You get a public creator page with your Twitch name.", "Product emails are switched on. You can unsubscribe anytime.", "This Twitch account can't be disconnected afterwards."]) await expect(confirmation.getByText(text, { exact: true })).toBeVisible();
+		for (const text of ["Your Pro trial starts right away.", "You get a public creator page with your Twitch name.", "Product emails are switched on. You can unsubscribe anytime.", "Already use Clipify with this Twitch account? Your channel and settings come with you.", "This Twitch account can't be disconnected afterwards."]) await expect(confirmation.getByText(text, { exact: true })).toBeVisible();
 		await capture(page, info, "connect-confirmation");
 		await page.keyboard.press("Escape");
 		await expect(confirmation).toBeHidden();
@@ -118,7 +118,7 @@ test("an agency member connects Twitch from the sidebar after reading what it do
 		const requests = await answerTwitch(page, "link-social", answer);
 		await connect.click();
 		await confirmation.getByRole("button", { name: "Connect Twitch", exact: true }).click();
-		await expect(page.getByRole("alert").filter({ hasText: "This Twitch account is already in use" })).toBeVisible();
+		await expect(page.getByRole("alert").filter({ hasText: "This Twitch account can't be connected" })).toContainText("It already has its own email on Clipify. Sign in with that email instead.");
 		await expect(page).toHaveURL("/dashboard/settings/security");
 		expect(requests[0].additionalParams).toEqual({ force_verify: "true" });
 		await capture(page, info, "connect-account-in-use");
