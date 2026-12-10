@@ -1,4 +1,3 @@
-import "server-only";
 import { and, eq, ne } from "drizzle-orm";
 import { db, type QueryClient } from "@/db/client";
 import { user as authUsers } from "@/db/auth-schema";

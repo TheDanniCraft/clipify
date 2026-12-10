@@ -31,6 +31,11 @@ test("handles typed unavailability and an already-owned plan locally", async () 
 	expect((await GET()).headers.get("location")).toContain("billing=already-owned");
 	expect(clearCheckoutIntent).toHaveBeenCalledTimes(1);
 });
+test("asks for a confirmed email first and keeps the selection", async () => {
+	generateCheckout.mockResolvedValueOnce({ success: false, code: "EMAIL_CONFIRMATION_REQUIRED" });
+	expect((await GET()).headers.get("location")).toBe("https://clipify.us/dashboard/settings/security?confirmEmail=checkout");
+	expect(clearCheckoutIntent).not.toHaveBeenCalled();
+});
 test("requires authentication before reading or creating checkout", async () => {
 	validateAuth.mockResolvedValue(null);
 	expect((await GET()).headers.get("location")).toBe("https://clipify.us/login");

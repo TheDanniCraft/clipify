@@ -85,3 +85,13 @@ it("allows tab-local OAuth retry recovery even if a session already exists", asy
 	expect(redirect).not.toHaveBeenCalled();
 	expect(loginClient).toHaveBeenCalledWith({ returnUrl: "", oauthAuthorization: true });
 });
+
+test("a Twitch account whose email someone proved is sent to the email sign-in with its destination", async () => {
+	jest.clearAllMocks();
+	readCheckoutIntent.mockResolvedValue(null);
+	getAuthSession.mockResolvedValue(null);
+	const LoginPage = (await import("@/app/login/page")).default;
+	const html = renderToStaticMarkup(await LoginPage({ searchParams: Promise.resolve({ error: "account_not_linked", returnUrl: "/dashboard/agency" }) }));
+	expect(html).toContain("This email is already in use");
+	expect(html).toContain("/login/editor?returnUrl=%2Fdashboard%2Fagency");
+});

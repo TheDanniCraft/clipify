@@ -53,10 +53,8 @@ export default function ConfirmEmailModal({ isOpen, onClose, onConfirmed, title 
 			const result = await confirmEmailWithCode(code);
 			if (!result.success) {
 				setError(result.error);
-				if (result.code === "CODE_EXPIRED") {
-					setStep("email");
-					setCode("");
-				}
+				setCode("");
+				if (result.code === "CODE_EXPIRED") setStep("email");
 				return;
 			}
 			setStep("email");
