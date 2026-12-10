@@ -1,7 +1,9 @@
 import { reminderIsCurrent } from "./reminder-schedule";
 import { hasContinuingPro, hasContinuingBenefit } from "./access-context";
 import { grantAccessEndsAt } from "@/server/entitlements/grant-period";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
+import { findEmailOwner } from "@/auth/confirmed-email";
+import { isPlaceholderEmail } from "@/auth/placeholder-email";
 import { db } from "@/db/client";
 import { accountDeletionRequestsTable, agencyLicenseAllocationsTable, entitlementGrantsTable, billingSubscriptionsTable, usersTable } from "@/db/schema";
 import type { DeliveryRecord } from "./delivery";
@@ -178,8 +180,70 @@ const eligibilityChecks: Record<string, (record: DeliveryRecord, now: Date) => P
 	"account-lifecycle": lifecycleNoticeApplies,
 	"agency-allocation": agencyNoticeApplies,
 };
+/** The creator a notice is about, for notices that are sent to the creator's contact address. */
+async function noticeCreator(record: DeliveryRecord): Promise<string | null> {
+	if (["badge", "account-access", "pro-membership"].includes(record.event_type)) return String(record.payload.userId);
+	if (record.event_type === "entitlement")
+		return (
+			(
+				await db
+					.select({ id: entitlementGrantsTable.userId })
+					.from(entitlementGrantsTable)
+					.where(eq(entitlementGrantsTable.id, String(record.payload.grantId)))
+					.limit(1)
+			)[0]?.id ?? null
+		);
+	if (record.event_type === "billing")
+		return (
+			(
+				await db
+					.select({ id: billingSubscriptionsTable.userId })
+					.from(billingSubscriptionsTable)
+					.where(eq(billingSubscriptionsTable.id, String(record.payload.subscriptionId)))
+					.limit(1)
+			)[0]?.id ?? null
+		);
+	if (record.event_type === "agency-allocation")
+		return (
+			(
+				await db
+					.select({ id: agencyLicenseAllocationsTable.creatorId })
+					.from(agencyLicenseAllocationsTable)
+					.where(eq(agencyLicenseAllocationsTable.id, record.dedupe_key.split(":")[1]))
+					.limit(1)
+			)[0]?.id ?? null
+		);
+	return null;
+}
+
+/** Notices about Pro access and a paused account still reach an address the creator has not confirmed. */
+const UNCONFIRMED_ADDRESS_EVENTS = new Set(["entitlement", "account-access"]);
+
+/**
+ * An address that Twitch reported but nobody confirmed only gets notices the creator needs to keep using Clipify.
+ * If someone else has confirmed that address since, it is theirs and gets nothing about this creator.
+ */
+export async function recipientStillApplies(record: DeliveryRecord): Promise<boolean> {
+	if (isPlaceholderEmail(record.recipient)) return false;
+	const creatorId = await noticeCreator(record);
+	if (!creatorId) return true;
+	const [creator] = await db.select({ email: usersTable.email, unconfirmed: usersTable.emailUnconfirmed }).from(usersTable).where(eq(usersTable.id, creatorId)).limit(1);
+	if (!creator?.unconfirmed || creator.email !== record.recipient) return true;
+	if (!UNCONFIRMED_ADDRESS_EVENTS.has(record.event_type)) return false;
+	if (await findEmailOwner(record.recipient, null)) return false;
+	const [confirmedElsewhere] = await db
+		.select({ id: usersTable.id })
+		.from(usersTable)
+		.where(and(eq(usersTable.email, record.recipient), eq(usersTable.emailUnconfirmed, false)))
+		.limit(1);
+	if (confirmedElsewhere) return false;
+	if (record.event_type === "account-access") Object.assign(record.payload, { name: "", reason: "" });
+	return true;
+}
+
 export async function notificationStillApplies(record: DeliveryRecord, now: Date): Promise<boolean> {
 	if (record.payload.benefit === "runner" || record.payload.product === "runner") return false;
+	if (!(await recipientStillApplies(record))) return false;
 	const check = eligibilityChecks[record.event_type];
 	return check ? check(record, now) : true;
 }

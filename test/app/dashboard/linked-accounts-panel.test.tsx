@@ -15,7 +15,7 @@ jest.mock("@heroui/react", () => {
 	fixture.Card.Description = CardDescription;
 	return fixture;
 });
-jest.mock("@/auth/client", () => ({ authClient: { listAccounts: (...args: unknown[]) => listAccounts(...args), signIn: { social: (...args: unknown[]) => signInSocial(...args) } } }));
+jest.mock("@/auth/client", () => ({ authClient: { getSession: async () => ({ data: null }), listAccounts: (...args: unknown[]) => listAccounts(...args), signIn: { social: (...args: unknown[]) => signInSocial(...args) } } }));
 jest.mock("@/app/actions/account-security", () => ({ disconnectLinkedAccount: (...args: unknown[]) => disconnectLinkedAccount(...args), listLinkedAccounts: (...args: unknown[]) => listAccounts(...args) }));
 jest.mock("@lib/toast", () => ({ notify: (...args: unknown[]) => notify(...args) }));
 jest.mock("@components/confirmModal", () => ({

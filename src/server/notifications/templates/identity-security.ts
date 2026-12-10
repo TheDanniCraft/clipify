@@ -9,7 +9,7 @@ export type IdentitySecurityTemplateInput =
 	| { type: "welcome"; name: string }
 	| { type: "invitation"; organizationName: string; invitationUrl: string }
 	| { type: "security"; message: string; change?: never }
-	| { type: "security"; change: "passkey-added" | "passkey-removed" | "email-changed"; message?: never }
+	| { type: "security"; change: "passkey-added" | "passkey-removed" | "email-changed" | "twitch-connected"; message?: never }
 	| { type: "organization-membership"; organizationName: string; status: "joined" | "removed" }
 	| { type: "account-data-export"; downloadUrl: string; expiresAt: Date }
 	| { type: "agency-access"; agencyName: string; creatorName: string; status: "granted" | "removed" };
@@ -44,7 +44,7 @@ function invitationContent(input: Extract<IdentitySecurityTemplateInput, { type:
 }
 
 function securityContent(input: Extract<IdentitySecurityTemplateInput, { type: "security" }>): Parameters<typeof renderBrandedEmail>[0] {
-	const changes = { "passkey-added": "A passkey was added to your Clipify account.", "passkey-removed": "A passkey was removed from your Clipify account.", "email-changed": "The email address on your Clipify account was changed." };
+	const changes = { "passkey-added": "A passkey was added to your Clipify account.", "passkey-removed": "A passkey was removed from your Clipify account.", "email-changed": "The email address on your Clipify account was changed.", "twitch-connected": "A Twitch account was connected to your Clipify login. It can now be used to sign in." };
 	return { subject: "Clipify security notice", paragraphs: [input.change ? changes[input.change] : input.message], children: createElement(EmailNotice, { type: "warning", title: "Didn't make this change?" }, "Contact support right away so we can help you secure your account."), action: { label: "Contact support", url: EMAIL_SUPPORT_URL } };
 }
 

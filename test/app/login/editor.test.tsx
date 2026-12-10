@@ -5,13 +5,20 @@ import EditorLogin from "@/app/login/editor/page";
 import { authClient } from "@/auth/client";
 import { getAuthSession } from "@/auth/session";
 
+const addToast = jest.fn();
+jest.mock("@lib/toast", () => ({ notify: (...args: unknown[]) => addToast(...args) }));
 const mockRouter = { replace: jest.fn(), refresh: jest.fn() };
-jest.mock("next/navigation", () => ({ useRouter: () => mockRouter }));
+jest.mock("next/navigation", () => ({ useRouter: () => mockRouter, redirect: (path: string) => mockRedirect(path) }));
+const mockRedirect = jest.fn((path: string) => {
+	throw new Error(`REDIRECT ${path}`);
+});
+const mockResolveTeamSignIn = jest.fn();
+jest.mock("@/auth/team-sign-in", () => ({ resolveTeamSignIn: (...args: unknown[]) => mockResolveTeamSignIn(...args) }));
 jest.mock("@/auth/session", () => ({ getAuthSession: jest.fn() }));
 jest.mock("@/auth/client", () => ({
 	authClient: {
 		emailOtp: { sendVerificationOtp: jest.fn() },
-		signIn: { emailOtp: jest.fn() },
+		signIn: { emailOtp: jest.fn(), social: jest.fn() },
 		signOut: jest.fn(),
 		organization: { list: jest.fn(), setActive: jest.fn() },
 	},
@@ -26,6 +33,8 @@ jest.mock("@heroui/react", () => {
 		});
 	}
 	return {
+		Alert: Object.assign(({ children }: React.PropsWithChildren) => <div role='alert'>{children}</div>, { Indicator: () => null, Content: Container, Title: Container, Description: Container }),
+		Separator: () => null,
 		Avatar: Object.assign(Container, { Image: () => null, Fallback: Container }),
 		ListBox: Object.assign(Container, { Item: Option, ItemIndicator: () => null }),
 		Select: Object.assign(
@@ -57,6 +66,7 @@ beforeEach(() => {
 	(getAuthSession as jest.Mock).mockResolvedValue(null);
 	(authClient.emailOtp.sendVerificationOtp as jest.Mock).mockResolvedValue({ error: null });
 	(authClient.signIn.emailOtp as jest.Mock).mockResolvedValue({ error: null, data: {} });
+	(authClient.signIn.social as jest.Mock).mockResolvedValue({ error: null });
 	(authClient.organization.list as jest.Mock).mockResolvedValue({ data: [{ id: "creator-workspace", name: "Demo Creator" }], error: null });
 	(authClient.organization.setActive as jest.Mock).mockResolvedValue({ error: null });
 });
@@ -172,4 +182,96 @@ test("signed OAuth reauthentication still presents email login even with an exis
 	(getAuthSession as jest.Mock).mockResolvedValue({ user: { email: "existing@example.com" } });
 	const page = await EditorLogin({ searchParams: Promise.resolve({ client_id: "client", sig: "signed" }) });
 	expect(page.props.signedInEmail).toBeNull();
+});
+
+describe("Twitch for team members", () => {
+	const twitch = () => screen.getByRole("button", { name: "Continue with Twitch" });
+
+	test("returns to this page with the destination after success and failure", async () => {
+		render(<EditorSignIn signedInEmail={null} returnUrl='/dashboard/playlists?sort=new' />);
+		fireEvent.click(twitch());
+		const page = "/login/editor?returnUrl=%2Fdashboard%2Fplaylists%3Fsort%3Dnew";
+		await waitFor(() => expect(authClient.signIn.social).toHaveBeenCalledWith({ provider: "twitch", callbackURL: `${page}&signedIn=twitch`, errorCallbackURL: page }));
+		expect(screen.getByRole("link", { name: "Creator? Sign in with Twitch" })).toHaveAttribute("href", "/login?returnUrl=%2Fdashboard%2Fplaylists%3Fsort%3Dnew");
+	});
+
+	test("explains the email code first when an email login exists, without showing an address", () => {
+		render(<EditorSignIn signedInEmail={null} returnUrl='/dashboard' twitchError='account_not_linked' />);
+		expect(screen.getByRole("alert")).toHaveTextContent("Sign in with your email, then connect Twitch in settings. Not your email? Change it on Twitch.");
+		expect(screen.getByLabelText("Email address")).toHaveValue("");
+		expect(document.body).not.toHaveTextContent("@");
+	});
+
+	test("keeps the email code step for an invitation Twitch has not verified on the page", () => {
+		render(<EditorSignIn signedInEmail={null} returnUrl='/dashboard' twitchError='email_not_verified' />);
+		expect(screen.getByRole("alert")).toHaveTextContent("Twitch hasn't verified this email yet, so continue with an email code.");
+		expect(addToast).not.toHaveBeenCalled();
+	});
+
+	test.each([
+		["access_denied", "Twitch sign-in was canceled"],
+		["anything_else", "Twitch sign-in could not be completed"],
+	])("reports %s in a toast and keeps the email code available", (error, title) => {
+		render(<EditorSignIn signedInEmail={null} returnUrl='/dashboard' twitchError={error} />);
+		expect(addToast).toHaveBeenCalledWith(expect.objectContaining({ title }));
+		expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+		expect(screen.getByRole("button", { name: "Send sign-in code" })).toBeEnabled();
+	});
+
+	test.each(["returned", "thrown"])("allows retry after a %s start failure", async (mode) => {
+		const social = authClient.signIn.social as jest.Mock;
+		if (mode === "thrown") social.mockRejectedValueOnce(new Error("network"));
+		else social.mockResolvedValueOnce({ error: { message: "denied" } });
+		render(<EditorSignIn signedInEmail={null} returnUrl='/dashboard' />);
+		fireEvent.click(twitch());
+		expect(await screen.findByRole("alert")).toHaveTextContent("could not be started");
+		expect(twitch()).toBeEnabled();
+	});
+
+	test("keeps a signed app request in this tab", async () => {
+		window.history.replaceState({}, "", "/login/editor?client_id=client&sig=signed");
+		try {
+			render(<EditorSignIn signedInEmail={null} returnUrl='/dashboard' oauthAuthorization />);
+			fireEvent.click(twitch());
+			await waitFor(() => expect(authClient.signIn.social).toHaveBeenCalledWith({ provider: "twitch", callbackURL: "/dashboard", errorCallbackURL: expect.stringMatching(/^\/login\/editor\?oauthRetry=[0-9a-f-]{36}$/) }));
+		} finally {
+			window.history.replaceState({}, "", "/");
+		}
+	});
+
+	test("an expired app request is not continued", async () => {
+		window.history.replaceState({}, "", "/login/editor?oauthRetry=12345678-1234-1234-1234-123456789012");
+		sessionStorage.clear();
+		try {
+			render(<EditorSignIn signedInEmail={null} returnUrl='/dashboard' oauthAuthorization />);
+			fireEvent.click(twitch());
+			expect(await screen.findByRole("alert")).toHaveTextContent("This sign-in request expired");
+			fireEvent.click(screen.getByRole("link", { name: "Creator? Sign in with Twitch" }));
+			expect(screen.getByRole("alert")).toHaveTextContent("This sign-in request expired");
+			expect(authClient.signIn.social).not.toHaveBeenCalled();
+		} finally {
+			window.history.replaceState({}, "", "/");
+		}
+	});
+
+	test("a finished Twitch sign-in opens the resolved destination", async () => {
+		(getAuthSession as jest.Mock).mockResolvedValue({ user: { email: "member@example.com" }, session: {} });
+		mockResolveTeamSignIn.mockResolvedValue({ redirectTo: "/dashboard/agency" });
+		await expect(EditorLogin({ searchParams: Promise.resolve({ signedIn: "twitch" }) })).rejects.toThrow("REDIRECT /dashboard/agency");
+	});
+
+	test("a finished Twitch sign-in without a team workspace open offers the choice", async () => {
+		(getAuthSession as jest.Mock).mockResolvedValue({ user: { email: "member@example.com" }, session: {} });
+		mockResolveTeamSignIn.mockResolvedValue({
+			workspaces: [
+				{ id: "own", name: "Own" },
+				{ id: "team", name: "Team" },
+			],
+		});
+		render(await EditorLogin({ searchParams: Promise.resolve({ signedIn: "twitch" }) }));
+		fireEvent.change(screen.getByRole("combobox", { name: "Workspace" }), { target: { value: "team" } });
+		fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+		await waitFor(() => expect(authClient.organization.setActive).toHaveBeenCalledWith({ organizationId: "team" }));
+		expect(authClient.organization.list).not.toHaveBeenCalled();
+	});
 });

@@ -8,8 +8,10 @@ import { redirect } from "next/navigation";
 import { readCheckoutIntent } from "@/server/checkoutIntent";
 import { legalDocumentRoutes } from "@lib/legal/documents";
 import LoginClient from "./LoginClient";
+import EmailInUseNote from "./EmailInUseNote";
 import { getAuthSession } from "@/auth/session";
 import { safeReturnPath } from "@/auth/return-url";
+import { workspaceHome } from "@/auth/workspace-landing";
 
 export const metadata: Metadata = {
 	title: "Sign in with Twitch | Clipify",
@@ -33,12 +35,13 @@ export default async function Login({ searchParams }: { searchParams: Promise<{ 
 	// validateAuth resolves the same session first, so one lookup answers both; a signed-out visitor needs no second read.
 	const signedIn = process.env.E2E_TEST_MODE === "true" ? await validateAuth() : await getAuthSession();
 	if (!oauthAuthorization && signedIn) {
-		redirect(returnDestination || "/dashboard");
+		const activeOrganizationId = "session" in signedIn ? (signedIn.session as { activeOrganizationId?: string | null }).activeOrganizationId : null;
+		redirect(await workspaceHome(activeOrganizationId, returnDestination));
 	}
 
 	return (
 		<>
-			<ErrorToast error={error as string} errorCode={errorCode as string} />
+			{error === "account_not_linked" ? null : <ErrorToast error={error as string} errorCode={errorCode as string} />}
 
 			<main className='flex min-h-svh items-center justify-center bg-background px-6 py-12 pb-48 sm:pb-12'>
 				<div className='w-full max-w-sm text-center'>
@@ -48,6 +51,7 @@ export default async function Login({ searchParams }: { searchParams: Promise<{ 
 					</Link>
 					<h1 className='text-3xl font-semibold tracking-tight'>{oauthAuthorization ? "Connect your account" : checkoutIntent ? "Your Pro plan is selected" : "Sign in to Clipify"}</h1>
 					<p className='mt-3 leading-relaxed text-muted'>{oauthAuthorization ? "Sign in with Twitch to review this app’s requested access." : checkoutIntent ? "Sign in with Twitch to continue to checkout. Your billing selection is saved." : "Use your Twitch account. New here? We’ll create your Clipify account when you connect."}</p>
+					{error === "account_not_linked" ? <EmailInUseNote href={ru ? `/login/editor?returnUrl=${encodeURIComponent(ru)}` : "/login/editor"} /> : null}
 					<div className='mt-8'>
 						<LoginClient returnUrl={returnDestination} oauthAuthorization={oauthAuthorization} />
 					</div>

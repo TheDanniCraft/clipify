@@ -64,6 +64,7 @@ describe("proxy", () => {
 
 		await expect(proxy(dashboardRequest)).resolves.toEqual({ kind: "redirect", url: "https://clipify.us/dashboard/agency" });
 		await expect(proxy(agencyRequest)).resolves.toEqual({ kind: "next" });
+		for (const pathname of ["/dashboard/settings/security", "/dashboard/settings/team"]) await expect(proxy({ nextUrl: { pathname }, url: `https://clipify.us${pathname}` } as unknown as Parameters<typeof proxy>[0])).resolves.toEqual({ kind: "next" });
 	});
 
 	it("requires valid decoded token for admin routes", async () => {

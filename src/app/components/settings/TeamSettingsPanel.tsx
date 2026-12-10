@@ -1,4 +1,5 @@
 "use client";
+import { shownEmail } from "@/auth/placeholder-email";
 import { trackProductEvent } from "@lib/analytics";
 
 import LocalizedDate from "@components/localizedDate";
@@ -203,7 +204,7 @@ export default function TeamSettingsPanel({ embedded = false }: { embedded?: boo
 				router.push("/logout");
 				return;
 			}
-			setUser({ id: identitySession.data.user.id, username: identitySession.data.user.name.trim() || identitySession.data.user.email, avatar: identitySession.data.user.image ?? undefined });
+			setUser({ id: identitySession.data.user.id, username: identitySession.data.user.name.trim() || (shownEmail(identitySession.data.user.email) ?? ""), avatar: identitySession.data.user.image ?? undefined });
 		}
 		void validateUser();
 		return () => {
@@ -482,13 +483,13 @@ export default function TeamSettingsPanel({ embedded = false }: { embedded?: boo
 									const isOwner = member.role.split(",").includes("owner");
 									const isCurrentMember = member.user.id === identitySession.data?.user.id;
 									return (
-										<Table.Row key={member.id} id={member.id} textValue={member.user.name || member.user.email}>
+										<Table.Row key={member.id} id={member.id} textValue={member.user.name || shownEmail(member.user.email) || ""}>
 											<Table.Cell>
 												<div className='flex items-center gap-3'>
-													<DashboardUserAvatar username={member.user.name || member.user.email} avatar='' />
+													<DashboardUserAvatar username={member.user.name || shownEmail(member.user.email) || ""} avatar='' />
 													<div className='min-w-0'>
-														<p className='truncate font-medium'>{member.user.name || member.user.email}</p>
-														<p className='truncate text-sm text-muted'>{member.user.email}</p>
+														<p className='truncate font-medium'>{member.user.name || shownEmail(member.user.email) || ""}</p>
+														<p className='truncate text-sm text-muted'>{shownEmail(member.user.email)}</p>
 													</div>
 												</div>
 											</Table.Cell>

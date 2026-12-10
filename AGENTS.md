@@ -170,6 +170,8 @@ Add advanced Runner ingest settings
 - The `Generate Migrations` workflow owns ordinary migration generation after a
   completed pull request lands on `master`. It generates one migration from the
   final schema diff.
+- Tests may generate a throwaway migration into a temporary folder; committed
+  files under `drizzle/` stay the workflow's job after merge.
 - Development and preview databases are synchronized only by an explicit
   operator-run `bun run db:push` through Infisical. Preview container startup
   must never run `drizzle-kit push`, `drizzle-kit migrate`, or any equivalent

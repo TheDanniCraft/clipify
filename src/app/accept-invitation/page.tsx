@@ -6,8 +6,8 @@ import InvitationAcceptance from "./invitation-acceptance";
 
 export const dynamic = "force-dynamic";
 
-export default async function AcceptInvitationPage({ searchParams }: { searchParams: Promise<{ invitationId?: string | string[] }> }) {
-	const invitationId = (await searchParams).invitationId;
+export default async function AcceptInvitationPage({ searchParams }: { searchParams: Promise<{ invitationId?: string | string[]; error?: string | string[] }> }) {
+	const { invitationId, error } = await searchParams;
 	const id = typeof invitationId === "string" ? invitationId : "";
 	const rows = id
 		? await db
@@ -22,6 +22,7 @@ export default async function AcceptInvitationPage({ searchParams }: { searchPar
 
 	return (
 		<InvitationAcceptance
+			twitchError={typeof error === "string" ? error : undefined}
 			invitation={
 				preview
 					? {

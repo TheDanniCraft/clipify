@@ -7,12 +7,18 @@ import { resolve } from "node:path";
 import { migrate as migrateToCheckpoint } from "drizzle-orm/node-postgres/migrator";
 import { runMcpProbe } from "../../support/mcp/probe";
 import { createMcpPostgresFixture } from "../../support/mcp/postgres";
+import { createThrowawayMigrations } from "../../support/throwaway-migrations";
 
 jest.setTimeout(90_000);
 
 describe("Better Auth hooks own Clipify creator setup", () => {
 	let fixture: Awaited<ReturnType<typeof createMcpPostgresFixture>>;
+	let migrations: ReturnType<typeof createThrowawayMigrations>;
 	const savedDatabaseUrl = process.env.DATABASE_URL;
+	beforeAll(() => {
+		migrations = createThrowawayMigrations();
+	});
+	afterAll(() => migrations?.remove());
 	beforeEach(async () => {
 		fixture = await createMcpPostgresFixture({ empty: true });
 		process.env.DATABASE_URL = fixture.url;
@@ -24,7 +30,7 @@ describe("Better Auth hooks own Clipify creator setup", () => {
 		await fixture?.close();
 	});
 	function migrate() {
-		return execFileSync(process.execPath, [resolve("scripts/run-migrations.mjs")], { env: { ...process.env, DATABASE_URL: fixture.url }, encoding: "utf8", timeout: 30_000 });
+		return execFileSync(process.execPath, [migrations.script], { env: { ...process.env, DATABASE_URL: fixture.url }, encoding: "utf8", timeout: 30_000 });
 	}
 	function probe(id: string, mode?: string) {
 		return runMcpProbe("auth-onboarding-probe", [`${id}@example.invalid`, id, ...(mode ? [mode] : [])], 60_000);
@@ -33,13 +39,13 @@ describe("Better Auth hooks own Clipify creator setup", () => {
 		await fixture.close();
 		fixture = await createMcpPostgresFixture({ empty: true });
 		process.env.DATABASE_URL = fixture.url;
-		const journal = JSON.parse(readFileSync("drizzle/meta/_journal.json", "utf8"));
+		const journal = JSON.parse(readFileSync(resolve(migrations.folder, "meta/_journal.json"), "utf8"));
 		const entries = journal.entries.filter((entry: { idx: number }) => entry.idx <= index);
 		const checkpoint = mkdtempSync(resolve(tmpdir(), "clipify-runner-upgrade-"));
 		try {
 			mkdirSync(resolve(checkpoint, "meta"));
 			writeFileSync(resolve(checkpoint, "meta/_journal.json"), JSON.stringify({ ...journal, entries }));
-			for (const entry of entries) copyFileSync(resolve("drizzle", `${entry.tag}.sql`), resolve(checkpoint, `${entry.tag}.sql`));
+			for (const entry of entries) copyFileSync(resolve(migrations.folder, `${entry.tag}.sql`), resolve(checkpoint, `${entry.tag}.sql`));
 			await migrateToCheckpoint(fixture.db, { migrationsFolder: checkpoint });
 		} finally {
 			rmSync(checkpoint, { recursive: true, force: true });
@@ -182,14 +188,14 @@ describe("Better Auth hooks own Clipify creator setup", () => {
 		await fixture.close();
 		fixture = await createMcpPostgresFixture({ empty: true });
 		process.env.DATABASE_URL = fixture.url;
-		const journal = JSON.parse(readFileSync("drizzle/meta/_journal.json", "utf8"));
+		const journal = JSON.parse(readFileSync(resolve(migrations.folder, "meta/_journal.json"), "utf8"));
 		const entry = journal.entries.find((entry: { tag: string }) => entry.tag === "0031_remove_auth_onboarding_triggers");
 		const previous = journal.entries.filter((item: { when: number }) => item.when < entry.when);
 		const checkpoint = mkdtempSync(resolve(tmpdir(), "clipify-onboarding-migrations-"));
 		try {
 			mkdirSync(resolve(checkpoint, "meta"));
 			writeFileSync(resolve(checkpoint, "meta/_journal.json"), JSON.stringify({ ...journal, entries: previous }));
-			for (const item of previous) copyFileSync(resolve("drizzle", `${item.tag}.sql`), resolve(checkpoint, `${item.tag}.sql`));
+			for (const item of previous) copyFileSync(resolve(migrations.folder, `${item.tag}.sql`), resolve(checkpoint, `${item.tag}.sql`));
 			await migrateToCheckpoint(fixture.db, { migrationsFolder: checkpoint });
 		} finally {
 			rmSync(checkpoint, { recursive: true, force: true });
