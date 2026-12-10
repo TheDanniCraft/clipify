@@ -3,7 +3,7 @@ import { seedCreatorLibrary } from "../support/creator-library";
 import { unzipSync, strFromU8 } from "fflate";
 import { readFile } from "node:fs/promises";
 import type { Page, APIRequestContext } from "@playwright/test";
-import { openMobileNavigation } from "../support/mobile-navigation";
+import { openMobileNavigation, waitForMobileNavigation } from "../support/mobile-navigation";
 import { captureInTheme } from "../support/theme";
 const theme = "light";
 async function setup({ page, request, tourWorld }: { page: Page; request: APIRequestContext; tourWorld: TourWorld }, mode?: string) {
@@ -18,7 +18,7 @@ async function setup({ page, request, tourWorld }: { page: Page; request: APIReq
 	await Promise.all([page.waitForEvent("load"), consent.click()]);
 	await expect(consent).not.toBeVisible();
 	const mobile = (page.viewportSize()?.width ?? 1280) < 768;
-	if (mobile) await page.getByRole("button", { name: "Toggle navigation", exact: true }).click();
+	if (mobile) await openMobileNavigation(page);
 	await expect(page.locator('[data-tour="guide-launcher"]')).toBeVisible();
 	if (mobile) await page.keyboard.press("Escape");
 	await page.getByRole("button", { name: "Apply filters", exact: true }).click();
@@ -357,7 +357,7 @@ for (const width of [390, 1280])
 		await setup({ page, request, tourWorld });
 		const heading = page.getByRole("heading", { name: "Clip Inventory", exact: true });
 		const before = await heading.boundingBox();
-		if (width === 390) await page.getByRole("button", { name: "Toggle navigation", exact: true }).click();
+		if (width === 390) await openMobileNavigation(page);
 		await page.getByRole("button", { name: "Report a problem", exact: true }).click();
 		const dialog = page.getByRole("dialog", { name: "Report a problem", exact: true });
 		await expect(dialog).toBeVisible();
@@ -379,11 +379,11 @@ test("Mobile Settings sidebar preserves drafts and guided navigation", { tag: "@
 	const title = page.getByRole("textbox", { name: "Preview title", exact: true });
 	await title.fill("Keep this creator draft");
 	const timeOrigin = await page.evaluate(() => performance.timeOrigin);
-	await page.getByRole("button", { name: "Toggle navigation", exact: true }).click();
+	await openMobileNavigation(page);
 	await page.locator('[data-slot="sidebar-mobile"] [data-tour="settings-team-tab"]').click();
 	await expect(page).toHaveURL(/tab=team/);
 	await expect(page.getByRole("dialog", { name: "Unsaved Changes", exact: true })).toHaveCount(0);
-	await page.getByRole("button", { name: "Toggle navigation", exact: true }).click();
+	await openMobileNavigation(page);
 	await page.locator('[data-slot="sidebar-mobile"] [data-tour="guide-launcher"]').click();
 	const chapter = page.getByRole("region", { name: "Your Clipify guide", exact: true }).getByRole("button", { name: /^Explore Clipify/ });
 	if ((await chapter.getAttribute("aria-expanded")) !== "true") await chapter.click();
@@ -391,12 +391,13 @@ test("Mobile Settings sidebar preserves drafts and guided navigation", { tag: "@
 	await expect(page.locator(".driver-popover-title")).toHaveText("Choose Connections");
 	const connections = page.locator('[data-slot="sidebar-mobile"] [data-tour="settings-connections-tab"]');
 	await expect(connections).toBeVisible();
+	await waitForMobileNavigation(page);
 	await connections.click();
 	await expect(page.locator(".driver-popover-title")).toHaveText("Connected AI apps");
 	await expect(page.locator(".driver-popover")).toHaveCSS("opacity", "1");
 	await page.screenshot({ path: info.outputPath("mobile-settings-guide.png"), fullPage: true, animations: "disabled" });
 	await page.getByRole("button", { name: "Pause guide", exact: true }).click();
-	await page.getByRole("button", { name: "Toggle navigation", exact: true }).click();
+	await openMobileNavigation(page);
 	await page.locator('[data-slot="sidebar-mobile"] [data-tour="settings-creator-tab"]').click();
 	await expect(title).toHaveValue("Keep this creator draft");
 	expect(await page.evaluate(() => performance.timeOrigin)).toBe(timeOrigin);

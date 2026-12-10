@@ -1,7 +1,7 @@
 import { test, expect } from "../bdd/support/user-tour";
 import { seedCreatorLibrary } from "../support/creator-library";
 import { defaultProgress, guideContentKey } from "../../src/app/lib/userTour";
-import { openMobileNavigation } from "../support/mobile-navigation";
+import { openMobileNavigation, waitForMobileNavigation } from "../support/mobile-navigation";
 import { captureInTheme } from "../support/theme";
 const theme = "light";
 
@@ -49,7 +49,7 @@ for (const width of [390, 1440])
 			if (!page.url().endsWith(path)) {
 				const destination = page.locator(`[data-guide-navigation][data-tour="${target}"]:visible`);
 				await expect(destination).toBeVisible();
-				if (width === 390) await expect(page.locator('[data-slot="sidebar-mobile"]')).toBeVisible();
+				if (width === 390) await waitForMobileNavigation(page);
 				await destination.click();
 			}
 			await expect(page).toHaveURL(new RegExp(`${path}$`));

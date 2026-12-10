@@ -661,6 +661,31 @@ it.each(["streams-tab", "clips-tab", "clip-layouts-tab", "overlays-tab"])("owns 
 	expect(highlight).toHaveBeenCalledWith(expect.objectContaining({ element: screen.getByRole("button", { name: "Destination" }) }));
 });
 
+it("waits for the mobile drawer to finish entering before scrolling and highlighting its target", async () => {
+	const scrollIntoView = jest.fn();
+	render(
+		<section role='dialog' aria-modal='true' data-testid='sheet' data-entering='true'>
+			<div data-slot='sidebar-mobile'>
+				<button
+					data-guide-navigation
+					data-tour='clips-tab'
+					ref={(node) => {
+						if (node) node.scrollIntoView = scrollIntoView;
+					}}
+				>
+					Destination
+				</button>
+			</div>
+			<Spotlight step={{ ...step, target: "clips-tab" }} onPause={jest.fn()} onMissing={jest.fn()} onNext={jest.fn()} />
+		</section>,
+	);
+	expect(scrollIntoView).not.toHaveBeenCalled();
+	expect(highlight).not.toHaveBeenCalled();
+	await act(async () => screen.getByTestId("sheet").removeAttribute("data-entering"));
+	expect(scrollIntoView).toHaveBeenCalledTimes(1);
+	expect(highlight).toHaveBeenCalledWith(expect.objectContaining({ element: screen.getByRole("button", { name: "Destination" }) }));
+});
+
 it("closes the mobile navigation before highlighting page content outside its focus scope", () => {
 	const close = jest.fn();
 	render(
