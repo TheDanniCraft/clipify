@@ -119,17 +119,18 @@ export function roleScore(key: RoleKey, { value }: { value: number }, format: Re
 	const count = (one: string, many: string) => `${format.number(Math.round(value))} ${Math.round(value) === 1 ? one : many}`;
 	switch (key) {
 		case "never-alone":
-			return `${format.number(value)}% of days`;
+			// A digit more, because the first places are often this close.
+			return `${format.decimal(value)}% of days`;
 		case "main-character":
 			return count("title", "titles");
 		case "trigger-happy":
 		case "rookie":
 			return count("clip", "clips");
 		case "sharpshooter":
-			return count("view", "views");
+			return `${format.number(value)} ${value === 1 ? "view" : "views"}`;
 		case "storyteller":
 		case "short-and-sweet":
-			return count("second", "seconds");
+			return `${format.decimal(value)} seconds`;
 		case "night-owl":
 		case "early-bird":
 			return format.clock(value);

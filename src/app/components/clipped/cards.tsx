@@ -193,20 +193,31 @@ function Concentration({ card }: { card: CardOf<"concentration"> }) {
 		) : (
 			"Ten clips carried the year"
 		);
-	const rest = card.views * (1 - card.share);
+	const top = card.topViews.reduce((total, views) => total + views, 0);
+	const rest = card.views - top;
 	return (
-		<Frame title={title} lead={`Your ten most watched clips made ${format.percent(card.share)} of ${format.number(card.views)} views. The other ${format.number(card.clips - card.topViews.length)} clips did the rest.`}>
-			<div className='space-y-3'>
-				<div className='flex h-32 w-full items-end gap-px overflow-hidden rounded-xl md:h-56 md:gap-0.5' role='img' aria-label={`The top ten clips made ${format.percent(card.share)} of all views`}>
-					{card.topViews.map((views, index) => (
-						<span key={index} className={`h-full min-w-0.5 bg-accent ${styles.column}`} style={{ flex: `${views} 0 0`, "--at": `${concentrationTiming.start + index * concentrationTiming.perClip}ms` } as CSSProperties} />
-					))}
-					<span className={`h-full bg-[var(--bar)] ${styles.spread}`} style={{ flex: `${rest} 0 0`, animationDelay: `${concentrationTiming.start + card.topViews.length * concentrationTiming.perClip}ms`, animationDuration: `${concentrationTiming.rest}ms` }} />
-				</div>
-				<div className={`flex justify-between gap-4 text-muted ${styles.rise}`} style={step(10)}>
-					<span>Top ten clips</span>
-					<span>Every other clip</span>
-				</div>
+		<Frame title={title} lead={`All your clips together got ${format.number(card.views)} views.`}>
+			<div className='space-y-8'>
+				{[
+					{ label: "Your ten most watched clips", views: top, isTop: true },
+					{ label: `The other ${format.number(card.clips - card.topViews.length)} clips`, views: rest, isTop: false },
+				].map((row, index) => (
+					<div key={row.label} className='space-y-3'>
+						<div className={`flex flex-wrap items-baseline justify-between gap-x-4 ${styles.rise}`} style={step(index * 2 + 2)}>
+							<p className='text-lg font-semibold md:text-xl'>{row.label}</p>
+							<p className='text-lg text-muted tabular-nums md:text-xl'>
+								<span className='font-semibold text-foreground'>{format.percent(row.views / card.views)}</span>, {format.number(row.views)} views
+							</p>
+						</div>
+						<div className='flex h-14 gap-0.5 overflow-hidden rounded-lg md:h-20' style={{ width: `${Math.max(1, (row.views / Math.max(top, rest)) * 100)}%` }}>
+							{row.isTop ? (
+								card.topViews.map((views, place) => <span key={place} className={`h-full min-w-0.5 bg-accent ${styles.column}`} style={{ flex: `${views} 0 0`, "--at": `${concentrationTiming.start + place * concentrationTiming.perClip}ms` } as CSSProperties} />)
+							) : (
+								<span className={`h-full w-full bg-[var(--bar)] ${styles.spread}`} style={{ animationDelay: `${concentrationTiming.start + card.topViews.length * concentrationTiming.perClip}ms`, animationDuration: `${concentrationTiming.rest}ms` }} />
+							)}
+						</div>
+					</div>
+				))}
 			</div>
 		</Frame>
 	);
@@ -308,7 +319,7 @@ export default function RecapSlide({ card, recap, playback, quiz }: { quiz: Quiz
 		case "warm-up":
 			return <WarmUp card={card} />;
 		case "highlights":
-			return <Highlights card={card} />;
+			return <Highlights card={card} recap={recap} />;
 		case "quiet-half-hour":
 			return <QuietHalfHour card={card} />;
 		case "rush-hour":

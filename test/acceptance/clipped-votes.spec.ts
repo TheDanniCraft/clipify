@@ -54,7 +54,7 @@ test("The creator's votes follow them to their phone, and their team waits for t
 	const dialog = page.getByRole("dialog", { name: "Lock in your votes?" });
 	await page.route("**/recap", (route) => (route.request().method() === "POST" ? route.abort() : route.continue()));
 	await dialog.getByRole("button", { name: "Lock in" }).click();
-	await expect(dialog.getByRole("alert")).toHaveText("That didn't save. Try again.");
+	await expect(dialog.getByRole("alert")).toHaveText("That didn't save. Try again or reload the page, your votes will still be here.");
 	for (const theme of ["light", "dark"] as const) await captureInTheme(page, info, theme, "save-failed");
 	await page.unroute("**/recap");
 	await dialog.getByRole("button", { name: "Lock in" }).click();

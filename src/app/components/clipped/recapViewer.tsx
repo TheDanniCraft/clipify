@@ -6,10 +6,10 @@ import { IconChevronDown, IconChevronLeft, IconChevronRight, IconLock, IconPlaye
 import Logo from "@components/logo";
 import type { Answers, CardOf, ClippedRecap } from "@lib/clipped/types";
 import RecapSlide from "./cards";
-import { awardOf, awardSlide, chapters, slideTitle, type SlideId } from "./format";
+import { awardOf, awardSlide, chapters, slideTitle, voteFor, type SlideId } from "./format";
 import { isGuessable } from "./awards";
 import ConfirmModal from "../confirmModal";
-import { useAnswers, type AccountVotes } from "./useAnswers";
+import { useAnswers, useDraft, type AccountVotes } from "./useAnswers";
 import ShareCard from "./shareCard";
 import { awardDuration, cardDuration } from "./timing";
 import type { RecapSharing } from "./recapLink";
@@ -73,8 +73,10 @@ export default function RecapViewer({ recap, resolveClip, sharing, account, home
 	const award = awards?.roles.find((role) => role.key === awardOf(slide));
 	const card = award || slide === "winners" ? awards : recap.cards.find((item) => item.id === slide);
 	const duration = award ? awardDuration(award.ranking.length) : card ? cardDuration(card) : 0;
-	// Votes wait here until they are locked in, so a look at an earlier card does not lose them.
-	const [votes, setVotes] = useState<Answers>({});
+	// Votes wait here until they are locked in, so a look at an earlier card or a reload does not lose them.
+	const [draft, setVotes] = useDraft(`clipped-draft:${recap.creator.id}:${recap.year}`);
+	// New clips can change who is nominated between two visits.
+	const votes = useMemo(() => Object.fromEntries(Object.entries(draft).filter(([key, vote]) => awards?.roles.some((role) => role.key === key && role.options.some((names) => voteFor(names) === vote)))) as Answers, [draft, awards]);
 	const [isConfirming, setIsConfirming] = useState(false);
 	const [isSaving, setIsSaving] = useState(false);
 	const [saveFailed, setSaveFailed] = useState(false);
@@ -289,7 +291,7 @@ export default function RecapViewer({ recap, resolveClip, sharing, account, home
 						{voteCount ? `You voted on ${voteCount} of ${awards?.roles.length} awards. You can't change or add votes after this.` : "You will see the winners right away and can't vote on them anymore."}
 						{saveFailed ? (
 							<p role='alert' className='mt-3 text-sm text-danger'>
-								That didn&apos;t save. Try again.
+								That didn&apos;t save. Try again or reload the page, your votes will still be here.
 							</p>
 						) : null}
 					</>

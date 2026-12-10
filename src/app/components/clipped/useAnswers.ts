@@ -38,3 +38,26 @@ export function useAnswers(recap: ClippedRecap, account?: AccountVotes) {
 	);
 	return [answers, lockIn] as const;
 }
+
+/** Votes that are not locked in yet. They outlive a reload, which a page needs when Clipify was updated while it was open. */
+export function useDraft(key: string) {
+	const [draft, setDraft] = useState<Answers>(() => {
+		try {
+			return (JSON.parse(sessionStorage.getItem(key) ?? "null") as Answers | null) ?? {};
+		} catch {
+			return {};
+		}
+	});
+	const save = useCallback(
+		(next: Answers) => {
+			setDraft(next);
+			try {
+				sessionStorage.setItem(key, JSON.stringify(next));
+			} catch {
+				// Without storage the votes last until the page closes.
+			}
+		},
+		[key],
+	);
+	return [draft, save] as const;
+}

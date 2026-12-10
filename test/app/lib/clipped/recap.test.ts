@@ -49,16 +49,21 @@ describe("Clipped recap", () => {
 
 	it("uses stream positions even when only the latest streams were saved", () => {
 		const saved = (days: number) => card(build([...spread(100), ...Array.from({ length: 15 }, (_, index) => clip(new Date(Date.UTC(2026, 10, 1 + (index % days), 20, index * 3)).toISOString(), { vodOffset: 7200 + index }))]).cards, "warm-up");
-		expect(saved(3)).toMatchObject({ total: 15, earlyClips: 0 });
+		expect(saved(3)).toMatchObject({ total: 15, clips: 115, earlyClips: 0 });
 		expect(saved(1)).toBeUndefined();
 	});
 
 	it("finds the nights that stood out and keeps them apart", () => {
-		const loud = (index: number) => ({ 10: 500, 12: 400, 80: 300 })[index] ?? 5;
-		const found = card(build(spread(90, (index) => ({ views: loud(index), title: `clip ${index}` }))).cards, "highlights");
+		// A single clip that went viral does not make a big night. Many clips do.
+		const nights = spread(90, (index) => ({ views: index === 40 ? 5000 : 5, title: `clip ${index}` }));
+		const more = [10, 10, 10, 12, 12, 80].map((index, extra) => ({ ...nights[index], id: `extra-${extra}`, views: 1 }));
+		const found = card(build([...nights, ...more]).cards, "highlights");
 		expect(found?.nights).toHaveLength(90);
-		expect(found?.nights[10]).toMatchObject({ clips: 1, lines: [500] });
-		expect(found?.peaks.slice(0, 2).map((peak) => peak.title)).toEqual(["clip 10", "clip 80"]);
+		expect(found?.nights[10]).toMatchObject({ clips: 4 });
+		expect(found?.peaks.slice(0, 2).map(({ title, clips }) => [title, clips])).toEqual([
+			["clip 10", 4],
+			["clip 80", 2],
+		]);
 		expect(card(build(Array.from({ length: 20 }, (_, index) => clip(`2026-03-03T20:${10 + index}:00Z`))).cards, "highlights")).toBeUndefined();
 	});
 
@@ -93,9 +98,6 @@ describe("Clipped recap", () => {
 
 	it("keeps every card in the time limit, also for a channel with hundreds of regulars", () => {
 		const { cards } = buildClippedRecap({ clips: createSampleClips(2026, 25), creator: SAMPLE_CREATOR, timeZone: SAMPLE_TIME_ZONE, year: 2026, games: SAMPLE_GAMES });
-		const { unit, nights } = card(cards, "highlights")!;
-		expect(unit).toBeGreaterThan(1);
-		for (const night of nights) expect(night.lines).toHaveLength(Math.ceil(night.clips / unit));
 		const crew = card(cards, "core-crew")!;
 		expect(crew.people).toBeGreaterThan(200);
 		expect(crew.names).toHaveLength(200);

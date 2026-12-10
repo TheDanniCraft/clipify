@@ -1,14 +1,14 @@
 "use client";
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { memo, useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import { IconPlayerPlayFilled, IconToolsKitchen2 } from "@tabler/icons-react";
 import LocalizedDate from "@components/localizedDate";
 import type { CardOf, ClippedRecap } from "@lib/clipped/types";
+import ClipPile, { type FallingClip } from "./clipPile";
 import ClipStage, { type ClipPlayback } from "./clipStage";
 import { useRecapFormat } from "./format";
 import { usePlayback } from "@/app/hooks/usePlayback";
 import { ClipFeed, ClipToast, Frame, Later, Person, Reveal, Strong, step } from "./parts";
 import { highlightsTiming, momentMarks, noobTiming, quietTiming, rushTiming, warmUpSweep, warmUpTiming, yearTiming } from "./timing";
-import Waveform from "./waveform";
 import styles from "./clipped.module.css";
 
 const DAY_MS = 86_400_000;
@@ -17,8 +17,8 @@ const DAY_MS = 86_400_000;
 const scatter = (index: number, salt: number) => (Math.sin(index * 12.9898 + salt * 78.233) * 43758.5453) % 1;
 const { start: YEAR_START, length: YEAR_LENGTH, flight: FLIGHT } = yearTiming;
 
-/** Every day with clips has one flying in. Its day lights up when it lands, and the total counts along. */
-export function Year({ card, recap }: { card: CardOf<"year">; recap: ClippedRecap }) {
+/** It never changes after it was drawn: all movement is CSS, while the number above counts on its own. */
+const Calendar = memo(function Calendar({ card, recap, days }: { card: CardOf<"year">; recap: ClippedRecap; days: string[] }) {
 	const format = useRecapFormat();
 	const weeks = useMemo(() => {
 		const first = Date.parse(recap.from);
@@ -31,19 +31,58 @@ export function Year({ card, recap }: { card: CardOf<"year">; recap: ClippedReca
 			}),
 		);
 	}, [recap.from, recap.to]);
-	const days = useMemo(() => Object.keys(card.days).sort(), [card.days]);
-	const order = useMemo(() => new Map(days.map((day, index) => [day, index])), [days]);
+	const order = new Map(days.map((day, index) => [day, index]));
+	const gap = YEAR_LENGTH / days.length;
+	const busiest = Math.max(...Object.values(card.days));
+	return (
+		<div role='img' aria-label={`A calendar of ${recap.year} with ${days.length} days that have clips`} className={`grid w-full grid-cols-[repeat(27,minmax(0,1fr))] gap-x-[3px] gap-y-4 md:auto-cols-fr md:grid-flow-col md:grid-cols-none md:gap-1`}>
+			{weeks.map((week, column) => {
+				const month = week.find((day) => day?.endsWith("-01"));
+				return (
+					<div key={column} className='grid content-start gap-[3px] md:gap-1'>
+						<span className='h-5 w-0 whitespace-nowrap text-xs text-muted md:h-7 md:text-sm'>{month ? format.month(month) : null}</span>
+						{week.map((day, row) => {
+							const index = day ? order.get(day) : undefined;
+							if (!day || index === undefined) return <span key={row} className={`aspect-square rounded-[2px] md:rounded-sm ${day ? "bg-default" : ""}`} />;
+							const title = card.titles[day];
+							const variables = { "--land": `${Math.round(YEAR_START + FLIGHT + index * gap)}ms`, "--flight": `${FLIGHT}ms`, "--dx": `${Math.round(scatter(index, 1) * (column > 40 ? 16 : 30) - (column > 40 ? 14 : 0))}vw`, "--dy": `${Math.round(30 + Math.abs(scatter(index, 2)) * 22)}vh`, "--turn": `${Math.round(scatter(index, 3) * 24)}deg`, "--lit": `color-mix(in oklab, var(--accent) ${35 + Math.round((card.days[day] / busiest) * 65)}%, var(--default))` } as CSSProperties;
+							return (
+								<span key={row} className='relative aspect-square' style={variables}>
+									<span className={`absolute inset-0 rounded-[2px] md:rounded-sm ${styles.day}`} />
+
+									<span aria-hidden='true' className={`absolute left-1/2 top-1/2 z-10 flex h-9 w-max max-w-40 items-center gap-2 rounded-lg bg-accent px-3 text-accent-foreground md:h-11 md:max-w-60 md:px-4 ${styles.flyer}`}>
+										<IconPlayerPlayFilled className='size-4 shrink-0' />
+										<span className='truncate text-sm font-semibold md:text-base'>{title}</span>
+									</span>
+								</span>
+							);
+						})}
+					</div>
+				);
+			})}
+		</div>
+	);
+});
+
+function ClipCount({ card, days }: { card: CardOf<"year">; days: string[] }) {
+	const format = useRecapFormat();
 	const gap = YEAR_LENGTH / days.length;
 	const landed = usePlayback(days.length, gap, YEAR_START + FLIGHT - gap);
-	const busiest = Math.max(...Object.values(card.days));
-	const counted = days.slice(0, landed).reduce((total, day) => total + card.days[day], 0);
+	return format.number(days.slice(0, landed).reduce((total, day) => total + card.days[day], 0));
+}
+
+/** Every day with clips has one flying in. Its day lights up when it lands, and the total counts along. */
+export function Year({ card, recap }: { card: CardOf<"year">; recap: ClippedRecap }) {
+	const format = useRecapFormat();
+	const days = useMemo(() => Object.keys(card.days).sort(), [card.days]);
+	const isOver = usePlayback(1, 1, YEAR_START + FLIGHT + YEAR_LENGTH) === 1;
 	return (
 		<Frame
 			title={
 				<>
 					<Strong>
 						<span className='tabular-nums' aria-hidden='true'>
-							{format.number(counted)}
+							<ClipCount card={card} days={days} />
 						</span>
 						<span className='sr-only'>{format.number(card.clips)}</span> {card.clips === 1 ? "clip" : "clips"}
 					</Strong>{" "}
@@ -56,30 +95,8 @@ export function Year({ card, recap }: { card: CardOf<"year">; recap: ClippedReca
 				</>
 			}
 		>
-			<div data-flying={landed < days.length || undefined} role='img' aria-label={`A calendar of ${recap.year} with ${days.length} days that have clips`} className={`grid w-full grid-cols-[repeat(27,minmax(0,1fr))] gap-x-[3px] gap-y-4 md:auto-cols-fr md:grid-flow-col md:grid-cols-none md:gap-1`}>
-				{weeks.map((week, column) => {
-					const month = week.find((day) => day?.endsWith("-01"));
-					return (
-						<div key={column} className='grid content-start gap-[3px] md:gap-1'>
-							<span className='h-5 w-0 whitespace-nowrap text-xs text-muted md:h-7 md:text-sm'>{month ? format.month(month) : null}</span>
-							{week.map((day, row) => {
-								const index = day ? order.get(day) : undefined;
-								if (!day || index === undefined) return <span key={row} className={`aspect-square rounded-[2px] md:rounded-sm ${day ? "bg-default" : ""}`} />;
-								const title = card.titles[day];
-								const variables = { "--land": `${Math.round(YEAR_START + FLIGHT + index * gap)}ms`, "--flight": `${FLIGHT}ms`, "--dx": `${Math.round(scatter(index, 1) * (column > 40 ? 16 : 30) - (column > 40 ? 14 : 0))}vw`, "--dy": `${Math.round(30 + Math.abs(scatter(index, 2)) * 22)}vh`, "--turn": `${Math.round(scatter(index, 3) * 24)}deg`, "--lit": `color-mix(in oklab, var(--accent) ${35 + Math.round((card.days[day] / busiest) * 65)}%, var(--default))` } as CSSProperties;
-								return (
-									<span key={row} className='relative aspect-square' style={variables}>
-										<span className={`absolute inset-0 rounded-[2px] md:rounded-sm ${styles.day}`} />
-										<span aria-hidden='true' className={`absolute left-1/2 top-1/2 z-10 flex h-9 w-max max-w-40 items-center gap-2 rounded-lg bg-accent px-3 text-accent-foreground md:h-11 md:max-w-60 md:px-4 ${styles.flyer}`}>
-											<IconPlayerPlayFilled className='size-4 shrink-0' />
-											<span className='truncate text-sm font-semibold md:text-base'>{title}</span>
-										</span>
-									</span>
-								);
-							})}
-						</div>
-					);
-				})}
+			<div data-flying={isOver ? undefined : true}>
+				<Calendar card={card} recap={recap} days={days} />
 			</div>
 		</Frame>
 	);
@@ -135,6 +152,8 @@ export function WarmUp({ card }: { card: CardOf<"warm-up"> }) {
 	const standing = usePlayback(bins.length, perBar, start);
 	const played = usePlayback(steps, tick, warmUpSweep(bins.length));
 	const position = (bins.length * played) / steps;
+	// Twitch only tells the stream time of clips whose stream was still online.
+	const known = card.total < card.clips ? `For ${format.number(card.total)} of your ${format.number(card.clips)} clips we know how far into the stream they were made. Half of those came` : `Half of your ${format.number(card.total)} clips came`;
 	const early = card.earlyClips ? `Only ${format.number(card.earlyClips)} came` : "Not a single one came";
 	return (
 		<Frame
@@ -146,9 +165,18 @@ export function WarmUp({ card }: { card: CardOf<"warm-up"> }) {
 					</Reveal>
 				</>
 			}
-			lead={<Later isReady={position >= to}>{`Half of your ${format.number(card.total)} clips were made between ${format.offset(from * 1800)} and ${format.offset(to * 1800)} into a stream.${card.earlyClips / card.total < 0.1 ? ` ${early} in the first 30 minutes.` : ""}`}</Later>}
+			lead={<Later isReady={position >= to}>{`${known} between ${format.offset(from * 1800)} and ${format.offset(to * 1800)} into a stream.${card.earlyClips / card.total < 0.1 ? ` ${early} in the first 30 minutes.` : ""}`}</Later>}
 		>
-			<Bars seek={played / steps} label='Clips by time since the stream started' readout={<Readout isLive={played < steps}>{uptime(position * 1800)}</Readout>} bars={bins.map((count, index) => ({ key: index, count, accent: index >= from && index < to, grown: index < standing, tick: index % 2 ? undefined : `${index / 2} h` }))}>
+			<Bars
+				seek={played / steps}
+				label='Clips by time since the stream started'
+				readout={
+					<div className='max-md:pb-6'>
+						<Readout isLive={played < steps}>{uptime(position * 1800)}</Readout>
+					</div>
+				}
+				bars={bins.map((count, index) => ({ key: index, count, accent: index >= from && index < to, grown: index < standing, tick: index % 2 ? undefined : `${index / 2} h` }))}
+			>
 				{position > from ? (
 					<span className='absolute bottom-6 top-0 -z-10 rounded-t-xl bg-accent-soft' style={{ left: `${(from / bins.length) * 100}%`, width: `${((Math.min(position, to) - from) / bins.length) * 100}%` }}>
 						{position >= to ? <span className={`absolute bottom-full left-0 whitespace-nowrap pb-1 font-semibold text-accent-soft-foreground ${styles.pop}`}>Clip time</span> : null}
@@ -159,108 +187,91 @@ export function WarmUp({ card }: { card: CardOf<"warm-up"> }) {
 	);
 }
 
-const { run: RUN, hold: HOLD, settle: SETTLE, rewind: REWIND } = highlightsTiming;
-/** Narrower than this and single clips could not be told apart. Longer tracks scroll instead. */
-const LINE = 5;
+const { run: RUN, hold: HOLD, settle: SETTLE, tick: TICK, start: START } = highlightsTiming;
+/** The day or two that a year has on top belong to the last one. */
+const WEEKS = 52;
+
+type HighlightStop = { peak: CardOf<"highlights">["peaks"][number]; week: number };
 
 /**
- * The year plays back clip by clip, like the sound track in an editor. It stops for a moment at
- * the top clip of the loudest nights, and in the end it goes back to the loudest of them.
+ * Every clip of the year drops in, in the order they were made, and piles up in its week. That
+ * stops for a moment at the nights that stood out and ends on the biggest of them.
  */
-export function Highlights({ card }: { card: CardOf<"highlights"> }) {
-	const format = useRecapFormat();
-	const { unit, peaks, feed } = card;
-	const [top] = peaks;
-	const { nights, lines, stops } = useMemo(() => {
-		const ends = card.nights.reduce<number[]>((all, night) => [...all, (all.at(-1) ?? 0) + night.lines.length], []);
-		const nights = card.nights.map((night, index) => ({ ...night, start: ends[index] - night.lines.length }));
-		const total = ends.at(-1)!;
-		const stops = card.peaks.map((peak) => ({ peak, index: nights.find((night) => night.day === peak.day)!.start + peak.line })).sort((a, b) => a.index - b.index);
-		// Loudness is logarithmic: one clip that went viral does not flatten all the others.
-		const loudness = nights.flatMap((night) => night.lines).map((views) => Math.log1p(views));
-		const sorted = [...loudness].sort((a, b) => a - b);
-		const quietest = sorted[Math.floor(sorted.length * 0.05)];
-		const range = sorted.at(-1)! - quietest;
-		const lines = loudness.map((value, index) => ({
-			height: 0.08 + 0.78 * (range ? Math.max(0, (value - quietest) / range) : 1),
-			isPeak: stops.some((stop) => stop.index === index),
-			at: ((index + 1) / total) * RUN + HOLD * stops.filter((stop) => stop.index < index).length,
-		}));
-		return { nights, lines, stops };
-	}, [card]);
+export function Highlights({ card, recap }: { card: CardOf<"highlights">; recap: ClippedRecap }) {
+	const { weeks, stops, clips } = useMemo(() => {
+		const first = Date.parse(recap.from);
+		const weekOf = (day: string) => Math.min(WEEKS - 1, Math.floor((Date.parse(day) - first) / (7 * DAY_MS)));
+		const stops: HighlightStop[] = card.peaks.map((peak) => ({ peak, week: weekOf(peak.day) })).sort((a, b) => a.week - b.week);
+		const waited = (week: number) => HOLD * stops.filter((stop) => stop.week < week).length;
+		const weeks = Array.from({ length: WEEKS }, (_, week) => {
+			const days = Array.from({ length: 7 }, (_, day) => new Date(first + (week * 7 + day) * DAY_MS).toISOString().slice(0, 10));
+			return { last: week === WEEKS - 1 ? recap.to : days[6], month: days.find((day) => day.endsWith("-01")), clips: 0, at: ((week + 1) / WEEKS) * RUN + waited(week) };
+		});
+		for (const night of card.nights) weeks[weekOf(night.day)].clips += night.clips;
+		const peaks = new Set(card.peaks.map((peak) => peak.day));
+		const placed = weeks.map(() => 0);
+		const clips = card.nights.flatMap((night) => {
+			const week = weekOf(night.day);
+			const isPeak = peaks.has(night.day);
+			return Array.from({ length: night.clips }, () => ({ column: week, isPeak, at: START + TICK * (waited(week) + ((week + ++placed[week] / weeks[week].clips) / WEEKS) * RUN) }));
+		});
+		return { weeks, stops, clips };
+	}, [card, recap.from, recap.to]);
 	const end = RUN + HOLD * stops.length + SETTLE;
-	const played = usePlayback(end + REWIND, highlightsTiming.tick, highlightsTiming.start);
-	const isOver = played === end + REWIND;
+	const played = usePlayback(end, TICK, START);
+	const reached = weeks.findLastIndex((week) => week.at <= played) + 1;
+	const shown = played === end ? stops.find(({ peak }) => peak === card.peaks[0]) : stops.findLast(({ week }) => week < reached);
+	return <HighlightsAt card={card} weeks={weeks} clips={clips} reached={reached} shown={shown} />;
+}
 
-	const track = useRef<HTMLDivElement>(null);
-	const [width, setWidth] = useState(0);
-	useEffect(() => {
-		if (!track.current) return;
-		const observer = new ResizeObserver(([{ contentRect }]) => setWidth(contentRect.width));
-		observer.observe(track.current);
-		return () => observer.disconnect();
-	}, []);
-	const pitch = Math.max(LINE, width / lines.length);
-	const scrollTo = (x: number) => Math.min(Math.max(0, x), lines.length * pitch - width);
-
-	// Each stop the playhead has reached takes HOLD steps out of its run.
-	let head = Math.min(played, end);
-	for (const { index } of stops) {
-		const stop = ((index + 1) / lines.length) * RUN;
-		if (head > stop) head = Math.max(stop, head - HOLD);
-	}
-	const topIndex = stops.find(({ peak }) => peak === top)!.index;
-	const back = Math.max(0, played - end) / REWIND;
-	const running = scrollTo(Math.min(1, head / RUN) * lines.length * pitch - width * 0.6);
-	const offset = running + (scrollTo((topIndex + 0.5) * pitch - width / 2) - running) * back * back * (3 - 2 * back);
-
-	const reached = lines.findLastIndex((line) => line.at <= played) + 1;
-	const today = nights.findLast((night) => night.start < reached) ?? nights[0];
-	const counted = nights.reduce((total, night) => total + Math.min(night.clips, Math.max(0, reached - night.start) * unit), 0);
-	const shown = played > end ? stops.find(({ peak }) => peak === top) : stops.findLast(({ index }) => index < reached);
-	const x = shown ? (shown.index + 0.5) * pitch - offset : 0;
+/** Only draws again when another week is in. The clock above ticks far more often. */
+const HighlightsAt = memo(function HighlightsAt({ card, weeks, clips, reached, shown }: { card: CardOf<"highlights">; weeks: { last: string; month?: string; clips: number }[]; clips: FallingClip[]; reached: number; shown?: HighlightStop }) {
+	const format = useRecapFormat();
+	const [top] = card.peaks;
+	const counted = weeks.slice(0, reached).reduce((total, week) => total + week.clips, 0);
+	const until = weeks[reached - 1]?.last ?? "";
+	const x = shown ? ((shown.week + 0.5) / WEEKS) * 100 : 0;
 	return (
 		<Frame
 			title={
 				<>
 					Your biggest night was{" "}
-					<Reveal isReady={topIndex < reached} hint={format.date(top.day).replace(/\d/g, "?")}>
+					<Reveal isReady={Boolean(until) && top.day <= until} hint={format.date(top.day).replace(/\d/g, "?")}>
 						<LocalizedDate value={top.day} timeZone='UTC' />
 					</Reveal>
 				</>
 			}
-			lead={`Every line is ${unit === 1 ? "one clip" : `${format.number(unit)} clips`}, in the order they were made. The more views, the louder it gets.`}
-			aside={<ClipFeed className={`h-40 lg:h-64 ${styles.feed}`} clips={feed.filter((clip) => reached && clip.day <= today.day).map((clip) => ({ id: clip.id, title: clip.title, detail: clip.clipperName }))} />}
+			lead='Every block is one clip, stacked by week. Your biggest nights are purple.'
+			aside={<ClipFeed className={`h-40 lg:h-64 ${styles.feed}`} clips={card.feed.filter((clip) => clip.day <= until).map((clip) => ({ id: clip.id, title: clip.title, detail: clip.clipperName }))} />}
 		>
-			<div className='space-y-3'>
-				<div aria-hidden='true' className='flex items-baseline justify-between gap-4 text-2xl font-semibold tabular-nums'>
-					<LocalizedDate value={isOver ? top.day : today.day} timeZone='UTC' />
-					<span>
-						{format.number(counted)} {counted === 1 ? "clip" : "clips"}
-					</span>
+			<div className='space-y-2'>
+				<Readout>
+					{format.number(counted)} {counted === 1 ? "clip" : "clips"}
+				</Readout>
+				<div className='h-52 md:h-64'>
+					<ClipPile clips={clips} columns={WEEKS} label={`${format.number(clips.length)} clips, stacked by week. The biggest night had ${format.number(top.clips)}.`} />
 				</div>
-				<div role='img' aria-label={`${nights.length} nights with clips. The biggest had ${top.clips} clips and ${top.views} views.`} className='h-40 overflow-hidden rounded-2xl bg-default md:h-56'>
-					<div ref={track} className='size-full'>
-						<Waveform lines={lines} played={played} settle={SETTLE} offset={offset} pitch={pitch} width={width} />
-					</div>
+				<div aria-hidden='true' className='flex h-5 text-xs text-muted md:text-sm'>
+					{weeks.map((week) => (
+						<span key={week.last} className='w-0 flex-1 whitespace-nowrap'>
+							{week.month ? format.month(week.month) : null}
+						</span>
+					))}
 				</div>
-				<div aria-hidden='true' className='relative h-14 overflow-x-clip'>
-					{shown && width && x >= 0 && x <= width ? (
-						<div key={shown.index} className={styles.pop}>
-							<span className='absolute -top-2 h-3 w-0.5 -translate-x-1/2 rounded-full bg-foreground' style={{ left: x }} />
-							<div className={`absolute top-2 max-w-[70%] ${x > width / 2 ? "text-right" : ""}`} style={x > width / 2 ? { right: Math.max(0, width - x - 8) } : { left: Math.max(0, x - 8) }}>
-								<p className='truncate text-lg font-semibold leading-snug'>{shown.peak.title}</p>
-								<p className='truncate text-sm text-muted tabular-nums'>
-									{format.number(shown.peak.clips)} {shown.peak.clips === 1 ? "clip" : "clips"} that night, {format.number(shown.peak.views)} {shown.peak.views === 1 ? "view" : "views"}
-								</p>
-							</div>
+				<div className='relative h-14 overflow-x-clip'>
+					{shown ? (
+						<div key={shown.week} className={`absolute top-1 max-w-[80%] ${x > 50 ? "text-right" : ""} ${styles.pop}`} style={x > 50 ? { right: `${100 - x}%` } : { left: `${x}%` }}>
+							<p className='truncate text-lg font-semibold leading-snug tabular-nums'>
+								<LocalizedDate value={shown.peak.day} timeZone='UTC' />, {format.number(shown.peak.clips)} {shown.peak.clips === 1 ? "clip" : "clips"}
+							</p>
+							<p className='truncate text-sm text-muted'>Most watched: {shown.peak.title}</p>
 						</div>
 					) : null}
 				</div>
 			</div>
 		</Frame>
 	);
-}
+});
 
 /** The clock walks through the evening and stops for a moment where the clips stop. */
 export function QuietHalfHour({ card }: { card: CardOf<"quiet-half-hour"> }) {

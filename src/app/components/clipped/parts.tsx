@@ -51,7 +51,8 @@ export function Frame({ title, lead, aside, children }: { title: ReactNode; lead
 export function ClipFeed({ clips, landing = 420, className = "" }: { landing?: number; clips: { id: string; title: ReactNode; detail: ReactNode }[]; className?: string }) {
 	return (
 		<ul aria-hidden='true' className={`pointer-events-none flex flex-col justify-end overflow-hidden ${className}`} style={{ "--landing": `${landing}ms` } as CSSProperties}>
-			{clips.map((clip) => (
+			{/* Older ones have already left past the top edge. */}
+			{clips.slice(-12).map((clip) => (
 				<li key={clip.id} className='shrink-0'>
 					<ClipToast title={clip.title} detail={clip.detail} />
 				</li>

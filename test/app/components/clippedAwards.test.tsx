@@ -46,6 +46,7 @@ const vote = () => act(async () => void fireEvent.click(within(screen.getByRole(
 
 beforeEach(() => {
 	localStorage.clear();
+	sessionStorage.clear();
 	window.location.hash = "#roles";
 	window.matchMedia = jest.fn().mockReturnValue({ matches: true, addEventListener: jest.fn(), removeEventListener: jest.fn() });
 	global.ResizeObserver = class {
@@ -149,6 +150,12 @@ describe("Clipped awards", () => {
 		expect(heading()).toBe("Who wins your awards?");
 	});
 
+	it("keeps open votes after a reload, until they are locked in", async () => {
+		sessionStorage.setItem(`clipped-draft:${recap.creator.id}:${recap.year}`, JSON.stringify({ sharpshooter: shooter.names[0], rookie: "someone who is not nominated" }));
+		open({ votes: null, save: jest.fn(async (votes: Answers) => votes) });
+		expect(await screen.findByText(/^1 of \d+ voted$/)).toBeTruthy();
+	});
+
 	it("saves the creator's votes in their account instead of the browser", async () => {
 		const save = jest.fn(async (votes: Answers) => votes);
 		open({ votes: null, save });
@@ -178,7 +185,7 @@ describe("Clipped awards", () => {
 		await press("Lock in");
 		for (let attempt = 0; attempt < 2; attempt++) {
 			await press("Lock in");
-			expect(screen.getByRole("alert").textContent).toBe("That didn't save. Try again.");
+			expect(screen.getByRole("alert").textContent).toBe("That didn't save. Try again or reload the page, your votes will still be here.");
 			expect(heading()).toBe("Who wins your awards?");
 		}
 		await press("Lock in");

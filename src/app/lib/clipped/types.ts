@@ -43,10 +43,10 @@ export type RecapCard =
 	| { id: "year"; clips: number; clippers: number; streamDays: number; firstTimers: number; days: Record<string, number>; titles: Record<string, string> }
 	| { id: "first-year"; clips: number; firstClip: RecapClipRef }
 	| { id: "growth"; clips: [number, number]; clippers: [number, number] }
-	/** Clips per half hour of stream time. Half of them or more fall into the bins `from` up to, but not including, `to`. */
-	| { id: "warm-up"; from: number; to: number; earlyClips: number; total: number; bins: number[] }
-	/** Every night with clips, and the nights that stood out. `lines` holds the views of each clip; on very busy channels one line stands for `unit` clips and has the views of the best one. `line` is the most watched one of a peak night. */
-	| { id: "highlights"; unit: number; nights: { day: string; clips: number; lines: number[] }[]; peaks: { day: string; clips: number; views: number; title: string; line: number }[]; feed: (Pick<RecapClip, "id" | "title" | "clipperName"> & { day: string })[] }
+	/** Clips per half hour of stream time. Half of them or more fall into the bins `from` up to, but not including, `to`. `total` counts the clips with a known stream time, out of all `clips`. */
+	| { id: "warm-up"; from: number; to: number; earlyClips: number; total: number; clips: number; bins: number[] }
+	/** Every night with clips, and up to three that stood out, biggest first. `title` belongs to the most watched clip of that night. */
+	| { id: "highlights"; nights: { day: string; clips: number }[]; peaks: { day: string; clips: number; views: number; title: string }[]; feed: (Pick<RecapClip, "id" | "title" | "clipperName"> & { day: string })[] }
 	| { id: "quiet-half-hour"; minute: number; count: number; before: number; after: number; weekdays: number[]; daysWithClip: number; streamDays: number; bins: ClockBin[] }
 	| { id: "rush-hour"; minute: number; count: number; bins: ClockBin[] }
 	/** All seven weekdays, Monday first. `perDay` is 0 for a weekday without clips. */

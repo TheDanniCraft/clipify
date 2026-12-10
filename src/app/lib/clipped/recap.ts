@@ -175,19 +175,16 @@ function warmUp(clips: Placed[]): RecapCard | null {
 	});
 	const busiest = best(spans, (span) => span.clipsInside / counted - (span.to - span.from))!;
 	// Clips from the start on are not a surprise worth a card.
-	return busiest.from < 2 ? null : { id: "warm-up", from: busiest.from, to: busiest.to, earlyClips: bins[0], total: counted, bins };
+	return busiest.from < 2 ? null : { id: "warm-up", from: busiest.from, to: busiest.to, earlyClips: bins[0], total: counted, clips: clips.length, bins };
 }
 
-/** Every night with clips, one line per clip. A night scores one point per clip and one per view. Peaks have to stand apart, or they would describe the same week. */
+/** The nights with the most clips; the more watched one wins between equal nights. Peaks have to stand apart, or they would describe the same week. */
 function highlights(clips: Placed[]): RecapCard | null {
-	// More lines than this would race past too fast to see.
-	const unit = Math.ceil(clips.length / 800);
-	const loudness = (group: Placed[]) => Array.from({ length: Math.ceil(group.length / unit) }, (_, line) => Math.max(...group.slice(line * unit, (line + 1) * unit).map((clip) => clip.views)));
-	const nights = [...groupBy(clips, (clip) => clip.day)].map(([day, group]) => ({ day, clips: group.length, lines: loudness(group), views: sum(group.map((clip) => clip.views)), title: best(group, (clip) => clip.views)!.title })).map((night) => ({ ...night, score: night.clips + night.views }));
+	const nights = [...groupBy(clips, (clip) => clip.day)].map(([day, group]) => ({ day, clips: group.length, views: sum(group.map((clip) => clip.views)), title: best(group, (clip) => clip.views)!.title }));
 	if (nights.length < 8) return null;
 	const peaks: typeof nights = [];
-	for (const night of [...nights].sort((a, b) => b.score - a.score || a.day.localeCompare(b.day))) if (peaks.length < 3 && peaks.every((peak) => Math.abs(Date.parse(peak.day) - Date.parse(night.day)) > 60 * DAY_MS)) peaks.push(night);
-	return { id: "highlights", unit, nights: nights.map(({ day, clips, lines }) => ({ day, clips, lines })), peaks: peaks.map(({ day, clips, views, title, lines }) => ({ day, clips, views, title, line: lines.indexOf(Math.max(...lines)) })), feed: sampleEvenly(clips, 24).map(({ id, title, clipperName, day }) => ({ id, title, clipperName, day })) };
+	for (const night of [...nights].sort((a, b) => b.clips - a.clips || b.views - a.views || a.day.localeCompare(b.day))) if (peaks.length < 3 && peaks.every((peak) => Math.abs(Date.parse(peak.day) - Date.parse(night.day)) > 60 * DAY_MS)) peaks.push(night);
+	return { id: "highlights", nights: nights.map(({ day, clips }) => ({ day, clips })), peaks, feed: sampleEvenly(clips, 24).map(({ id, title, clipperName, day }) => ({ id, title, clipperName, day })) };
 }
 
 function categories(clips: Placed[], games: RecapGames) {
@@ -330,7 +327,7 @@ function communityRoles(community: Placed[], earlier: Placed[], creatorName: str
 		frequent.slice(index + 1).flatMap((b) => {
 			const shared = [...a.days].filter((day) => b.days.has(day)).length;
 			// Out of all days either of them clipped, or the two busiest viewers would win every year.
-			return shared >= 5 ? [{ holders: [a, b], value: Math.round((100 * shared) / (a.days.size + b.days.size - shared)), total: shared }] : [];
+			return shared >= 5 ? [{ holders: [a, b], value: Math.round((1000 * shared) / (a.days.size + b.days.size - shared)) / 10, total: shared }] : [];
 		}),
 	);
 	pairs.sort((a, b) => b.value - a.value || b.total - a.total);
