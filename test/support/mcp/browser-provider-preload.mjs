@@ -10,6 +10,12 @@ const nativeFetch = globalThis.fetch.bind(globalThis);
 globalThis.fetch = async (input, init) => {
 	const url = new URL(input instanceof Request ? input.url : String(input));
 	if (url.href === "https://accounts.google.com/.well-known/openid-configuration") return Response.json(googleDiscovery);
+	// Nothing leaves the machine. Only the email confirmation journey gets its mail accepted.
+	if (url.origin === "https://mail.example.invalid") {
+		const { to } = JSON.parse(String(init?.body ?? "{}"));
+		const accepted = /^reported\.[a-f0-9-]{36}@example\.invalid$/.test(String(to));
+		return accepted ? Response.json({ emailId: "isolated-browser-mail" }) : Response.json({ error: { code: "BAD_REQUEST", message: "Mail is not delivered in browser tests" } }, { status: 400 });
+	}
 	const ids = url.searchParams.getAll("id");
 	if (url.origin !== "https://api.twitch.tv" || url.pathname !== "/helix/clips" || ids.length !== 1 || !/^SdkBrowser_[a-f0-9-]{36}$/.test(ids[0])) return nativeFetch(input, init);
 	const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined));

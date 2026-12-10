@@ -15,7 +15,7 @@ describe("account security actions", () => {
 	beforeEach(() => {
 		jest.clearAllMocks();
 		jest.mocked(isPrimaryTwitchAccount).mockResolvedValue(false);
-		auth.api.getSession.mockResolvedValue({ user: { id: "identity", email: "Current@Example.com" }, session: { createdAt: new Date() } });
+		auth.api.getSession.mockResolvedValue({ user: { id: "identity", email: "Current@Example.com", emailVerified: true }, session: { createdAt: new Date() } });
 		auth.api.listUserAccounts.mockResolvedValue([
 			{ id: "google-account", providerId: "google" },
 			{ id: "twitch-account", providerId: "twitch" },
@@ -48,6 +48,13 @@ describe("account security actions", () => {
 		auth.api.verifyEmailOTP.mockRejectedValueOnce(new Error("offline"));
 		await expect(confirmTwitchEmailRefresh("000000")).rejects.toThrow("offline");
 		expect(mockApprove).not.toHaveBeenCalled();
+	});
+	it("lets a login without a confirmed email confirm one instead of changing it", async () => {
+		auth.api.getSession.mockResolvedValue({ user: { id: "identity", email: "twitch-42@unconfirmed.invalid", emailVerified: false }, session: { createdAt: new Date() } });
+		await expect(requestCurrentEmailChangeCode()).rejects.toThrow("EMAIL_CONFIRMATION_REQUIRED");
+		await expect(requestNewEmailChangeCode("new@example.com", "123456")).rejects.toThrow("EMAIL_CONFIRMATION_REQUIRED");
+		await expect(confirmTwitchEmailRefresh("123456")).rejects.toThrow("EMAIL_CONFIRMATION_REQUIRED");
+		expect(auth.api.sendVerificationOTP).not.toHaveBeenCalled();
 	});
 	it("requires a signed-in identity before requesting codes", async () => {
 		auth.api.getSession.mockResolvedValue(null);

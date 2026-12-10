@@ -115,7 +115,7 @@ test("expired account purge deletes only its creator and queues the final email 
 	const { organization, user, member } = await import("@/db/auth-schema");
 	const { creatorAccountsTable, creatorIdentityLinksTable, accountDeletionRequestsTable } = await import("@/db/schema");
 	const { purgeDueDatabaseAccounts } = await import("@/server/account-lifecycle/database-purge");
-	await fixture.db.insert(user).values({ id: "shared-identity", name: "Alex", email: "verified@example.test" });
+	await fixture.db.insert(user).values({ id: "shared-identity", name: "Alex", email: "verified@example.test", emailVerified: true });
 	await fixture.db.insert(organization).values([
 		{ id: "delete-org", name: "Creator", slug: "delete-org", createdAt: startsAt },
 		{ id: "keep-org", name: "Agency", slug: "keep-org", createdAt: startsAt },

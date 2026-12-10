@@ -33,6 +33,9 @@ function browserProviderEnvironment(environment = process.env, nodeOptions = "")
 		RATE_LIMIT_HASH_SECRET: "clipify-e2e-rate-limit-secret-not-for-production",
 		TWITCH_CLIENT_ID: "isolated-browser-client",
 		TWITCH_CLIENT_SECRET: "isolated-browser-client-secret",
+		USESEND_API_KEY: "isolated-browser-mail-key",
+		USESEND_BASE_URL: "https://mail.example.invalid",
+		USESEND_TRANSACTIONAL_FROM: "Clipify <no-reply@example.invalid>",
 		NODE_OPTIONS: `${nodeOptions} --import=${pathToFileURL(join(__dirname, "runner-presentation-provider-preload.mjs")).href} --import=${pathToFileURL(join(__dirname, "browser-provider-preload.mjs")).href}`.trim(),
 	};
 }

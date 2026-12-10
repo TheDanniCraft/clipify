@@ -1,3 +1,4 @@
+import { shownEmail } from "@/auth/placeholder-email";
 import { verifyOAuthQueryParams } from "@better-auth/oauth-provider";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
@@ -55,7 +56,7 @@ export default async function McpConsentPage({ searchParams }: { searchParams: P
 			if (!response.ok || typeof result?.url !== "string") return { error: "Sign-in could not be completed. Start again from the app." };
 			return { callbackUrl: result.url, authorized: accept };
 		}
-		return <IdentityConsentForm clientName={client?.name?.replace(/ sign-in$/, "") || "this app"} account={{ name: session.user.name, email: session.user.email, image: session.user.image ?? null }} action={submitSignIn} />;
+		return <IdentityConsentForm clientName={client?.name?.replace(/ sign-in$/, "") || "this app"} account={{ name: session.user.name, email: shownEmail(session.user.email) ?? "", image: session.user.image ?? null }} action={submitSignIn} />;
 	}
 	const [clients, decisions] = await Promise.all([findClient(), listAuthorizedCreatorOperations({ permission: "creator:read", requestHeaders, principal: { kind: "session", authUserId: session.user.id, sessionId: session.session.id, authenticatedAt: new Date(session.session.createdAt), organizationId: (session.session as typeof session.session & { activeOrganizationId?: string | null }).activeOrganizationId ?? null } })]);
 	const creators = await Promise.all(decisions.map(async (decision) => ({ creatorId: decision.creator.id, name: decision.creator.username, avatarUrl: await getAvatar(decision.creator.id, session.user.id).catch(() => undefined), agencyOrganizationId: decision.accessPath === "agency" ? ((session.session as typeof session.session & { activeOrganizationId?: string | null }).activeOrganizationId ?? null) : null })));

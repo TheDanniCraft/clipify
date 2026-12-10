@@ -197,14 +197,14 @@ describe("Twitch for team members", () => {
 
 	test("explains the email code first when an email login exists, without showing an address", () => {
 		render(<EditorSignIn signedInEmail={null} returnUrl='/dashboard' twitchError='account_not_linked' />);
-		expect(screen.getByRole("alert")).toHaveTextContent("Sign in with an email code. Then open Sign-in & security next to your name and connect Twitch");
+		expect(screen.getByRole("alert")).toHaveTextContent("Sign in with your email, then connect Twitch in settings. Not your email? Change it on Twitch.");
 		expect(screen.getByLabelText("Email address")).toHaveValue("");
 		expect(document.body).not.toHaveTextContent("@");
 	});
 
-	test("keeps the steps for an unverified Twitch email on the page", () => {
+	test("keeps the email code step for an invitation Twitch has not verified on the page", () => {
 		render(<EditorSignIn signedInEmail={null} returnUrl='/dashboard' twitchError='email_not_verified' />);
-		expect(screen.getByRole("alert")).toHaveTextContent("Verify your email on Twitch");
+		expect(screen.getByRole("alert")).toHaveTextContent("Twitch hasn't verified this email yet, so continue with an email code.");
 		expect(addToast).not.toHaveBeenCalled();
 	});
 

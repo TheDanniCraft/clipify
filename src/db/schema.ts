@@ -78,7 +78,9 @@ export const usersTable = pgTable(
 	"users",
 	{
 		id: varchar("id").notNull().primaryKey(),
+		// Where account emails go. Several creators may share it; only auth.user.email signs someone in.
 		email: varchar("email").notNull(),
+		emailUnconfirmed: boolean("email_unconfirmed").notNull().default(false),
 		username: varchar("username").notNull(),
 		avatar: varchar("avatar").notNull(),
 		role: roleEnum("role").$type<Role>().notNull(),

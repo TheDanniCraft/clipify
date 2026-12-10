@@ -11,7 +11,8 @@ import { notify as addToast } from "@lib/toast";
 import { authClient } from "@/auth/client";
 import TwitchConnection from "./twitch-connection";
 import TwitchEmailRefresh, { TwitchEmailRefreshResult } from "./twitch-email-refresh";
-import { requestCurrentEmailChangeCode, requestNewEmailChangeCode } from "@/app/actions/account-security";
+import { getAccountEmailStatus, requestCurrentEmailChangeCode, requestNewEmailChangeCode } from "@/app/actions/account-security";
+import ConfirmEmailModal from "@components/confirmEmailModal";
 
 type PasskeyRow = { id: string; name: string | null; createdAt: Date | string | null };
 type EmailChangeStep = "idle" | "verify-current" | "verify-new";
@@ -32,6 +33,29 @@ export default function SecuritySettingsPanel({ standalone = false }: { standalo
 	const showPrimaryTwitch = useCallback(() => setHasPrimaryTwitch(true), []);
 	const [passkeyModalOpen, setPasskeyModalOpen] = useState(false);
 	const [reauthenticating, setReauthenticating] = useState(false);
+	// Logins that only sign in with Twitch confirm an address instead of changing one.
+	const [account, setAccount] = useState<{ email: string | null; confirmed: boolean; signIn: boolean } | null>(null);
+	const [confirmEmailOpen, setConfirmEmailOpen] = useState(false);
+	const [resumeCheckout, setResumeCheckout] = useState(false);
+	const [forPurchase, setForPurchase] = useState(false);
+	const loadAccount = useCallback(() => {
+		void getAccountEmailStatus()
+			.then(setAccount)
+			.catch(() => setAccount(null));
+	}, []);
+	useEffect(() => {
+		queueMicrotask(loadAccount);
+		const params = new URLSearchParams(window.location.search);
+		const confirmFor = params.get("confirmEmail");
+		if (confirmFor !== "checkout" && confirmFor !== "billing") return;
+		params.delete("confirmEmail");
+		window.history.replaceState(null, "", `${window.location.pathname}${params.size ? `?${params}` : ""}${window.location.hash}`);
+		queueMicrotask(() => {
+			setResumeCheckout(confirmFor === "checkout");
+			setForPurchase(true);
+			setConfirmEmailOpen(true);
+		});
+	}, [loadAccount]);
 	useEffect(() => {
 		let cancelled = false;
 		const params = new URLSearchParams(window.location.search);
@@ -181,7 +205,9 @@ export default function SecuritySettingsPanel({ standalone = false }: { standalo
 		addToast({ title: "Passkey removed", description: "Email code sign-in remains available.", color: "success" });
 	}
 
-	const currentEmail = session.data?.user.email ?? "Unavailable";
+	const twitchOnly = account !== null && !account.signIn;
+	const currentEmail = twitchOnly ? (account.email ?? "No email yet") : (session.data?.user.email ?? "Unavailable");
+	const canAddPasskey = account === null || account.confirmed;
 	const emailChangePending = emailChangeStep === "verify-new";
 
 	return (
@@ -213,6 +239,10 @@ export default function SecuritySettingsPanel({ standalone = false }: { standalo
 											<Tooltip.Content className='max-w-72'>Your current email, {currentEmail}, remains active until you confirm the new address.</Tooltip.Content>
 										</Tooltip>
 									</>
+								) : twitchOnly ? (
+									<Chip color={account.confirmed ? "success" : "warning"} size='sm' variant='soft'>
+										{account.confirmed ? "Confirmed" : "Not confirmed"}
+									</Chip>
 								) : (
 									<Chip color={session.data?.user.emailVerified ? "success" : "warning"} size='sm' variant='soft'>
 										{session.data?.user.emailVerified ? "Verified" : "Verification pending"}
@@ -221,10 +251,18 @@ export default function SecuritySettingsPanel({ standalone = false }: { standalo
 							</div>
 						</div>
 						<div className='flex flex-wrap gap-2'>
-							{hasPrimaryTwitch ? <TwitchEmailRefresh currentEmail={currentEmail} /> : null}
-							<Button variant='secondary' onPress={() => setEmailModalOpen(true)}>
-								Change email
-							</Button>
+							{twitchOnly ? (
+								<Button variant='secondary' onPress={() => setConfirmEmailOpen(true)}>
+									{account.confirmed ? "Use another email" : "Confirm email"}
+								</Button>
+							) : (
+								<>
+									{hasPrimaryTwitch ? <TwitchEmailRefresh currentEmail={currentEmail} /> : null}
+									<Button variant='secondary' onPress={() => setEmailModalOpen(true)}>
+										Change email
+									</Button>
+								</>
+							)}
 						</div>
 						<TwitchEmailRefreshResult />
 					</div>
@@ -232,11 +270,17 @@ export default function SecuritySettingsPanel({ standalone = false }: { standalo
 					<div className='flex flex-col gap-3 p-5 sm:flex-row sm:items-center sm:justify-between'>
 						<div>
 							<p className='text-sm font-semibold'>Passkeys</p>
-							<p className='text-sm text-muted'>{isLoadingPasskeys ? "Loading passkeys…" : passkeys.length === 0 ? "No passkeys registered" : `${passkeys.length} ${passkeys.length === 1 ? "passkey" : "passkeys"} registered`}</p>
+							<p className='text-sm text-muted'>{!canAddPasskey ? "Confirm your email before you add a passkey." : isLoadingPasskeys ? "Loading passkeys…" : passkeys.length === 0 ? "No passkeys registered" : `${passkeys.length} ${passkeys.length === 1 ? "passkey" : "passkeys"} registered`}</p>
 						</div>
-						<Button variant='secondary' onPress={() => setPasskeyModalOpen(true)}>
-							Manage passkeys
-						</Button>
+						{canAddPasskey ? (
+							<Button variant='secondary' onPress={() => setPasskeyModalOpen(true)}>
+								Manage passkeys
+							</Button>
+						) : (
+							<Button variant='secondary' onPress={() => setConfirmEmailOpen(true)}>
+								Confirm email
+							</Button>
+						)}
 					</div>
 				</Card.Content>
 			</Card>
@@ -357,6 +401,22 @@ export default function SecuritySettingsPanel({ standalone = false }: { standalo
 					</Button>
 				</Modal.Footer>
 			</ControlledModal>
+			<ConfirmEmailModal
+				isOpen={confirmEmailOpen}
+				{...(forPurchase ? { title: "Confirm your email first", description: "We'll send your receipts there." } : {})}
+				onClose={() => {
+					setConfirmEmailOpen(false);
+					setResumeCheckout(false);
+					setForPurchase(false);
+				}}
+				onConfirmed={({ signIn }) => {
+					setConfirmEmailOpen(false);
+					loadAccount();
+					void session.refetch();
+					addToast({ title: "Email confirmed", description: signIn ? "Account emails go there, and you can sign in with a code." : "Account emails go there.", color: "success" });
+					if (resumeCheckout) window.location.href = "/checkout/continue";
+				}}
+			/>
 			<ReauthenticationModal isOpen={reauthenticating} onClose={() => setReauthenticating(false)} callbackURL={`${page}passkey=resume#security`} errorCallbackURL={`${page}verification=failed#security`} />
 		</>
 	);
