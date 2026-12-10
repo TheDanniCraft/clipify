@@ -52,7 +52,6 @@ export default function CreatorOverview({ creatorId, analyticsAllowed = false }:
 	}, [creatorId, retryBroadcasts]);
 	return (
 		<div data-tour='home-overview' className='my-6 flex flex-col gap-6'>
-			<ClippedBanner />
 			{nextSetupTask ? (
 				<Card className='border border-accent/30' aria-label='Finish your stream setup'>
 					<Card.Header>
@@ -76,6 +75,7 @@ export default function CreatorOverview({ creatorId, analyticsAllowed = false }:
 					</Card.Footer>
 				</Card>
 			) : null}
+			<ClippedBanner />
 			<nav aria-label={activeTask && navigation?.mobile ? "Creator shortcuts" : "Quick access"} className='flex flex-wrap items-center gap-2 text-sm'>
 				<span className='w-full text-sm font-medium text-muted'>Quick access</span>
 				{activeTask && navigation?.mobile ? (
