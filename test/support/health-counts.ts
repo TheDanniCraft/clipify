@@ -3,9 +3,10 @@ import assert from "node:assert/strict";
 import { PGlite } from "@electric-sql/pglite";
 import { drizzle } from "drizzle-orm/pglite";
 import { eq, inArray } from "drizzle-orm";
-import { usersTable, overlaysTable, settingsTable, runnersTable, streamSessionsTable, clipCrawlJobsTable, notificationOutboxTable, twitchCacheTable } from "@/db/schema";
+import { usersTable, overlaysTable, settingsTable, runnersTable, streamSessionsTable, clipCrawlJobsTable, notificationOutboxTable } from "@/db/schema";
 import { account } from "@/db/auth-schema";
-import { userHealthCounts, overlayHealthCounts, settingsHealthCounts, tokenHealthCounts, runnerHealthCounts, streamHealthCounts, crawlerHealthCounts, notificationHealthCounts, cacheHealthCounts } from "@lib/health-counts";
+import { userHealthCounts, overlayHealthCounts, settingsHealthCounts, tokenHealthCounts, runnerHealthCounts, streamHealthCounts, crawlerHealthCounts, notificationHealthCounts } from "@lib/health-counts";
+import { getCacheHealthCounts } from "@lib/cacheHealth";
 
 let postgres: PGlite;
 const now = new Date("2026-10-09T12:00:00Z");
@@ -141,7 +142,7 @@ test("queue health excludes disabled creators and sent history, distinguishes re
 	assert.equal((await readOutbox()).oldestDueAgeSeconds, 120);
 });
 
-test("cache totals, unavailable and stale validation counts share one scan with exact boundaries", async () => {
+test("cache totals, unavailable and stale validation counts keep exact boundaries and never decode non-clip payloads", async () => {
 	await postgres.exec(`CREATE TABLE "twitchCache" (type text, key text, value text, fetched_at timestamptz);
  INSERT INTO "twitchCache" VALUES
  ('clip','clip:old','{"unavailable":true,"lastValidatedAt":null}','2026-10-09T05:59:59Z'),
@@ -154,15 +155,18 @@ test("cache totals, unavailable and stale validation counts share one scan with 
  ('clip','clips:owner','not JSON: an owner cache is not individual clip metadata',NULL);
  `);
 	const db = drizzle(postgres);
-	const read = async () =>
-		(
-			await db
-				.select({ type: twitchCacheTable.type, ...cacheHealthCounts(now) })
-				.from(twitchCacheTable)
-				.groupBy(twitchCacheTable.type)
-		)
-			.map((row) => ({ ...row, count: Number(row.count), unavailable: Number(row.unavailable), staleValidated: Number(row.staleValidated) }))
-			.sort((a, b) => a.type.localeCompare(b.type));
+	// Each sample is taken well past the 30-second reuse window so it reads the table again.
+	let sampledAt = Date.now();
+	const read = async () => {
+		sampledAt += 60_000;
+		const restore = Date.now;
+		Date.now = () => sampledAt;
+		try {
+			return (await getCacheHealthCounts(db as never, now)).map((row) => ({ ...row, count: Number(row.count) })).sort((a, b) => a.type.localeCompare(b.type));
+		} finally {
+			Date.now = restore;
+		}
+	};
 	assert.deepEqual(await read(), [
 		{ type: "avatar", count: 1, unavailable: 0, staleValidated: 0 },
 		{ type: "clip", count: 6, unavailable: 1, staleValidated: 1 },
