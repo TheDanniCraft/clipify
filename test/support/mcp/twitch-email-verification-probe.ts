@@ -57,6 +57,14 @@ async function main() {
 			await fixture.pool.query('INSERT INTO auth."user"(id,name,email,email_verified) VALUES($1,$2,$3,$4)', [id, "Fixture", email, verified]);
 			if (subject) await fixture.pool.query("INSERT INTO auth.account(id,account_id,provider_id,user_id,updated_at) VALUES($1,$2,'twitch',$3,now())", [`${id}-account`, subject, id]);
 		}
+		/** The owner of an address proves it with an emailed code, as on the editor sign-in page. */
+		async function signInWithEmailCode(email: string) {
+			const otp = await auth.api.createVerificationOTP({ body: { email, type: "sign-in" } });
+			const response = await auth.handler(new Request(`${origin}/api/auth/sign-in/email-otp`, { method: "POST", headers: { origin, "Content-Type": "application/json" }, body: JSON.stringify({ email, otp }) }));
+			const session = await auth.api.getSession({ headers: new Headers({ cookie: cookiesOf(response) }) });
+			const { rows } = await fixture.pool.query("SELECT account_id FROM auth.account WHERE user_id=$1", [session?.user.id]);
+			return { status: response.status, email: session?.user.email ?? null, verified: session?.user.emailVerified ?? null, accounts: rows.map((row) => row.account_id) };
+		}
 		const results: Record<string, unknown> = {};
 
 		const fresh = { subject: "101", email: "fresh@example.invalid" };
@@ -79,6 +87,18 @@ async function main() {
 		results.leftoverTakenEmail = await signIn({ subject: "104", email: "owned@example.invalid", verified: true });
 
 		results.emailOwnedByOtherUser = await signIn({ subject: "105", email: "owned@example.invalid", verified: true });
+
+		// A refused sign-up must not reserve the address for someone who never proved it.
+		await signIn({ subject: "106", email: "claimed@example.invalid", verified: false });
+		results.ownerAfterRefusal = await signIn({ subject: "107", email: "claimed@example.invalid", verified: true });
+		await signIn({ subject: "108", email: "coded@example.invalid", verified: false });
+		results.codeAfterRefusal = await signInWithEmailCode("coded@example.invalid");
+		results.refusedAfterCode = await signIn({ subject: "108", email: "coded@example.invalid", verified: false });
+
+		// The address owner must not share a login with a Twitch account saved by an earlier release.
+		await seedUser("unproven", "unproven@example.invalid", false, "109");
+		results.codeOverLeftover = await signInWithEmailCode("unproven@example.invalid");
+		results.leftoverAfterCode = await signIn({ subject: "109", email: "unproven@example.invalid", verified: false });
 		results.users = (await fixture.pool.query('SELECT count(*)::int AS count FROM auth."user"')).rows[0].count;
 		process.stdout.write(JSON.stringify(results) + "\n");
 	} finally {
