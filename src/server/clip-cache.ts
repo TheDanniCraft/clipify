@@ -86,7 +86,7 @@ export async function refreshCreatorClips(creatorId: string, context?: { tx: Tra
 			if (owned) await connection.query("ROLLBACK");
 			throw error;
 		}
-		const wake = () => trackCrawl("refreshCreatorClips", () => runClipCrawlerBatch({ creatorId, maxJobs: 1 }).then(() => undefined));
+		const wake = () => trackCrawl("refreshCreatorClips", () => runClipCrawlerBatch({ creatorId, kind: "recent", maxJobs: 1 }).then(() => undefined));
 		if (context) context.afterCommit(wake);
 		else wake();
 		return { ok: true as const, accepted: true, lastForcedAt, cooldownMs: clipRefreshCooldownMs, nextAllowedAt: new Date(Date.parse(lastForcedAt) + clipRefreshCooldownMs).toISOString(), remainingMs: clipRefreshCooldownMs };

@@ -9,6 +9,8 @@ export type HistoryCrawlState = {
 	backfillWindowPages?: number;
 	backfillComplete?: boolean;
 	backfillSaturated?: SaturatedWindow[];
+	/** Last refresh request applied to history, so a retried job does not start over. */
+	backfillRequestMarker?: string;
 	lastBackfillSyncAt?: string;
 };
 type Page = { clips: TwitchClip[]; cursor?: string };
@@ -25,6 +27,19 @@ const SPLIT_PAGES = 9;
 /** Size the next window so it is expected to hold about this many clips. */
 const TARGET_CLIPS_PER_WINDOW = 500;
 const MAX_SATURATED_WINDOWS = 100;
+
+/** A refresh rescans finished history from the newest clips; unfinished history keeps its position. Stored clips stay available. */
+export function restartFinishedHistory(state: HistoryCrawlState, requestMarker?: string) {
+	if (requestMarker && requestMarker === state.backfillRequestMarker) return;
+	state.backfillRequestMarker = requestMarker;
+	if (!state.backfillComplete) return;
+	state.backfillComplete = false;
+	state.backfillWindowEnd = undefined;
+	state.backfillWindowSizeMs = undefined;
+	state.backfillCursor = undefined;
+	state.backfillWindowPages = undefined;
+	state.backfillSaturated = undefined;
+}
 
 /**
  * Walks history newest to oldest in wide windows and splits only where Twitch's cap is near.

@@ -35,15 +35,15 @@ export async function seedClipCrawlJobs(connection: Connection = dbPool, limit =
 	return result.rowCount ?? 0;
 }
 
-/** Call within the same transaction that accepts the manual-refresh cooldown. */
+/** Queues a recent scan and reopens finished history; unfinished history keeps its schedule. Call within the transaction that accepts the manual-refresh cooldown. */
 export async function enqueueManualClipCrawl(creatorId: string, connection: Connection = dbPool) {
 	await connection.query(
 		`
 		INSERT INTO clip_crawl_jobs(creator_id,kind,next_run_at,requested_at)
 		VALUES ($1,'recent',now(),now()),($1,'backfill',now(),NULL)
 		ON CONFLICT (creator_id,kind) DO UPDATE SET
-			next_run_at=CASE WHEN excluded.kind='recent' THEN now() ELSE clip_crawl_jobs.next_run_at END,
-			requested_at=CASE WHEN excluded.kind='recent' THEN now() ELSE clip_crawl_jobs.requested_at END`,
+			next_run_at=CASE WHEN excluded.kind='recent' OR clip_crawl_jobs.next_run_at IS NULL THEN now() ELSE clip_crawl_jobs.next_run_at END,
+			requested_at=CASE WHEN excluded.kind='recent' OR clip_crawl_jobs.next_run_at IS NULL THEN now() ELSE clip_crawl_jobs.requested_at END`,
 		[creatorId],
 	);
 }

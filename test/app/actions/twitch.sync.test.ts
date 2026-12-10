@@ -326,6 +326,40 @@ describe("actions/twitch syncOwnerClipCache", () => {
 		expect(savedQueuedState(client)).toMatchObject({ firstFetchAt: expect.any(String), backfillWindowEnd: expect.any(String) });
 	});
 
+	it("a requested refresh scans finished history again from the newest clips", async () => {
+		const client = createLockClient(true, { lowerBound: new Date(Date.now() - 100 * 24 * 60 * 60 * 1000).toISOString() });
+		connect.mockResolvedValue(client);
+		getTwitchCache.mockResolvedValue({ firstFetchAt: "2026-01-01T00:00:00.000Z", backfillComplete: true, backfillWindowEnd: "2020-01-01T00:00:00.000Z", lastIncrementalSyncAt: "2026-01-02T00:00:00.000Z" });
+		const get = jest.spyOn(axios, "get").mockResolvedValue({ data: { data: [buildClip("missed")], pagination: {} } } as never);
+		const { syncOwnerClipCache } = await import("@/app/actions/twitch");
+		expect(await syncOwnerClipCache("owner-1", { kind: "backfill", force: true, requestMarker: "refresh-1", requestBudget: 5 })).toMatchObject({ status: "completed", backfillComplete: true });
+		expect(get).toHaveBeenCalledTimes(1);
+		expect(poolQuery).toHaveBeenCalledWith(expect.stringContaining('INSERT INTO "twitchCache"'), [expect.stringContaining("clip:owner-1:missed")]);
+		expect(savedQueuedState(client)).toMatchObject({ backfillComplete: true, backfillRequestMarker: "refresh-1", lastIncrementalSyncAt: "2026-01-02T00:00:00.000Z" });
+	});
+
+	it.each([
+		["the same request retried", { backfillComplete: true, backfillRequestMarker: "refresh-1" }],
+		["a scheduled run", { backfillComplete: true }],
+	])("finished history is not scanned again by %s", async (label, state) => {
+		getTwitchCache.mockResolvedValue(state);
+		const get = jest.spyOn(axios, "get");
+		const { syncOwnerClipCache } = await import("@/app/actions/twitch");
+		const requested = label !== "a scheduled run";
+		expect(await syncOwnerClipCache("owner-1", { kind: "backfill", force: requested, requestMarker: requested ? "refresh-1" : undefined, requestBudget: 5 })).toMatchObject({ backfillComplete: true });
+		expect(get).not.toHaveBeenCalled();
+	});
+
+	it("a requested refresh continues unfinished history instead of starting over", async () => {
+		const client = createLockClient(true);
+		connect.mockResolvedValue(client);
+		getTwitchCache.mockResolvedValue({ firstFetchAt: "2026-01-01T00:00:00.000Z", backfillWindowEnd: "2020-01-01T00:00:00.000Z", backfillCursor: "history-cursor", backfillWindowPages: 2 });
+		const get = jest.spyOn(axios, "get").mockResolvedValue({ data: { data: [], pagination: {} } } as never);
+		const { syncOwnerClipCache } = await import("@/app/actions/twitch");
+		await syncOwnerClipCache("owner-1", { kind: "backfill", force: true, requestMarker: "refresh-1", requestBudget: 1 });
+		expect((get.mock.calls[0][1] as { params: Record<string, unknown> }).params).toMatchObject({ after: "history-cursor", ended_at: "2020-01-01T00:00:00.000Z" });
+	});
+
 	it("a rate-limited queued history slice retries at Twitch's reset time without losing progress", async () => {
 		const client = createLockClient(true);
 		connect.mockResolvedValue(client);
