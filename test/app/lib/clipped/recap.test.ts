@@ -1,6 +1,6 @@
 import { buildClippedRecap, isClippedSeason } from "@lib/clipped/recap";
 import { cardDuration } from "@components/clipped/timing";
-import { createSampleClips, SAMPLE_CREATOR, SAMPLE_GAMES, SAMPLE_TIME_ZONE } from "@lib/clipped/sample";
+import { createSampleClips, SAMPLE_CREATOR, SAMPLE_GAMES, SAMPLE_TIME_ZONE } from "../../../support/clipped-sample";
 import type { CardOf, RecapCard, RecapClip } from "@lib/clipped/types";
 
 const creator = { id: "me", name: "Streamer", avatarUrl: null };

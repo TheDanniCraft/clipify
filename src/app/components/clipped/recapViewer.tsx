@@ -40,10 +40,10 @@ function useStage() {
 /** Every year that can be opened from here, newest first. */
 export type RecapYears = { year: number; href: string }[];
 
-export default function RecapViewer({ recap, resolveClip, sharing, account, home, years, isSample = false }: { recap: ClippedRecap; resolveClip: (clipId: string) => Promise<string | null>; sharing?: RecapSharing; account?: AccountVotes; home: string; years: RecapYears; isSample?: boolean }) {
+export default function RecapViewer({ recap, resolveClip, sharing, account, home, years }: { recap: ClippedRecap; resolveClip: (clipId: string) => Promise<string | null>; sharing?: RecapSharing; account?: AccountVotes; home: string; years: RecapYears }) {
 	// Visitors of a public recap watch it; only its creator gets the picture.
 	const canShare = Boolean(sharing);
-	const [answers, lockIn, voteAgain] = useAnswers(recap, isSample, account);
+	const [answers, lockIn] = useAnswers(recap, account);
 	const awards = useMemo(() => recap.cards.find((item): item is CardOf<"roles"> => item.id === "roles"), [recap]);
 	const isOpen = Boolean(awards && !answers && isGuessable(awards));
 	const track = useMemo(() => {
@@ -99,11 +99,6 @@ export default function RecapViewer({ recap, resolveClip, sharing, account, home
 
 	// The later cards name the winners, so going on ends the vote. That needs a yes first.
 	const move = useCallback((next: number) => (isAsking && next > index ? setIsConfirming(true) : go(next)), [isAsking, index, go, setIsConfirming]);
-
-	const resetVotes = () => {
-		voteAgain();
-		show(slides.indexOf("roles"));
-	};
 
 	// Clip links are resolved once and early, so videos do not pop in after their card.
 	const links = useRef(new Map<string, Promise<string | null>>());
@@ -165,11 +160,6 @@ export default function RecapViewer({ recap, resolveClip, sharing, account, home
 							{sharing ? null : `${recap.creator.name}, `}Clipped <span className={years.length > 1 ? "max-sm:sr-only" : undefined}>{recap.year}</span>
 						</span>
 					</Link>
-					{isSample ? (
-						<Chip size='sm' variant='soft'>
-							Sample
-						</Chip>
-					) : null}
 					{sharing ? (
 						<Chip size='sm' variant='soft' color={sharing.isPublic ? "accent" : "default"} className='max-sm:hidden'>
 							{sharing.isPublic ? "Public" : "Private"}
@@ -246,7 +236,7 @@ export default function RecapViewer({ recap, resolveClip, sharing, account, home
 				}}
 			>
 				<section key={slide} aria-label={slideTitle(slide)} style={style} className={`absolute inset-0 flex overflow-y-auto overflow-x-hidden has-[[data-flying]]:overflow-hidden px-4 py-6 md:px-16 md:py-8 ${back ? styles.sweepBack : styles.sweep}`}>
-					{card ? <RecapSlide card={card} recap={recap} playback={{ resolve, muted, setMuted }} quiz={{ answers, votes, setVotes, finish: () => setIsConfirming(true), award, isResult: slide === "winners", open: (key) => go(slides.indexOf(key ? awardSlide(key) : "winners")), voteAgain: isSample ? resetVotes : undefined }} /> : sharing ? <ShareCard recap={recap} images={images} layout={layout} setLayout={setLayout} onShare={() => setIsSharing(true)} sharing={sharing} /> : null}
+					{card ? <RecapSlide card={card} recap={recap} playback={{ resolve, muted, setMuted }} quiz={{ answers, votes, setVotes, finish: () => setIsConfirming(true), award, isResult: slide === "winners", open: (key) => go(slides.indexOf(key ? awardSlide(key) : "winners")) }} /> : sharing ? <ShareCard recap={recap} images={images} layout={layout} setLayout={setLayout} onShare={() => setIsSharing(true)} sharing={sharing} /> : null}
 				</section>
 				<span key={`playhead-${slide}`} aria-hidden='true' className={`${styles.playhead} ${back ? styles.playheadBack : ""}`} />
 				<p aria-live='polite' className='sr-only'>

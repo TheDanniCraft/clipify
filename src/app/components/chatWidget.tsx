@@ -24,7 +24,7 @@ const ChatWidget = () => {
 	const pathname = usePathname();
 	const isEmbedded = isEmbeddedRoute(pathname);
 	// The recap fills the screen and has its timeline where the launcher would float.
-	const isRecap = pathname === "/recap" || pathname === "/recap-demo" || pathname.startsWith("/recap/");
+	const isRecap = pathname === "/recap" || pathname.startsWith("/recap/");
 	const inDashboard = (pathname.startsWith("/dashboard") || pathname.startsWith("/admin")) && !isEmbedded;
 	const { banner, dialog, openDialog } = useHeadlessConsentUI();
 	const functionalityAllowed = useConsent("functionality");

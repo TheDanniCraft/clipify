@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import { roleTitles } from "@components/clipped/format";
 import RecapViewer from "@components/clipped/recapViewer";
 import { buildClippedRecap } from "@lib/clipped/recap";
-import { createSampleClips, SAMPLE_CREATOR, SAMPLE_GAMES, SAMPLE_TIME_ZONE } from "@lib/clipped/sample";
+import { createSampleClips, SAMPLE_CREATOR, SAMPLE_GAMES, SAMPLE_TIME_ZONE } from "../../support/clipped-sample";
 import type { Answers, CardOf } from "@lib/clipped/types";
 
 jest.mock("@heroui-pro/react", () => ({ Segment: () => null }), { virtual: true });
@@ -39,7 +39,7 @@ jest.mock("@heroui/react", () => {
 const recap = { ...buildClippedRecap({ clips: createSampleClips(2026), creator: SAMPLE_CREATOR, timeZone: SAMPLE_TIME_ZONE, year: 2026, games: SAMPLE_GAMES }), avatars: {} };
 const { roles } = recap.cards.find((item): item is CardOf<"roles"> => item.id === "roles")!;
 const shooter = roles.find((role) => role.key === "sharpshooter")!;
-const open = (isSample: boolean, account?: { votes: Answers | null; save: (votes: Answers) => Promise<Answers | null> }) => render(<RecapViewer recap={recap} resolveClip={async () => null} account={account} home='/' years={[{ year: 2026, href: "/" }]} isSample={isSample} />);
+const open = (account?: { votes: Answers | null; save: (votes: Answers) => Promise<Answers | null> }) => render(<RecapViewer recap={recap} resolveClip={async () => null} account={account} home='/' years={[{ year: 2026, href: "/" }]} />);
 const heading = () => screen.getAllByRole("heading", { level: 2 })[0].textContent;
 const press = (name: string | RegExp) => act(async () => void fireEvent.click(screen.getAllByRole("button", { name }).at(-1)!));
 const vote = () => act(async () => void fireEvent.click(within(screen.getByRole("menu", { name: "Usually gets the most views per clip" })).getByRole("menuitemradio", { name: shooter.names[0] })));
@@ -59,7 +59,7 @@ beforeEach(() => {
 
 describe("Clipped awards", () => {
 	it("locks in votes once, after a confirmation, and keeps them for the next visit", async () => {
-		const { unmount } = open(false);
+		const { unmount } = open();
 		await vote();
 		await press("Lock in");
 		expect(screen.getByText(/You voted on 1 of 8 awards/)).toBeTruthy();
@@ -72,16 +72,15 @@ describe("Clipped awards", () => {
 		expect(within(screen.getByText("You knew it").closest("li")!).getByText(shooter.names[0])).toBeTruthy();
 		await press("Your Winners");
 		expect(heading()).toBe("You got 1 of 1 right");
-		expect(screen.queryByRole("button", { name: "Reset votes" })).toBeNull();
 		unmount();
 		window.location.hash = "#roles";
-		open(false);
+		open();
 		expect(heading()).toBe("Your votes are locked in");
 		expect(screen.queryByRole("menu")).toBeNull();
 	});
 
 	it("asks before going on to the cards that name the winners", async () => {
-		open(false);
+		open();
 		await press("Next card");
 		expect(screen.getByText("Skip voting?")).toBeTruthy();
 		expect(heading()).toBe("Who wins your awards?");
@@ -90,7 +89,7 @@ describe("Clipped awards", () => {
 	});
 
 	it("shows every award in the timeline from the start, closed until the votes are in", async () => {
-		open(false);
+		open();
 		const steps = () => within(screen.getByRole("navigation", { name: "Recap timeline" })).getAllByRole("button");
 		const closed = () => steps().filter((step) => step.getAttribute("aria-label")?.endsWith("opens after your vote"));
 		const { length } = steps();
@@ -105,7 +104,7 @@ describe("Clipped awards", () => {
 	});
 
 	it("keeps unfinished votes while looking at an earlier card", async () => {
-		open(false);
+		open();
 		await vote();
 		await press("Previous card");
 		await press("Next card");
@@ -113,7 +112,7 @@ describe("Clipped awards", () => {
 	});
 
 	it("gives every award its own page with a ranking, and the result after the last one", async () => {
-		open(false);
+		open();
 		await press("Skip voting");
 		await press("Skip voting");
 		for (const role of roles) {
@@ -125,7 +124,7 @@ describe("Clipped awards", () => {
 	});
 
 	it("goes back and on with taps like in a story, but not while the vote is open", async () => {
-		open(false);
+		open();
 		const tap = (clientX: number) =>
 			act(async () => {
 				const target = screen.getAllByRole("heading", { level: 2 })[0];
@@ -146,13 +145,13 @@ describe("Clipped awards", () => {
 
 	it("leads a link to an award to the open vote", () => {
 		window.location.hash = "#award-sharpshooter";
-		open(false);
+		open();
 		expect(heading()).toBe("Who wins your awards?");
 	});
 
 	it("saves the creator's votes in their account instead of the browser", async () => {
 		const save = jest.fn(async (votes: Answers) => votes);
-		open(false, { votes: null, save });
+		open({ votes: null, save });
 		await vote();
 		await press("Lock in");
 		await press("Lock in");
@@ -163,7 +162,7 @@ describe("Clipped awards", () => {
 
 	it("opens on another device with the votes already locked in, whatever that browser remembers", () => {
 		localStorage.setItem(`clipped-answers:${recap.creator.id}:2026`, JSON.stringify({ rookie: "someone" }));
-		open(false, { votes: { sharpshooter: shooter.names[0] }, save: jest.fn() });
+		open({ votes: { sharpshooter: shooter.names[0] }, save: jest.fn() });
 		expect(heading()).toBe("Your votes are locked in");
 		expect(screen.getByText(`You voted on 1 of ${roles.length} awards.`)).toBeTruthy();
 	});
@@ -174,7 +173,7 @@ describe("Clipped awards", () => {
 			.mockRejectedValueOnce(new Error("offline"))
 			.mockResolvedValueOnce(null)
 			.mockImplementation(async (votes: Answers) => votes);
-		open(false, { votes: null, save });
+		open({ votes: null, save });
 		await vote();
 		await press("Lock in");
 		for (let attempt = 0; attempt < 2; attempt++) {
@@ -184,16 +183,5 @@ describe("Clipped awards", () => {
 		}
 		await press("Lock in");
 		expect(heading()).toBe("It's a Match");
-	});
-
-	it("lets only the sample vote again", async () => {
-		open(true);
-		await vote();
-		await press("Lock in");
-		await press("Lock in");
-		await press("Your Winners");
-		await press("Reset votes");
-		expect(screen.getByText("0 of 8 voted")).toBeTruthy();
-		expect(localStorage).toHaveLength(0);
 	});
 });

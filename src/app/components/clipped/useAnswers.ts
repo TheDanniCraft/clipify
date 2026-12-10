@@ -7,12 +7,10 @@ export type AccountVotes = { votes: Answers | null; save: (votes: Answers) => Pr
 /**
  * Answers count once. The creator's are saved in their account, so they are the same on every device.
  * Visitors of a public recap play for themselves, and only their browser remembers it.
- * The sample forgets them, so it can be played again.
  */
-export function useAnswers(recap: ClippedRecap, isSample: boolean, account?: AccountVotes) {
+export function useAnswers(recap: ClippedRecap, account?: AccountVotes) {
 	const key = `clipped-answers:${recap.creator.id}:${recap.year}`;
 	const [answers, setAnswers] = useState<Answers | null>(() => {
-		if (isSample) return null;
 		if (account) return account.votes;
 		try {
 			return JSON.parse(localStorage.getItem(key) ?? "null") as Answers | null;
@@ -23,13 +21,12 @@ export function useAnswers(recap: ClippedRecap, isSample: boolean, account?: Acc
 	/** False when the votes could not be saved. Then they stay open. */
 	const lockIn = useCallback(
 		async (next: Answers) => {
-			if (account && !isSample) {
+			if (account) {
 				const counted = await account.save(next).catch(() => null);
 				if (counted) setAnswers(counted);
 				return counted !== null;
 			}
 			setAnswers(next);
-			if (isSample) return true;
 			try {
 				localStorage.setItem(key, JSON.stringify(next));
 			} catch {
@@ -37,8 +34,7 @@ export function useAnswers(recap: ClippedRecap, isSample: boolean, account?: Acc
 			}
 			return true;
 		},
-		[key, isSample, account],
+		[key, account],
 	);
-	const voteAgain = useCallback(() => setAnswers(null), []);
-	return [answers, lockIn, voteAgain] as const;
+	return [answers, lockIn] as const;
 }

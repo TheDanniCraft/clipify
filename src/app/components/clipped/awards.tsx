@@ -1,7 +1,7 @@
 "use client";
 import { type CSSProperties } from "react";
 import { Button, Chip, Dropdown, Label } from "@heroui/react";
-import { IconArrowBackUp, IconBolt, IconCalendarCheck, IconCheck, IconClockHour11, IconFlame, IconFocus2, IconHearts, IconHourglass, IconLayoutGrid, IconLock, IconRefresh, IconSeedling, IconStar, IconSunrise, IconTargetArrow } from "@tabler/icons-react";
+import { IconArrowBackUp, IconBolt, IconCalendarCheck, IconCheck, IconClockHour11, IconFlame, IconFocus2, IconHearts, IconHourglass, IconLayoutGrid, IconLock, IconSeedling, IconStar, IconSunrise, IconTargetArrow } from "@tabler/icons-react";
 import Logo from "@components/logo";
 import FoilCard from "@components/membership/FoilCard";
 import { MIN_NOMINEES, type Answers, type CardOf, type ClippedRecap, type CommunityRole, type RoleKey } from "@lib/clipped/types";
@@ -38,8 +38,6 @@ export type Quiz = {
 	isResult: boolean;
 	/** Goes to the page of an award, or to all winners. */
 	open: (key?: RoleKey) => void;
-	/** Only the sample can start over. */
-	voteAgain?: () => void;
 };
 
 const grid = "grid grid-cols-2 gap-3 md:grid-cols-4 md:gap-4";
@@ -134,7 +132,7 @@ function Vote({ roles, recap, votes, setVotes, finish }: { roles: CommunityRole[
 }
 
 /** The vote after it was locked in: what was picked, but nothing to change anymore. */
-function LockedVotes({ roles, recap, votes, open, voteAgain }: { roles: CommunityRole[]; recap: ClippedRecap; votes: Answers } & Pick<Quiz, "open" | "voteAgain">) {
+function LockedVotes({ roles, recap, votes, open }: { roles: CommunityRole[]; recap: ClippedRecap; votes: Answers } & Pick<Quiz, "open">) {
 	const count = roles.filter(({ key }) => votes[key]).length;
 	return (
 		<Frame title={count ? "Your votes are locked in" : "You skipped the vote"} lead={count ? `You voted on ${count} of ${roles.length} awards.` : "The winners are waiting on the next pages."}>
@@ -150,7 +148,6 @@ function LockedVotes({ roles, recap, votes, open, voteAgain }: { roles: Communit
 					})}
 				</ul>
 				<div className='flex flex-wrap items-center justify-end gap-4'>
-					{voteAgain ? <ResetVotes onPress={voteAgain} /> : null}
 					<Button size='lg' className='h-14 px-10 text-lg font-bold max-md:w-full' onPress={() => open(roles[0].key)}>
 						See the winners
 					</Button>
@@ -159,13 +156,6 @@ function LockedVotes({ roles, recap, votes, open, voteAgain }: { roles: Communit
 		</Frame>
 	);
 }
-
-const ResetVotes = ({ onPress }: { onPress: () => void }) => (
-	<Button variant='tertiary' onPress={onPress}>
-		<IconRefresh className='size-4' />
-		Reset votes
-	</Button>
-);
 
 /** One award: the card turns over, then the ranking comes in next to it. */
 function Spotlight({ role, recap, vote }: { role: CommunityRole; recap: ClippedRecap; vote?: string }) {
@@ -244,7 +234,7 @@ function Spotlight({ role, recap, vote }: { role: CommunityRole; recap: ClippedR
 	);
 }
 
-function Results({ roles, recap, votes, open, voteAgain }: { roles: CommunityRole[]; recap: ClippedRecap; votes: Answers } & Pick<Quiz, "open" | "voteAgain">) {
+function Results({ roles, recap, votes, open }: { roles: CommunityRole[]; recap: ClippedRecap; votes: Answers } & Pick<Quiz, "open">) {
 	const format = useRecapFormat();
 	const voted = roles.filter(({ key }) => votes[key]);
 	const right = voted.filter(({ key, names }) => votes[key] === voteFor(names)).length;
@@ -281,11 +271,6 @@ function Results({ roles, recap, votes, open, voteAgain }: { roles: CommunityRol
 						</li>
 					))}
 				</ul>
-				{voteAgain ? (
-					<div className='flex justify-end'>
-						<ResetVotes onPress={voteAgain} />
-					</div>
-				) : null}
 			</div>
 		</Frame>
 	);
@@ -293,15 +278,15 @@ function Results({ roles, recap, votes, open, voteAgain }: { roles: CommunityRol
 
 /** First the vote, then a page for each award, then all winners and how many votes were right. */
 export default function Awards({ card: { roles }, recap, quiz }: { card: CardOf<"roles">; recap: ClippedRecap; quiz: Quiz }) {
-	const { answers, award, isResult, open, voteAgain } = quiz;
+	const { answers, award, isResult, open } = quiz;
 	if (award)
 		return (
 			<div className={`m-auto flex w-full flex-col gap-8 ${styles.page}`}>
 				<Spotlight role={award} recap={recap} vote={answers?.[award.key]} />
 			</div>
 		);
-	if (isResult) return <Results roles={roles} recap={recap} votes={answers ?? {}} open={open} voteAgain={answers ? voteAgain : undefined} />;
-	if (answers) return <LockedVotes roles={roles} recap={recap} votes={answers} open={open} voteAgain={voteAgain} />;
+	if (isResult) return <Results roles={roles} recap={recap} votes={answers ?? {}} open={open} />;
+	if (answers) return <LockedVotes roles={roles} recap={recap} votes={answers} open={open} />;
 	return <Vote roles={roles} recap={recap} votes={quiz.votes} setVotes={quiz.setVotes} finish={quiz.finish} />;
 }
 

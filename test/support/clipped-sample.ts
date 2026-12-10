@@ -1,7 +1,7 @@
-import type { RecapClip, RecapGames } from "./types";
+import type { RecapClip, RecapGames } from "@lib/clipped/types";
 
 /**
- * An invented channel for working on Clipped without an account. It is shaped like
+ * An invented channel for the Clipped tests. It is shaped like
  * the reference channel in the spec (about 670 clips, 155 clippers, streams on
  * Tuesday, Thursday and Friday) and contains no real people or clips.
  */
@@ -78,7 +78,3 @@ export function createSampleClips(year: number, scale = 1): RecapClip[] {
 	for (let index = 0; index < 240; index++) add(Date.UTC(year - 1, 0, 5 + Math.floor(random() * 310), 19 + Math.floor(random() * 4), Math.floor(random() * 60)), random() < 0.03 ? SAMPLE_CREATOR : regulars[Math.floor(random() * regulars.length)]);
 	return clips;
 }
-
-/** Twitch's own default profile pictures. */
-const PICTURES = ["cdd517fe-def4-11e9-948e-784f43822e80", "ebe4cd89-b4f4-4cd9-adac-2f30151b4209", "13e5fa74-defa-11e9-809c-784f43822e80", "215b7342-def9-11e9-9a66-784f43822e80", "41780b5a-def8-11e9-94d9-784f43822e80", "75305d54-c7cc-40d1-bb9c-91fbe85943c7", "998f01ae-def8-11e9-b95c-784f43822e80", "ce57700a-def9-11e9-842d-784f43822e80", "de130ab0-def7-11e9-b668-784f43822e80", "dbdc9198-def8-11e9-8681-784f43822e80", "294c98b5-e34d-42cd-a8f0-140b72fba9b0", "ead5c8b2-a4c9-4724-b1dd-9f00b46cbd3d"];
-export const sampleAvatars = (clips: RecapClip[]) => Object.fromEntries([...new Set(clips.map((clip) => clip.clipperName))].map((name, index) => [name, `https://static-cdn.jtvnw.net/user-default-pictures-uv/${PICTURES[(index * 5) % PICTURES.length]}-profile_image-300x300.png`]));

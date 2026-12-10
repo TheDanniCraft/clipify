@@ -3,7 +3,7 @@ import { test, expect } from "../bdd/support/user-tour";
 import { seedCreatorLibrary } from "../support/creator-library";
 import { captureInTheme } from "../support/theme";
 import { CLIPPED_YEAR } from "../../src/app/lib/clipped/recap";
-import { createSampleClips } from "../../src/app/lib/clipped/sample";
+import { createSampleClips } from "../support/clipped-sample";
 
 test("The creator's votes follow them to their phone, and their team waits for the public recap", async ({ page, request, browser, tourWorld }, info) => {
 	test.setTimeout(120000);

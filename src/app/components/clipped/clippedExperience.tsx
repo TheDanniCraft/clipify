@@ -14,20 +14,6 @@ const RecapViewer = dynamic(() => import("./recapViewer"), { ssr: false, loading
 
 const publicAddress = (recap: ClippedRecap) => `https://clipify.us/recap/${encodeURIComponent(recap.creator.name.toLowerCase())}/${recap.year}`;
 
-const sampleClip = async () => "/clipped/sample-clip.mp4";
-export function SampleClipped({ recap }: { recap: ClippedRecap }) {
-	const [isPublic, setIsPublic] = useState(false);
-	const sharing = {
-		isPublic,
-		url: publicAddress(recap),
-		setPublic: async (value: boolean) => {
-			setIsPublic(value);
-			return true;
-		},
-	};
-	return <RecapViewer recap={recap} resolveClip={sampleClip} sharing={sharing} home='/' years={[{ year: recap.year, href: "/recap-demo" }]} isSample />;
-}
-
 type State = { status: "loading" } | { status: "failed" } | { status: "ready"; recap: ClippedRecap; complete: boolean; isPublic: boolean; years: number[]; canVote: boolean; votes: Answers | null };
 
 export default function ClippedExperience({ creatorId, year }: { creatorId: string; year?: number }) {
