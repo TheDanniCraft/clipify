@@ -16,6 +16,7 @@ import { db } from "@/db/client";
 import * as schema from "@/db/auth-schema";
 import { TWITCH_ADDITIONAL_SCOPES } from "./providers/twitch";
 import { refreshTwitchAccessToken } from "./providers/twitch-refresh";
+import { requireVerifiedTwitchEmail } from "./providers/twitch-verified-email";
 import { betterAuthOrganizationRoles, clipifyAccessControl } from "./organization-access";
 import { EMAIL_OTP_POLICY } from "./credential-policy";
 import { sendAuthOtp, sendTeamInvitation } from "./transactional-mail";
@@ -81,7 +82,8 @@ export const auth = betterAuth({
 			clientSecret: requiredAuthSetting("TWITCH_CLIENT_SECRET"),
 			scope: TWITCH_ADDITIONAL_SCOPES,
 			refreshAccessToken: refreshTwitchAccessToken,
-			requireEmailVerification: true,
+			// validateUserInfo requires the verified email. The provider's own requireEmailVerification
+			// flag checks a stale user and rejects the first sign-in after the email was verified.
 		},
 		...(process.env.YOUTUBE_CLIENT_ID?.trim() && process.env.YOUTUBE_CLIENT_SECRET?.trim()
 			? {
@@ -90,8 +92,12 @@ export const auth = betterAuth({
 			: {}),
 	},
 	user: {
-		validateUserInfo: async ({ user, source }) => {
+		validateUserInfo: async ({ user, source }, context) => {
 			const providerId = source.oauth?.providerId;
+			if (source.method === "oauth" && providerId === "twitch" && source.action !== "link-account") {
+				const rejection = await requireVerifiedTwitchEmail(user, source.action, context);
+				if (rejection) return rejection;
+			}
 			if (source.action !== "sign-in" || source.method !== "oauth" || (providerId !== "twitch" && providerId !== "google")) return;
 			const state = await getOAuthState();
 			if (!state || state.link || typeof user.id !== "string" || typeof source.oauth?.profile?.sub !== "string") return;
