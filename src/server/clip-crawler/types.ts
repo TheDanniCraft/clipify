@@ -1,6 +1,7 @@
 export type ClipCrawlOptions = {
 	kind: "recent" | "backfill";
-	forceRecent?: boolean;
+	/** A creator asked for a refresh: restart the recent scan and rescan finished history. */
+	force?: boolean;
 	requestMarker?: string;
 	requestBudget: number;
 };

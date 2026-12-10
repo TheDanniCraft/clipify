@@ -5,7 +5,7 @@ import { resolveTwitchClipPlaybackUrl } from "@/server/clip-playback-resolver";
 
 import axios, { type AxiosResponse } from "axios";
 import { crawlRecentClips, type RecentCrawlState } from "@/server/clip-crawler/recent";
-import { crawlHistory, DEFAULT_HISTORY_MAX_WINDOW_MS, type HistoryCrawlState } from "@/server/clip-crawler/history";
+import { crawlHistory, restartFinishedHistory, DEFAULT_HISTORY_MAX_WINDOW_MS, type HistoryCrawlState } from "@/server/clip-crawler/history";
 import type { ClipCrawlOptions, ClipCrawlResult } from "@/server/clip-crawler/types";
 import { AuthenticatedUser, Game, Overlay, OverlayType, PlaybackMode, RewardStatus, TwitchApiResponse, TwitchAppAccessTokenResponse, TwitchCacheType, TwitchClip, TwitchClipResponse, TwitchReward, TwitchRewardResponse, TwitchUserResponse } from "@types";
 import { getAccessToken, getAccessTokenServer, getClipQueueByOverlayId, getModQueueByBroadcasterId, getOverlayBySecret, getOverlayPublic, getPlaylistRuntimeClipsForOwnerServer, getTwitchCache, getTwitchCacheBatch, getTwitchCacheEntry, getTwitchCacheStale, getTwitchCacheStaleBatch, setTwitchCache, setTwitchCacheBatch } from "@actions/database";
@@ -942,6 +942,8 @@ export async function syncOwnerClipCache(ownerId: string, options: ClipCrawlOpti
 			nextState.rateLimitedUntil = undefined;
 		}
 
+		if (options.kind === "backfill" && options.force) restartFinishedHistory(nextState, options.requestMarker);
+
 		let succeeded = true;
 		let recentPending = false;
 		const slice = createClipSliceGuard();
@@ -952,7 +954,7 @@ export async function syncOwnerClipCache(ownerId: string, options: ClipCrawlOpti
 		};
 		if (options.kind === "recent") {
 			try {
-				const force = Boolean(options.forceRecent) && (!options.requestMarker || options.requestMarker !== nextState.recentRequestMarker);
+				const force = Boolean(options.force) && (!options.requestMarker || options.requestMarker !== nextState.recentRequestMarker);
 				if (options.requestMarker) nextState.recentRequestMarker = options.requestMarker;
 				const result = await crawlRecentClips(nextState, { now, budget: options.requestBudget, force, fetch: (start, end, cursor) => fetchSlicePage(ownerId, token.accessToken, 100, cursor, start, end), store: (clips) => upsertClipsByOwner(ownerId, clips, true), shouldStop: slice.shouldStop });
 				recentPending = result.pending;

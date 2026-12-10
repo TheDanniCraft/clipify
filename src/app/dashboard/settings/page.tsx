@@ -297,7 +297,7 @@ export default function SettingsPage() {
 
 			addToast({
 				title: "Clip refresh queued",
-				description: "Your latest clips will be checked as soon as a worker is available.",
+				description: "All your Twitch clips will be checked again. This takes longer for channels with many clips.",
 				color: "success",
 			});
 
