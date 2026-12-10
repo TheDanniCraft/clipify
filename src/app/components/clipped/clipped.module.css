@@ -1,0 +1,301 @@
+/* The recap plays like a clip on an editing timeline: a playhead sweeps each card in. */
+.viewer {
+	--settle: cubic-bezier(0.16, 1, 0.3, 1);
+	/* The neutral counterpart to the accent: visible on the page in both themes. */
+	--bar: color-mix(in oklab, var(--foreground) 24%, var(--background));
+}
+
+/* Every card is equally wide, also when a low window shows them all smaller. */
+.page {
+	max-width: calc(72rem / var(--fit, 1));
+}
+
+.sweep {
+	animation: sweep 620ms var(--settle) both;
+}
+.sweepBack {
+	animation: sweep-back 620ms var(--settle) both;
+}
+.playhead {
+	position: absolute;
+	inset-block: 0;
+	left: 0;
+	width: 100%;
+	pointer-events: none;
+	animation:
+		playhead 620ms var(--settle) both,
+		playhead-fade 200ms linear 420ms both;
+}
+.playheadBack {
+	animation-name: playhead-back, playhead-fade;
+}
+.playhead::before {
+	content: "";
+	position: absolute;
+	inset-block: 0;
+	left: 0;
+	width: 3px;
+	border-radius: 3px;
+	background: var(--accent);
+}
+
+.rise {
+	animation: rise 700ms var(--settle) both;
+	animation-delay: calc(160ms + var(--i, 0) * 70ms);
+}
+.growRight {
+	transform-origin: left;
+	animation: grow-right 900ms var(--settle) both;
+	animation-delay: calc(260ms + var(--i, 0) * 60ms);
+}
+/* Small scenes inside the cards */
+.toast {
+	display: grid;
+	grid-template-rows: 1fr;
+	animation: toast var(--landing, 420ms) ease-out both;
+}
+/* A day stays dark until its clip lands on it. */
+.day {
+	background: var(--lit);
+	animation: light-up 520ms ease-out var(--land) backwards;
+}
+.flyer {
+	opacity: 0;
+	pointer-events: none;
+	animation: fly-in var(--flight) cubic-bezier(0.55, 0.05, 0.75, 0.45) calc(var(--land) - var(--flight)) backwards;
+}
+.bar {
+	transform-origin: bottom;
+	transform: scaleY(0);
+	transition: transform 900ms var(--settle);
+}
+.bar[data-grown="true"] {
+	transform: none;
+}
+.column {
+	animation: column 620ms var(--settle) var(--at) backwards;
+}
+.pop {
+	animation: pop 380ms var(--settle) both;
+}
+.bump {
+	animation: bump 320ms var(--settle) both;
+}
+.live {
+	animation: live 1.2s ease-in-out infinite;
+}
+.wiggle {
+	animation: wiggle 700ms ease-in-out 300ms 2;
+}
+.feed {
+	mask-image: linear-gradient(transparent, black 30%);
+}
+
+/*
+ * Playing cards turn over to show who won. The two sides swap while the card stands on its edge,
+ * instead of sharing one 3D space: there, the back would cut through the front when it tilts.
+ */
+.award {
+	position: relative;
+	animation: turn 900ms var(--at) backwards;
+}
+.awardFront {
+	animation: front 900ms var(--at) backwards;
+}
+.awardBack {
+	position: absolute;
+	inset: 0;
+	transform: rotateY(180deg);
+	opacity: 0;
+	pointer-events: none;
+	animation: back 900ms var(--at) backwards;
+}
+
+.spread {
+	transform-origin: left;
+	animation: grow-right 1600ms cubic-bezier(0.3, 0, 0.2, 1) backwards;
+}
+
+.credits {
+	mask-image: linear-gradient(transparent, black 14%, black 86%, transparent);
+}
+.creditsRoll {
+	will-change: transform;
+	animation: credits var(--duration, 40s) linear infinite;
+}
+
+.progress {
+	transform-origin: left;
+	animation: grow-right var(--duration, 9s) linear both;
+}
+.loadingBar {
+	animation: loading 1.4s ease-in-out infinite;
+}
+
+@keyframes sweep {
+	from {
+		clip-path: inset(0 100% 0 0);
+	}
+	to {
+		clip-path: inset(0);
+	}
+}
+@keyframes sweep-back {
+	from {
+		clip-path: inset(0 0 0 100%);
+	}
+	to {
+		clip-path: inset(0);
+	}
+}
+@keyframes playhead {
+	from {
+		transform: translateX(0);
+	}
+	to {
+		transform: translateX(100%);
+	}
+}
+@keyframes playhead-back {
+	from {
+		transform: translateX(100%);
+	}
+	to {
+		transform: translateX(0);
+	}
+}
+@keyframes playhead-fade {
+	to {
+		opacity: 0;
+	}
+}
+@keyframes rise {
+	from {
+		opacity: 0;
+		transform: translateY(1.25rem);
+	}
+}
+@keyframes grow-right {
+	from {
+		transform: scaleX(0);
+	}
+}
+@keyframes toast {
+	from {
+		grid-template-rows: 0fr;
+		opacity: 0;
+	}
+}
+@keyframes light-up {
+	from {
+		background: var(--default);
+	}
+	35% {
+		background: color-mix(in oklab, var(--accent) 55%, white);
+		transform: scale(1.55);
+	}
+}
+@keyframes fly-in {
+	from {
+		opacity: 0;
+		transform: translate(-50%, -50%) translate(var(--dx), var(--dy)) rotate(var(--turn)) scale(0.7);
+	}
+	30% {
+		opacity: 1;
+		transform: translate(-50%, -50%) translate(calc(var(--dx) * 0.8), calc(var(--dy) * 0.66)) rotate(calc(var(--turn) * 0.6));
+	}
+	96% {
+		opacity: 1;
+	}
+	to {
+		opacity: 0;
+		transform: translate(-50%, -50%) scale(0.16);
+	}
+}
+@keyframes column {
+	from {
+		opacity: 0;
+		transform: translateY(100%);
+	}
+}
+@keyframes pop {
+	from {
+		opacity: 0;
+		transform: scale(0.3);
+	}
+}
+@keyframes bump {
+	from {
+		transform: scale(1.08);
+	}
+}
+@keyframes live {
+	50% {
+		opacity: 0.25;
+	}
+}
+@keyframes wiggle {
+	25% {
+		transform: rotate(-12deg);
+	}
+	75% {
+		transform: rotate(12deg);
+	}
+}
+@keyframes turn {
+	from {
+		transform: perspective(60rem) rotateY(180deg);
+		animation-timing-function: ease-in;
+	}
+	50% {
+		transform: perspective(60rem) rotateY(90deg);
+		animation-timing-function: ease-out;
+	}
+	to {
+		transform: perspective(60rem) rotateY(0);
+	}
+}
+@keyframes front {
+	from,
+	49.9% {
+		opacity: 0;
+	}
+	50% {
+		opacity: 1;
+	}
+}
+@keyframes back {
+	from,
+	49.9% {
+		opacity: 1;
+	}
+	50% {
+		opacity: 0;
+	}
+}
+@keyframes credits {
+	to {
+		transform: translateY(-50%);
+	}
+}
+@keyframes loading {
+	from {
+		transform: translateX(-100%);
+	}
+	to {
+		transform: translateX(300%);
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.viewer *:not(.progress) {
+		animation: none !important;
+		transition: none !important;
+	}
+	.playhead {
+		display: none;
+	}
+	.credits {
+		overflow-y: auto;
+	}
+}

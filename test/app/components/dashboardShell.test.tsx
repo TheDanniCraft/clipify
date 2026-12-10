@@ -341,6 +341,7 @@ it("does not expose admin navigation to a creator", () => {
 	);
 	expect(screen.queryByRole("navigation", { name: "Admin sections" })).not.toBeInTheDocument();
 	expect(screen.getByText("Badges")).toBeInTheDocument();
+	expect(screen.getByText("Clipped")).toBeInTheDocument();
 });
 
 it("recognizes Badges as a sidebar destination", () => {

@@ -23,6 +23,8 @@ function isChatwootWidgetMounted() {
 const ChatWidget = () => {
 	const pathname = usePathname();
 	const isEmbedded = isEmbeddedRoute(pathname);
+	// The recap fills the screen and has its timeline where the launcher would float.
+	const isRecap = pathname === "/recap" || pathname === "/recap-demo" || pathname.startsWith("/recap/");
 	const inDashboard = (pathname.startsWith("/dashboard") || pathname.startsWith("/admin")) && !isEmbedded;
 	const { banner, dialog, openDialog } = useHeadlessConsentUI();
 	const functionalityAllowed = useConsent("functionality");
@@ -104,7 +106,7 @@ const ChatWidget = () => {
 		return () => window.removeEventListener(CONSENT_PREFERENCES_VISIBILITY_EVENT, updatePreferencesVisibility);
 	}, []);
 
-	if (!chatwootState.checked || isEmbedded || dialog.isVisible || preferencesVisible) return null;
+	if (!chatwootState.checked || isEmbedded || isRecap || dialog.isVisible || preferencesVisible) return null;
 
 	function openSupportConsent() {
 		if (functionalityAllowed && !consentVisible) {

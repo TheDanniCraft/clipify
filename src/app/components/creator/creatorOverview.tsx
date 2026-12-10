@@ -3,6 +3,7 @@ import { useContext, useEffect, useState } from "react";
 import { Button, Card, Link, Skeleton, Table } from "@heroui/react";
 import { getCreatorClipOverview, getCreatorBroadcasts } from "@actions/creatorLibrary";
 import ClipPreview from "./clipPreview";
+import ClippedBanner from "@components/clipped/clippedBanner";
 import LocalizedDate from "@components/localizedDate";
 import { DashboardNavigationContext } from "@components/dashboardNavigation";
 import { useUserTour } from "@components/user-tour/provider";
@@ -51,6 +52,7 @@ export default function CreatorOverview({ creatorId, analyticsAllowed = false }:
 	}, [creatorId, retryBroadcasts]);
 	return (
 		<div data-tour='home-overview' className='my-6 flex flex-col gap-6'>
+			<ClippedBanner />
 			{nextSetupTask ? (
 				<Card className='border border-accent/30' aria-label='Finish your stream setup'>
 					<Card.Header>

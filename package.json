@@ -115,6 +115,7 @@
 		"stripe": "^23.2.0",
 		"tailwind-merge": ">=3.7.1",
 		"tailwind-variants": "^4.1.0",
+		"uqr": "^0.1.3",
 		"usesend-js": "^1.6.3",
 		"ws": "^8.23.0",
 		"xss": "^1.0.17",
