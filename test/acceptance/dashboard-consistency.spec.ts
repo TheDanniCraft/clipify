@@ -16,6 +16,8 @@ async function openMobileNavigation(page: Page) {
 
 const axeSource = readFileSync(require.resolve("axe-core/axe.min.js"), "utf8");
 async function checkAccessibility(page: Page) {
+	// A client navigation swaps the title, so the document briefly has none.
+	await expect(page).toHaveTitle(/\S/);
 	await page.addScriptTag({ content: axeSource });
 	const violations = await page.evaluate(async () => {
 		const engine = (window as typeof window & { axe: typeof import("axe-core") }).axe;
