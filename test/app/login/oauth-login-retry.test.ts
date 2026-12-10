@@ -1,4 +1,4 @@
-import { restoreOAuthLoginRetry, saveOAuthLoginRetry } from "@/auth/oauth-login-retry";
+import { oauthLoginPath, restoreOAuthLoginRetry, resumeOAuthLogin, saveOAuthLoginRetry } from "@/auth/oauth-login-retry";
 
 const query = "client_id=client&state=relay&sig=signed&ba_param=client_id&ba_param=state&ba_param=ba_param";
 
@@ -41,4 +41,19 @@ test.each(["not-json", JSON.stringify({ path: "https://evil.invalid/login?" + qu
 	const id = "12345678-1234-1234-1234-123456789012";
 	sessionStorage.setItem("clipify:oauth-login-retry:" + id, raw);
 	expect(restoreOAuthLoginRetry(sessionStorage, "?oauthRetry=" + id)).toBeNull();
+});
+
+test.each(["/login", "/login/editor"] as const)("a failed sign-in returns to %s and can move to the other page with every signed parameter", (page) => {
+	const retry = saveOAuthLoginRetry(sessionStorage, `${page}?${query}`);
+	expect(retry).toMatch(new RegExp(`^${page}\\?oauthRetry=`));
+	window.history.replaceState(null, "", `${retry}&error=access_denied`);
+	try {
+		expect(resumeOAuthLogin()).toBe(true);
+		expect(window.location.pathname + window.location.search).toBe(`${page}?${query}&error=access_denied`);
+		expect(oauthLoginPath("/login/editor")).toBe(`/login/editor?${query}`);
+		window.history.replaceState(null, "", `${retry}&error=access_denied`);
+		expect(resumeOAuthLogin()).toBe(false);
+	} finally {
+		window.history.replaceState(null, "", "/");
+	}
 });

@@ -17,6 +17,8 @@ import * as schema from "@/db/auth-schema";
 import { TWITCH_ADDITIONAL_SCOPES } from "./providers/twitch";
 import { refreshTwitchAccessToken } from "./providers/twitch-refresh";
 import { requireVerifiedTwitchEmail } from "./providers/twitch-verified-email";
+import { checkTwitchConnection, requireInvitedEmail, undoTwitchConnection } from "./providers/twitch-team-member";
+import { findTeamWorkspace } from "./workspace-landing";
 import { betterAuthOrganizationRoles, clipifyAccessControl } from "./organization-access";
 import { EMAIL_OTP_POLICY } from "./credential-policy";
 import { sendAuthOtp, sendTeamInvitation } from "./transactional-mail";
@@ -97,6 +99,15 @@ export const auth = betterAuth({
 			if (source.method === "oauth" && providerId === "twitch" && source.action !== "link-account") {
 				const rejection = await requireVerifiedTwitchEmail(user, source.action, context);
 				if (rejection) return rejection;
+				const invitationId = (await getOAuthState())?.invitationId;
+				if (typeof invitationId === "string") {
+					const mismatch = await requireInvitedEmail(invitationId, user, source.action);
+					if (mismatch) return mismatch;
+				}
+			}
+			if (source.method === "oauth" && providerId === "twitch" && source.action === "link-account") {
+				const state = await getOAuthState();
+				if (state?.link && !state.runnerConnectionIntent) return checkTwitchConnection(user, source.oauth?.profile?.sub);
 			}
 			if (source.action !== "sign-in" || source.method !== "oauth" || (providerId !== "twitch" && providerId !== "google")) return;
 			const state = await getOAuthState();
@@ -133,6 +144,11 @@ export const auth = betterAuth({
 	databaseHooks: {
 		session: {
 			create: {
+				before: async (session) => {
+					if (session.activeOrganizationId) return;
+					const activeOrganizationId = await findTeamWorkspace(session.userId);
+					if (activeOrganizationId) return { data: { ...session, activeOrganizationId } };
+				},
 				after: async (session) => {
 					recordConversionOperation("authSessionCreated");
 					trackServerProductEvent(session.userId, "auth_completed", { source: "session" });
@@ -149,6 +165,19 @@ export const auth = betterAuth({
 					const runnerConnection = await recordRunnerAccount(account, context?.path);
 					if (account.providerId === "twitch" && !runnerConnection) {
 						const { completeTwitchSignIn } = await import("@/server/creator-onboarding");
+						const state = isOAuthCallback(context?.path) ? await getOAuthState() : null;
+						if (context && state?.link) {
+							try {
+								await completeTwitchSignIn(account.accountId, account.userId);
+							} catch (error) {
+								await undoTwitchConnection(account, error);
+								const errorUrl = new URL(state.errorURL ?? "/dashboard/settings/security", baseURL);
+								errorUrl.searchParams.set("error", "twitch_setup_failed");
+								throw context.redirect(errorUrl.href);
+							}
+							await queueIdentityEmail(state.link.email, { type: "security", change: "twitch-connected" }, `security:${randomUUID()}`);
+							return;
+						}
 						await completeTwitchSignIn(account.accountId, account.userId);
 					}
 					if (!runnerConnection && (await isTwitchSignInCallback(account, context))) {

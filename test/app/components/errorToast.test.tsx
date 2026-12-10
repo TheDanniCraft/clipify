@@ -42,6 +42,7 @@ describe("components/ErrorToast", () => {
 		["email_not_verified", "Verify your email on Twitch", "then sign in again"],
 		["email_not_found", "Verify your email on Twitch", "then sign in again"],
 		["account_not_linked", "Email already in use", "already belongs to another Clipify account"],
+		["account_not_linked", "Email already in use", "Team members sign in with an email code first"],
 	])("explains how to resolve %s", (error, title, guidance) => {
 		render(<ErrorToast error={error} errorCode='' />);
 		const payload = addToast.mock.calls[0][0];
