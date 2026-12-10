@@ -12,12 +12,14 @@ import { ensureReverseTrialGrantForUser } from "@/app/lib/entitlements";
 import { getBetterAuthProviderAccessToken } from "./provider-credentials";
 import { syncProductUpdatesContact } from "@/app/actions/newsletter";
 
-export async function initializeCreator(creatorId: string, twitchCreatedAt: Date, authUserId: string) {
+type TwitchProfile = { name?: string; image?: string };
+
+export async function initializeCreator(creatorId: string, twitchCreatedAt: Date, authUserId: string, twitchProfile: TwitchProfile = {}) {
 	await db.transaction(async (tx) => {
 		// Serialize callbacks for this identity, including retries after auth committed.
-		const [identity] = await tx.select().from(authUsers).where(eq(authUsers.id, authUserId)).for("update");
+		const [savedIdentity] = await tx.select().from(authUsers).where(eq(authUsers.id, authUserId)).for("update");
 
-		if (!identity?.emailVerified || !identity.email.trim()) {
+		if (!savedIdentity?.emailVerified || !savedIdentity.email.trim()) {
 			throw new Error("TWITCH_VERIFIED_IDENTITY_REQUIRED");
 		}
 
@@ -41,6 +43,12 @@ export async function initializeCreator(creatorId: string, twitchCreatedAt: Date
 
 		if (links.some((link) => link.creatorId !== creatorId)) {
 			throw new Error("AUTH_USER_ALREADY_LINKED_TO_CREATOR");
+		}
+
+		// A login that started with an email code has no Twitch name yet; its creator account needs one.
+		const identity = { ...savedIdentity, name: (!links.length && twitchProfile.name) || savedIdentity.name, image: (!links.length && twitchProfile.image) || savedIdentity.image };
+		if (identity.name !== savedIdentity.name || identity.image !== savedIdentity.image) {
+			await tx.update(authUsers).set({ name: identity.name, image: identity.image }).where(eq(authUsers.id, authUserId));
 		}
 
 		const [existingAccount] = await tx.select().from(creatorAccountsTable).where(eq(creatorAccountsTable.creatorId, creatorId));
@@ -233,14 +241,14 @@ export async function completeTwitchSignIn(creatorId: string, authUserId: string
 		throw new Error(`ONBOARDING_TWITCH_PROFILE_${response.status}`);
 	}
 
-	const profile = ((await response.json()) as { data?: Array<{ id: string; created_at?: string }> }).data?.find((entry) => entry.id === creatorId);
+	const profile = ((await response.json()) as { data?: Array<{ id: string; created_at?: string; display_name?: string; profile_image_url?: string }> }).data?.find((entry) => entry.id === creatorId);
 	const twitchCreatedAt = profile?.created_at ? new Date(profile.created_at) : null;
 
 	if (!twitchCreatedAt || !Number.isFinite(twitchCreatedAt.getTime()) || twitchCreatedAt > new Date()) {
 		throw new Error("ONBOARDING_TWITCH_CREATED_AT_INVALID");
 	}
 
-	await initializeCreator(creatorId, twitchCreatedAt, authUserId);
+	await initializeCreator(creatorId, twitchCreatedAt, authUserId, { name: profile?.display_name, image: profile?.profile_image_url });
 
 	// First clips should not wait for the next scheduler tick; the committed jobs remain the fallback.
 	if (process.env.DISABLE_BACKGROUND_JOBS !== "true") {

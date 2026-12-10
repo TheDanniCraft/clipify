@@ -36,7 +36,7 @@ export default function ErrorToast({ error, errorCode }: { error: string; errorC
 				break;
 			case "account_not_linked":
 				title = "Email already in use";
-				errorDescription = "The email address of this Twitch account already belongs to another Clipify account. Sign in with the Twitch account you used before, or contact support";
+				errorDescription = "The email address of this Twitch account already belongs to another Clipify account. Sign in with the Twitch account you used before. Team members sign in with an email code first and can then connect Twitch";
 				break;
 			case "twitchAPiError":
 				errorMessage = "Twitch API error";

@@ -182,6 +182,8 @@ describe("components/dashboardNavbar", () => {
 		try {
 			const profile = await screen.findByRole("button", { name: "Log out" });
 			expect(screen.queryByRole("button", { name: "Open profile menu" })).not.toBeInTheDocument();
+			fireEvent.click(screen.getByRole("button", { name: "Sign-in & security" }));
+			expect(routerPush).toHaveBeenCalledWith("/dashboard/settings/security");
 			fireEvent.click(profile);
 			expect(routerPush).not.toHaveBeenCalledWith("/logout");
 			fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
@@ -272,6 +274,12 @@ describe("components/dashboardNavbar", () => {
 		expect(screen.getByText("Upgrade to Pro")).toBeInTheDocument();
 		fireEvent.click(screen.getByText("Upgrade to Pro"));
 		expect(routerPush).toHaveBeenCalledWith(expect.stringContaining("upgrade"));
+	});
+
+	it("opens the sign-in settings from the profile menu", () => {
+		render(<DashboardNavbar user={mockUser()} title='Home' tagline='Overview' />);
+		fireEvent.click(screen.getByRole("button", { name: "Sign-in & security" }));
+		expect(routerPush).toHaveBeenCalledWith("/dashboard/settings/security");
 	});
 
 	it.each([false, true])("defaults an unset context to the signed-in creator, serialized metadata=%s", (serialized) => {
