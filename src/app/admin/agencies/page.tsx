@@ -21,6 +21,7 @@ export default async function AdminAgenciesPage({ searchParams }: { searchParams
 	const user = await validateAdminAuth(true);
 	if (!user) redirect("/dashboard");
 	const [agencies, params] = await Promise.all([getAdminAgenciesAction(), searchParams]);
+	const provisioningPaused = process.env.AGENCY_STRIPE_BILLING_ENABLED !== "true";
 	const invitationHref = params.invitationId ? `/accept-invitation?invitationId=${encodeURIComponent(params.invitationId)}` : null;
 
 	return (
@@ -61,12 +62,14 @@ export default async function AdminAgenciesPage({ searchParams }: { searchParams
 						</div>
 					</CardHeader>
 					<CardContent className='flex flex-col gap-4'>
-						<AlertRoot status='warning'>
-							<AlertContent>
-								<AlertTitle>Provisioning is paused</AlertTitle>
-								<AlertDescription>Agency billing runs on Stripe, which is being retired. New agencies can be provisioned once agency billing is available on Creem.</AlertDescription>
-							</AlertContent>
-						</AlertRoot>
+						{provisioningPaused ? (
+							<AlertRoot status='warning'>
+								<AlertContent>
+									<AlertTitle>Provisioning is paused</AlertTitle>
+									<AlertDescription>Agency billing runs on Stripe, which is being retired. New agencies can be provisioned once agency billing is available on Creem.</AlertDescription>
+								</AlertContent>
+							</AlertRoot>
+						) : null}
 						<AgencyProvisionForm />
 					</CardContent>
 				</CardRoot>

@@ -90,6 +90,7 @@ export default defineConfig({
 		reuseExistingServer: false,
 		timeout: 120_000,
 		env: {
+			AGENCY_STRIPE_BILLING_ENABLED: "true",
 			APP_ENV: "test",
 			NODE_ENV: "production",
 			// CI supplies an isolated database directly. Local authenticated acceptance
