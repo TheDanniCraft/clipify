@@ -349,13 +349,44 @@ test("expected missing grants complete as a recoverable connection failure; unex
 	jest.mocked(recordStreamingAccount).mockRejectedValueOnce(new Error("storage failed"));
 	await expect(options.databaseHooks.account.create.after({ id: "account", userId: "actor", providerId: "google" }, { path: "/callback/:id" })).rejects.toThrow("storage failed");
 });
+describe("verified Twitch email", () => {
+	const internalAdapter = { findUserByEmail: jest.fn(), updateUser: jest.fn() };
+	const validate = (user: object, action: string, providerId = "twitch") => options.user.validateUserInfo({ user, source: { action, method: "oauth", oauth: { providerId, profile: { sub: "42" } } } }, { context: { internalAdapter } });
+	const saved = (emailVerified: boolean) => rows.push([{ email: "saved@example.invalid", emailVerified }]);
+
+	test("a new Twitch user is only created with a verified email", async () => {
+		await expect(validate({ email: "new@example.invalid", emailVerified: false }, "create-user")).resolves.toMatchObject({ error: "email_not_verified" });
+		await expect(validate({ email: "new@example.invalid", emailVerified: true }, "create-user")).resolves.toBeUndefined();
+		await expect(validate({ email: "new@example.invalid", emailVerified: false }, "create-user", "google")).resolves.toBeUndefined();
+	});
+	test("an already verified identity is not affected by a pending Twitch email change", async () => {
+		saved(true);
+		await expect(validate({ id: "actor", email: "pending@example.invalid", emailVerified: false }, "sign-in")).resolves.toBeUndefined();
+		expect(internalAdapter.updateUser).not.toHaveBeenCalled();
+	});
+	test("an unfinished identity stays rejected until Twitch reports a verified email", async () => {
+		saved(false);
+		await expect(validate({ id: "actor", email: "saved@example.invalid", emailVerified: false }, "sign-in")).resolves.toMatchObject({ error: "email_not_verified" });
+		expect(internalAdapter.updateUser).not.toHaveBeenCalled();
+		saved(false);
+		await expect(validate({ id: "actor", email: "saved@example.invalid", emailVerified: true }, "sign-in")).resolves.toBeUndefined();
+		expect(internalAdapter.updateUser).toHaveBeenCalledWith("actor", { email: "saved@example.invalid", emailVerified: true });
+	});
+	test("an unfinished identity cannot take over another user's email", async () => {
+		saved(false);
+		internalAdapter.findUserByEmail.mockResolvedValueOnce({ user: { id: "other" } });
+		await expect(validate({ id: "actor", email: "Other@example.invalid", emailVerified: true }, "sign-in")).resolves.toMatchObject({ error: "account_not_linked" });
+		expect(internalAdapter.findUserByEmail).toHaveBeenCalledWith("other@example.invalid");
+		expect(internalAdapter.updateUser).not.toHaveBeenCalled();
+	});
+});
 test("ordinary login without a saved streaming grant keeps normal credential updates", async () => {
-	await options.user.validateUserInfo({ user: { id: "actor" }, source: { action: "create-user", method: "oauth", oauth: { providerId: "twitch", profile: { sub: "42" } } } });
+	await options.user.validateUserInfo({ user: { id: "actor", emailVerified: true }, source: { action: "create-user", method: "oauth", oauth: { providerId: "twitch", profile: { sub: "42" } } } });
 	await options.user.validateUserInfo({ user: { id: "actor" }, source: { action: "sign-in", method: "oauth", oauth: { providerId: "google", profile: { sub: "42" } } } });
 	await options.user.validateUserInfo({ user: { id: "actor" }, source: { action: "sign-in", method: "oauth", oauth: { providerId: "twitch", profile: { sub: "42" } } } });
 	const state = { callbackURL: "/dashboard", codeVerifier: "fixture", expiresAt: Date.now() + 1000 };
 	jest.mocked(getOAuthState).mockResolvedValue(state);
-	rows.push([{ scope: "openid,user:read:email" }]);
+	rows.push([{ email: "actor@example.invalid", emailVerified: true }], [{ scope: "openid,user:read:email" }]);
 	await options.user.validateUserInfo({ user: { id: "actor" }, source: { action: "sign-in", method: "oauth", oauth: { providerId: "twitch", profile: { sub: "42" } } } });
 	expect(state).not.toHaveProperty("serverContext");
 	expect(await options.databaseHooks.account.update.before({ providerId: "twitch", accessToken: "new-token" }, { path: "/callback/:id" })).toBeUndefined();
