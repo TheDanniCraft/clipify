@@ -95,7 +95,6 @@ export function UserTourProvider({ accountId, children, setupAvailable = false, 
 	const rawLocation = guideLocation(pathname);
 	const location = rawLocation === "overlay" && pathname !== `/dashboard/overlay/${progress.overlayId}` ? "other" : rawLocation === "playlist" && pathname !== `/dashboard/playlist/${progress.playlistId}` ? "other" : rawLocation;
 	const [hydrated, setHydrated] = useState(false);
-	const [expanded, setExpanded] = useState<string | null>(initialProgress.active?.task.split(".")[0] ?? initialProgress.journeyId ?? "overlay");
 	const [message, setMessage] = useState("");
 	const [appearanceLocked, setAppearanceLocked] = useState(false);
 	const [upgradeOpen, setUpgradeOpen] = useState(false);
@@ -119,6 +118,17 @@ export function UserTourProvider({ accountId, children, setupAvailable = false, 
 	const activeTask = active?.task ?? null;
 	const step = currentGuideStep(progress);
 	const allChaptersFinished = journeys.every((journey) => journey.tasks.every((task) => progress.completed.includes(task.id) || progress.skipped.includes(task.id)));
+	const chapterInProgress = journeys.find((journey) => journey.tasks.some((task) => task.id === activeTask)) ?? journeys.find((journey) => journey.id === progress.journeyId);
+	const defaultChapter = allChaptersFinished && !activeTask ? null : (chapterInProgress?.id ?? "overlay");
+	const chapterKey = `${activeTask}:${progress.journeyId}:${allChaptersFinished}`;
+	const [expanded, setExpanded] = useState<string | null>(defaultChapter);
+	const [expandedFor, setExpandedFor] = useState(chapterKey);
+	// Show the next chapter without starting its optional tour. An effect would also run after
+	// mount and close a chapter the user has just opened.
+	if (expandedFor !== chapterKey) {
+		setExpandedFor(chapterKey);
+		setExpanded(defaultChapter);
+	}
 	const drain = useCallback(async () => {
 		if (processing.current) return;
 		processing.current = true;
@@ -218,12 +228,6 @@ export function UserTourProvider({ accountId, children, setupAvailable = false, 
 		report({ type: "location", location: guideLocation(pathname) });
 	}, [pathname, active, report]);
 	useEffect(() => {
-		const section = journeys.find((journey) => journey.tasks.some((task) => task.id === activeTask)) ?? journeys.find((journey) => journey.id === progress.journeyId);
-		// Show the next chapter without starting its optional tour.
-		// eslint-disable-next-line react-hooks/set-state-in-effect
-		setExpanded(allChaptersFinished && !activeTask ? null : (section?.id ?? "overlay"));
-	}, [activeTask, progress.journeyId, allChaptersFinished]);
-	useEffect(() => {
 		const change = (event: Event) => {
 			const visible = (event as CustomEvent<ConsentPreferencesVisibilityDetail>).detail.visible;
 			setConsentOpen(visible);
@@ -282,104 +286,107 @@ export function UserTourProvider({ accountId, children, setupAvailable = false, 
 				</DashboardBillingNotice>
 			)}
 			<span hidden data-guide-sync={syncState} />
+			{/* Outside the launcher's portal: moving between sidebar hosts must not rebuild the open panel. */}
+			{hydrated &&
+				!consentOpen &&
+				panelVisible &&
+				createPortal(
+					<section id='clipify-guide-panel' aria-label='Your Clipify guide' style={{ maxHeight: `calc(100dvh - ${bottom + 80}px)` }} className='user-tour-launcher fixed bottom-24 left-4 z-40 w-80 max-w-[calc(100vw-2rem)] overflow-y-auto rounded-2xl border border-separator bg-surface p-4 text-foreground shadow-xl md:left-[17rem]'>
+						<div className='mb-2 flex items-center justify-between gap-3'>
+							<h2 className='font-semibold'>Get started</h2>
+							<Button isIconOnly size='sm' variant='ghost' aria-label='Minimize guide' onPress={() => report({ type: "panel", minimized: true })}>
+								<IconMinus size={16} />
+							</Button>
+						</div>
+						{message && (
+							<div className='mb-3 space-y-2 text-xs text-muted'>
+								<p role='status'>{message}</p>
+								{appearanceLocked && (
+									<>
+										<p>Match your stream with custom colors, fonts, and overlay layouts. Your current overlay keeps working on Free.</p>
+										{upgradeUser ? (
+											<Button
+												size='sm'
+												variant='secondary'
+												onPress={() => {
+													setUpgradeRequested(true);
+													setUpgradeOpen(true);
+												}}
+											>
+												Explore Theme Studio with Pro
+											</Button>
+										) : (
+											<p>Ask the account owner about Pro access.</p>
+										)}
+									</>
+								)}
+							</div>
+						)}
+						{syncState === "error" && (
+							<div role='status' className='mb-3 flex items-center justify-between gap-2 text-xs'>
+								<span>Could not save progress.</span>
+								<Button size='sm' variant='ghost' onPress={() => void drain()}>
+									Retry
+								</Button>
+							</div>
+						)}
+						<Accordion allowsMultipleExpanded={false} expandedKeys={expanded ? new Set([expanded]) : new Set()} onExpandedChange={(keys) => setExpanded(keys.size ? String([...keys][0]) : null)}>
+							{journeys.map((journey) => (
+								<Accordion.Item key={journey.id} id={journey.id}>
+									<Accordion.Heading>
+										<Accordion.Trigger className='gap-2 py-3 text-sm'>
+											<span className='flex-1 text-left'>{journey.title}</span>
+											<span className='text-xs text-muted'>
+												{journey.tasks.filter((task) => isFinished(task.id)).length}/{journey.tasks.length}
+											</span>
+											<Accordion.Indicator />
+										</Accordion.Trigger>
+									</Accordion.Heading>
+									<Accordion.Panel>
+										<Accordion.Body className='px-0 pb-2'>
+											<ul className='space-y-1'>
+												{journey.tasks.map((task) => {
+													const current = activeTask === task.id;
+													const finished = isFinished(task.id);
+													const skipped = progress.skipped.includes(task.id);
+													return (
+														<li key={task.id} className={`flex items-start gap-3 rounded-lg px-2 py-2 ${current ? "bg-accent-soft" : ""}`}>
+															<TaskCheckbox
+																task={task}
+																selected={finished}
+																current={current}
+																onRestore={() => report({ type: "task.restore", task: task.id })}
+																onRequest={() => {
+																	if (active && !active.paused) report({ type: "pause" });
+																}}
+																onConfirm={() => report({ type: "task.skip", task: task.id })}
+															/>
+															<Button aria-label={task.title} aria-describedby={skipped && !current ? `guide-task-${task.id}-status` : undefined} variant='ghost' className={`group h-auto min-w-0 flex-1 justify-between gap-2 whitespace-normal px-0 py-0.5 text-left text-sm ${finished && !current ? "text-muted" : ""}`} onPress={() => start(task.id)}>
+																<span className='min-w-0'>
+																	<span>{task.title}</span>
+																	{skipped && !current && (
+																		<span id={`guide-task-${task.id}-status`} className='ml-2 whitespace-nowrap text-sm font-medium text-foreground'>
+																			Skipped
+																		</span>
+																	)}
+																</span>
+																{finished && !current ? <IconRotateClockwise size={14} className='shrink-0 opacity-50 group-hover:opacity-100' /> : <IconChevronRight size={14} className='shrink-0 opacity-50 group-hover:opacity-100' />}
+															</Button>
+														</li>
+													);
+												})}
+											</ul>
+										</Accordion.Body>
+									</Accordion.Panel>
+								</Accordion.Item>
+							))}
+						</Accordion>
+					</section>,
+					document.body,
+				)}
 			{hydrated && !consentOpen && (
 				<DashboardUtilityPortal slot='guide'>
 					<aside aria-label='Clipify guide' className='user-tour-launcher relative flex min-w-0 flex-col items-start'>
-						{panelVisible &&
-							createPortal(
-								<section id='clipify-guide-panel' aria-label='Your Clipify guide' style={{ maxHeight: `calc(100dvh - ${bottom + 80}px)` }} className='user-tour-launcher fixed bottom-24 left-4 z-40 w-80 max-w-[calc(100vw-2rem)] overflow-y-auto rounded-2xl border border-separator bg-surface p-4 text-foreground shadow-xl md:left-[17rem]'>
-									<div className='mb-2 flex items-center justify-between gap-3'>
-										<h2 className='font-semibold'>Get started</h2>
-										<Button isIconOnly size='sm' variant='ghost' aria-label='Minimize guide' onPress={() => report({ type: "panel", minimized: true })}>
-											<IconMinus size={16} />
-										</Button>
-									</div>
-									{message && (
-										<div className='mb-3 space-y-2 text-xs text-muted'>
-											<p role='status'>{message}</p>
-											{appearanceLocked && (
-												<>
-													<p>Match your stream with custom colors, fonts, and overlay layouts. Your current overlay keeps working on Free.</p>
-													{upgradeUser ? (
-														<Button
-															size='sm'
-															variant='secondary'
-															onPress={() => {
-																setUpgradeRequested(true);
-																setUpgradeOpen(true);
-															}}
-														>
-															Explore Theme Studio with Pro
-														</Button>
-													) : (
-														<p>Ask the account owner about Pro access.</p>
-													)}
-												</>
-											)}
-										</div>
-									)}
-									{syncState === "error" && (
-										<div role='status' className='mb-3 flex items-center justify-between gap-2 text-xs'>
-											<span>Could not save progress.</span>
-											<Button size='sm' variant='ghost' onPress={() => void drain()}>
-												Retry
-											</Button>
-										</div>
-									)}
-									<Accordion allowsMultipleExpanded={false} expandedKeys={expanded ? new Set([expanded]) : new Set()} onExpandedChange={(keys) => setExpanded(keys.size ? String([...keys][0]) : null)}>
-										{journeys.map((journey) => (
-											<Accordion.Item key={journey.id} id={journey.id}>
-												<Accordion.Heading>
-													<Accordion.Trigger className='gap-2 py-3 text-sm'>
-														<span className='flex-1 text-left'>{journey.title}</span>
-														<span className='text-xs text-muted'>
-															{journey.tasks.filter((task) => isFinished(task.id)).length}/{journey.tasks.length}
-														</span>
-														<Accordion.Indicator />
-													</Accordion.Trigger>
-												</Accordion.Heading>
-												<Accordion.Panel>
-													<Accordion.Body className='px-0 pb-2'>
-														<ul className='space-y-1'>
-															{journey.tasks.map((task) => {
-																const current = activeTask === task.id;
-																const finished = isFinished(task.id);
-																const skipped = progress.skipped.includes(task.id);
-																return (
-																	<li key={task.id} className={`flex items-start gap-3 rounded-lg px-2 py-2 ${current ? "bg-accent-soft" : ""}`}>
-																		<TaskCheckbox
-																			task={task}
-																			selected={finished}
-																			current={current}
-																			onRestore={() => report({ type: "task.restore", task: task.id })}
-																			onRequest={() => {
-																				if (active && !active.paused) report({ type: "pause" });
-																			}}
-																			onConfirm={() => report({ type: "task.skip", task: task.id })}
-																		/>
-																		<Button aria-label={task.title} aria-describedby={skipped && !current ? `guide-task-${task.id}-status` : undefined} variant='ghost' className={`group h-auto min-w-0 flex-1 justify-between gap-2 whitespace-normal px-0 py-0.5 text-left text-sm ${finished && !current ? "text-muted" : ""}`} onPress={() => start(task.id)}>
-																			<span className='min-w-0'>
-																				<span>{task.title}</span>
-																				{skipped && !current && (
-																					<span id={`guide-task-${task.id}-status`} className='ml-2 whitespace-nowrap text-sm font-medium text-foreground'>
-																						Skipped
-																					</span>
-																				)}
-																			</span>
-																			{finished && !current ? <IconRotateClockwise size={14} className='shrink-0 opacity-50 group-hover:opacity-100' /> : <IconChevronRight size={14} className='shrink-0 opacity-50 group-hover:opacity-100' />}
-																		</Button>
-																	</li>
-																);
-															})}
-														</ul>
-													</Accordion.Body>
-												</Accordion.Panel>
-											</Accordion.Item>
-										))}
-									</Accordion>
-								</section>,
-								document.body,
-							)}
 						<Button
 							ref={launcher}
 							data-tour='guide-launcher'
