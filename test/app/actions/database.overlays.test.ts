@@ -228,6 +228,33 @@ describe("actions/database overlay logic", () => {
 		expect(result).toMatchObject({ id: "overlay-1", secret: "" }); // secret should be stripped
 	});
 
+	it("returns null for a malformed (non-UUID) public overlay id instead of throwing", async () => {
+		const { getOverlayPublic } = await loadDatabaseActions();
+		const warn = jest.spyOn(console, "warn").mockImplementation(() => {});
+		const pgError = Object.assign(new Error('invalid input syntax for type uuid: "player-id"'), { code: "22P02" });
+		dbSelect.mockImplementationOnce(() => {
+			const chain = makeSelectChain();
+			chain.execute = () => Promise.reject(Object.assign(new Error("Failed query"), { cause: pgError }));
+			return chain;
+		});
+		await expect(getOverlayPublic("player-id")).resolves.toBeNull();
+		expect(dbSelect).toHaveBeenCalledTimes(1);
+		expect(warn).toHaveBeenCalledWith(expect.stringContaining('"player-id"'));
+		warn.mockRestore();
+	});
+
+	it("still surfaces unexpected database errors from public overlay lookup", async () => {
+		const { getOverlayPublic } = await loadDatabaseActions();
+		const errorSpy = jest.spyOn(console, "error").mockImplementation(() => {});
+		dbSelect.mockImplementationOnce(() => {
+			const chain = makeSelectChain();
+			chain.execute = () => Promise.reject(Object.assign(new Error("connection refused"), { code: "ECONNREFUSED" }));
+			return chain;
+		});
+		await expect(getOverlayPublic("00000000-0000-4000-8000-000000000000")).rejects.toThrow("Failed to fetch overlay");
+		errorSpy.mockRestore();
+	});
+
 	it("gets public overlay info with disabled owner", async () => {
 		const { getOverlayPublic } = await loadDatabaseActions();
 		queueSelectResult([{ id: "overlay-1", ownerId: "user-1", secret: "secret" }]);
