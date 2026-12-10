@@ -266,6 +266,7 @@ export default function BillingPanel({ user }: { user: AuthenticatedUser }) {
 									"upgrade_modal",
 								);
 								if (typeof link === "string" && link) window.location.href = link;
+								else if (link && typeof link === "object" && link.code === "EMAIL_CONFIRMATION_REQUIRED") window.location.href = "/dashboard/settings/security?confirmEmail=billing";
 								else if (link && typeof link === "object") addToast({ title: "Could not open checkout", description: link.error, color: "danger" });
 								return;
 							}

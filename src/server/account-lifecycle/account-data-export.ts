@@ -1,3 +1,5 @@
+import { hasConfirmedSignInEmail } from "@/auth/confirmed-email";
+import { isPlaceholderEmail } from "@/auth/placeholder-email";
 import { exportConnectedAppGrants } from "@/server/connected-apps/storage";
 import "server-only";
 
@@ -105,7 +107,9 @@ export async function collectComprehensiveAccountData(input: { authUserId: strin
 	const overlayIds = overlays.map((row) => row.id);
 	const playlistIds = playlists.map((row) => row.id);
 	const subscriptionIds = subscriptions.map((row) => row.id);
-	const identifiers = [...new Set([input.authUserId, input.creatorId, profiles[0]?.email, authUsers[0]?.email].filter((value): value is string => Boolean(value)))];
+	// Only addresses this person has proven can find records stored by address; others may belong to someone else.
+	const emails = [...new Set([profiles[0] && !profiles[0].emailUnconfirmed ? profiles[0].email : null, hasConfirmedSignInEmail(authUsers[0]) ? authUsers[0].email : null].filter((email): email is string => Boolean(email) && !isPlaceholderEmail(email)))];
+	const identifiers = [...new Set([input.authUserId, input.creatorId, ...emails])];
 	const subjects = identifiers.length
 		? await db
 				.select()
@@ -152,11 +156,10 @@ export async function collectComprehensiveAccountData(input: { authUserId: strin
 		domainIds.length ? db.select().from(tables.c15t_domain).where(inArray(tables.c15t_domain.id, domainIds)) : [],
 		decisionIds.length ? db.select().from(tables.c15t_runtimePolicyDecision).where(inArray(tables.c15t_runtimePolicyDecision.id, decisionIds)) : [],
 	]);
-	const emails = [...new Set([profiles[0]?.email, authUsers[0]?.email].filter((email): email is string => Boolean(email)))];
 	const { resourceAuditEvents, addressedNotifications, receivedInvitations, ...additional } = await collectAdditionalAccountData(input, { emails, resourceIds: [...overlays, ...playlists, ...galleries, ...runners, ...streamSessions].map((row) => row.id).concat(grantIds), queuedClips, playlistClips, modQueue });
 	const reusableCredentials = { ...collectReusableCredentialExport({ overlays, runners, streamSessions, destinations: additional.runner.destinations }), oauthAccounts: await collectOAuthCredentialExport(providerAccounts) };
 	const external = await collectExternalAccountData(
-		authUsers.filter((row) => row.emailVerified).map((row) => row.email),
+		authUsers.filter((row) => hasConfirmedSignInEmail(row)).map((row) => row.email),
 		input.creatorId,
 	);
 

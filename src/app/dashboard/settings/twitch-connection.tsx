@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Button, Chip, Modal } from "@heroui/react";
 import ControlledModal from "@components/controlledModal";
+import ReauthenticationModal from "@components/reauthenticationModal";
 import { TwitchNotice } from "@components/teamTwitchSignIn";
 import { notify as addToast } from "@lib/toast";
 import { twitchConnectionMessage } from "@lib/twitchSignInMessages";
@@ -18,6 +19,7 @@ export default function TwitchConnection({ onPrimaryAccount }: { onPrimaryAccoun
 	const [pending, setPending] = useState(false);
 	const [startFailed, setStartFailed] = useState(false);
 	const [failure, setFailure] = useState<string | null>(null);
+	const [reauthenticating, setReauthenticating] = useState(false);
 
 	const load = useCallback(async () => {
 		try {
@@ -36,11 +38,18 @@ export default function TwitchConnection({ onPrimaryAccount }: { onPrimaryAccoun
 	useEffect(() => {
 		const params = new URLSearchParams(window.location.search);
 		const outcome = params.get("twitch");
+		if (outcome === "reauthenticated") {
+			params.delete("twitch");
+			window.history.replaceState(null, "", `${window.location.pathname}${params.size ? `?${params}` : ""}${window.location.hash}`);
+			queueMicrotask(() => setConfirming(true));
+			return;
+		}
 		if (outcome !== "connected" && outcome !== "failed") return;
 		const error = params.get("error") ?? "";
 		for (const key of ["twitch", "error", "error_description"]) params.delete(key);
 		window.history.replaceState(null, "", `${window.location.pathname}${params.size ? `?${params}` : ""}${window.location.hash}`);
 		if (outcome === "connected") addToast({ title: "Twitch connected", description: "You can now sign in with Twitch.", color: "success" });
+		else if (error === "reauthentication_required") queueMicrotask(() => setReauthenticating(true));
 		else queueMicrotask(() => setFailure(error));
 	}, []);
 
@@ -98,6 +107,7 @@ export default function TwitchConnection({ onPrimaryAccount }: { onPrimaryAccoun
 						<li>You get a public creator page with your Twitch name.</li>
 						<li>Product emails are switched on. You can unsubscribe anytime.</li>
 					</ul>
+					<p>Already use Clipify with this Twitch account? Your channel and settings come with you.</p>
 					<p className='font-medium'>This Twitch account can&apos;t be disconnected afterwards.</p>
 					{startFailed ? (
 						<p role='alert' className='text-sm text-danger'>
@@ -114,6 +124,16 @@ export default function TwitchConnection({ onPrimaryAccount }: { onPrimaryAccoun
 					</Button>
 				</Modal.Footer>
 			</ControlledModal>
+			{/* Connecting can join two logins, so it needs a recent sign-in. */}
+			<ReauthenticationModal
+				isOpen={reauthenticating}
+				onClose={() => {
+					setReauthenticating(false);
+					setFailure("reauthentication_required");
+				}}
+				callbackURL={`${SECURITY_PAGE}?twitch=reauthenticated`}
+				errorCallbackURL={`${SECURITY_PAGE}?twitch=failed`}
+			/>
 		</>
 	);
 }

@@ -1,12 +1,19 @@
 "use server";
 
+import { applyConfirmedEmail } from "@/server/confirm-contact-email";
 import { headers } from "next/headers";
 import { APIError } from "better-auth/api";
 import { auth } from "@/auth/config";
 import { approveEmailRefresh } from "@/auth/providers/twitch-email-refresh";
 import { isPrimaryTwitchAccount } from "@/server/primary-twitch-account";
+import { createHash, randomInt, timingSafeEqual } from "node:crypto";
+import { z } from "zod";
+import { getAccountEmail, hasConfirmedSignInEmail } from "@/auth/confirmed-email";
+import { EMAIL_OTP_POLICY, FRESH_SESSION_MS } from "@/auth/credential-policy";
+import { isPlaceholderEmail } from "@/auth/placeholder-email";
+import { sendAuthOtp } from "@/auth/transactional-mail";
+import { tryRateLimit } from "@actions/rateLimit";
 
-const FRESH_SESSION_MS = 5 * 60 * 1000;
 const FRESH_SESSION_SAFETY_MS = 5_000;
 
 export type DisconnectLinkedAccountResult = { success: true; providerId: string } | { success: false; code: "ACCOUNT_NOT_FOUND" | "REAUTHENTICATION_REQUIRED" | "PRIMARY_ACCOUNT_REQUIRED" | "REVOCATION_FAILED" | "SERVICE_UNAVAILABLE"; error: string; reauthProvider?: "twitch" | "google" };
@@ -23,6 +30,8 @@ async function sessionIdentity() {
 	const requestHeaders = await headers();
 	const session = await auth.api.getSession({ headers: requestHeaders });
 	if (!session?.user.email) throw new Error("AUTHENTICATION_REQUIRED");
+	// Only Twitch signs this login in; it confirms an address instead of changing one.
+	if (!hasConfirmedSignInEmail(session.user)) throw new Error("EMAIL_CONFIRMATION_REQUIRED");
 	return { requestHeaders, userId: session.user.id, email: session.user.email.toLowerCase() };
 }
 
@@ -112,4 +121,65 @@ export async function disconnectLinkedAccount(accountId: string): Promise<Discon
 		}
 		return { success: false, code: "SERVICE_UNAVAILABLE", error: "This account could not be disconnected. Please try again." };
 	}
+}
+
+const CONFIRMATION_CODE_LENGTH = 6;
+const confirmation = (authUserId: string) => `confirm-email:${authUserId}`;
+const codeHash = (authUserId: string, code: string) => createHash("sha256").update(`${authUserId}:${code}`).digest("hex");
+type PendingConfirmation = { email: string; hash: string; attempts: number };
+
+export type EmailConfirmationResult = { success: true; signIn: boolean } | { success: false; code: "INVALID_EMAIL" | "RATE_LIMITED" | "INVALID_CODE" | "CODE_EXPIRED" | "AUTHENTICATION_REQUIRED"; error: string };
+
+/** A login that only signs in with Twitch confirms where its emails go. Its address is never used to find another login. */
+async function unconfirmedLogin() {
+	const session = await auth.api.getSession({ headers: await headers() });
+	if (!session || hasConfirmedSignInEmail(session.user)) return null;
+	return session.user;
+}
+
+export async function sendEmailConfirmationCode(input: string): Promise<EmailConfirmationResult> {
+	const login = await unconfirmedLogin();
+	if (!login) return { success: false, code: "AUTHENTICATION_REQUIRED", error: "Sign in again to confirm your email." };
+	const email = String(input).trim().toLowerCase();
+	if (!z.email().safeParse(email).success || isPlaceholderEmail(email)) return { success: false, code: "INVALID_EMAIL", error: "Enter a valid email address." };
+	const limit = await tryRateLimit({ key: "email-confirmation", points: EMAIL_OTP_POLICY.allowedAttempts, duration: EMAIL_OTP_POLICY.expiresInSeconds, identifier: login.id });
+	if (!limit.success) return { success: false, code: "RATE_LIMITED", error: "Please wait a few minutes before you ask for another code." };
+	const code = String(randomInt(0, 10 ** CONFIRMATION_CODE_LENGTH)).padStart(CONFIRMATION_CODE_LENGTH, "0");
+	const { internalAdapter } = await auth.$context;
+	await internalAdapter.deleteVerificationByIdentifier(confirmation(login.id));
+	const pending: PendingConfirmation = { email, hash: codeHash(login.id, code), attempts: 0 };
+	await internalAdapter.createVerificationValue({ identifier: confirmation(login.id), value: JSON.stringify(pending), expiresAt: new Date(Date.now() + EMAIL_OTP_POLICY.expiresInSeconds * 1000) });
+	await sendAuthOtp({ email, otp: code, type: "email-verification" });
+	return { success: true, signIn: false };
+}
+
+/** Checks the emailed code; applyConfirmedEmail decides where the address goes. */
+export async function confirmEmailWithCode(input: string): Promise<EmailConfirmationResult> {
+	const login = await unconfirmedLogin();
+	if (!login) return { success: false, code: "AUTHENTICATION_REQUIRED", error: "Sign in again to confirm your email." };
+	const context = await auth.$context;
+	const { internalAdapter } = context;
+	const stored = await internalAdapter.findVerificationValue(confirmation(login.id));
+	const expired = { success: false as const, code: "CODE_EXPIRED" as const, error: "This code has expired. Send a new one." };
+	if (!stored || stored.expiresAt <= new Date()) return expired;
+	const pending = JSON.parse(stored.value) as PendingConfirmation;
+	const expected = Buffer.from(pending.hash, "hex");
+	const given = Buffer.from(codeHash(login.id, String(input).trim()), "hex");
+	if (!timingSafeEqual(expected, given)) {
+		await internalAdapter.deleteVerificationByIdentifier(confirmation(login.id));
+		if (pending.attempts + 1 >= EMAIL_OTP_POLICY.allowedAttempts) return expired;
+		await internalAdapter.createVerificationValue({ identifier: confirmation(login.id), value: JSON.stringify({ ...pending, attempts: pending.attempts + 1 }), expiresAt: stored.expiresAt });
+		return { success: false, code: "INVALID_CODE", error: "That code is not right. Check the email and try again." };
+	}
+	// Only one request can use the code.
+	if (!(await internalAdapter.consumeVerificationValue(confirmation(login.id)))) return expired;
+	const { signIn } = await applyConfirmedEmail(context, login.id, pending.email);
+	return { success: true, signIn };
+}
+
+/** The address shown in settings, and whether this login can sign in with it. A stand-in address is never shown. */
+export async function getAccountEmailStatus() {
+	const session = await auth.api.getSession({ headers: await headers() });
+	if (!session) return { email: null, confirmed: false, signIn: false };
+	return getAccountEmail(session.user.id);
 }

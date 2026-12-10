@@ -84,7 +84,7 @@ describe("InvitationAcceptance", () => {
 
 	it.each([
 		["invitation_email_mismatch", "This Twitch account uses a different email"],
-		["account_not_linked", "Connect Twitch first"],
+		["account_not_linked", "This email is already in use"],
 	])("explains %s with the invited address masked", (error, title) => {
 		render(<InvitationAcceptance invitation={invitation} twitchError={error} />);
 		expect(screen.getByRole("alert")).toHaveTextContent(title);

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { betterAuth } from "better-auth";
 import { oAuthProxy } from "better-auth/plugins";
 import { createMcpPostgresFixture } from "./postgres";
+import { twitchUserInfo } from "./twitch-profile";
 
 type TwitchIdentity = { subject: string; email: string; verified?: boolean };
 
@@ -28,11 +29,7 @@ async function main() {
 			const provider = (await instance.$context).socialProviders.find((item) => typeof item !== "function" && item.id === "twitch");
 			assert(provider && typeof provider !== "function");
 			provider.validateAuthorizationCode = async () => ({ accessToken: "fixture-access", refreshToken: "fixture-refresh", accessTokenExpiresAt: new Date(Date.now() + 3600000), scopes: ["openid", "user:read:email"] });
-			provider.getUserInfo = async () => {
-				const verified = identity.verified !== false;
-				const name = `Twitch${identity.subject}`;
-				return { user: { name, email: identity.email, emailVerified: verified }, data: { sub: identity.subject, preferred_username: name, email: identity.email, email_verified: verified } };
-			};
+			provider.getUserInfo = async () => twitchUserInfo(provider, { ...identity, name: `Twitch${identity.subject}` });
 		}
 		const cookiesOf = (response: Response) =>
 			response.headers
@@ -114,13 +111,12 @@ async function main() {
 
 		// Connecting is refused without changes when Twitch cannot vouch for the person or the account is taken.
 		const taken = await connect({ subject: "100", email: "owner@example.invalid" }, member);
-		const unverified = await connect({ subject: "203", email: "member@example.invalid", verified: false }, member);
 		twitchAvailable = false;
 		const interrupted = await connect({ subject: "203", email: "member@example.invalid" }, member);
 		twitchAvailable = true;
 		const signedOut = await signInWithCode("member@example.invalid");
 		const expired = await connect({ subject: "203", email: "member@example.invalid" }, signedOut, () => post("/sign-out", {}, signedOut));
-		results.refusedConnections = { taken: outcome(taken), unverified: outcome(unverified), interrupted: outcome(interrupted), expired: outcome(expired), login: await login("member@example.invalid"), owner: await login("owner@example.invalid") };
+		results.refusedConnections = { taken: outcome(taken), interrupted: outcome(interrupted), expired: outcome(expired), login: await login("member@example.invalid"), owner: await login("owner@example.invalid") };
 
 		// Connecting from the signed-in login works with any Twitch address, keeps the Clipify email and stays in the team.
 		const connected = await connect({ subject: "203", email: "streaming@example.invalid" }, member);
@@ -159,6 +155,66 @@ async function main() {
 		const waiting = await signIn({ subject: "207", email: "waiting@example.invalid" });
 		const uninvited = await signIn({ subject: "208", email: "uninvited@example.invalid" });
 		results.teamPage = { member: await teamPage(later.cookie, "/dashboard/clips"), invited: await teamPage(waiting.cookie), choice: await teamPage((await signIn({ subject: "206", email: "creator@example.invalid" })).cookie), uninvited: await teamPage(uninvited.cookie) };
+
+		// Someone starts with an unverified Twitch account, is invited, proves the address and connects Twitch.
+		const streamer = { subject: "301", email: "joiner@example.invalid", verified: false };
+		const before = await signIn(streamer);
+		const beforeUser = await userOf(before.cookie);
+		const joinInvitation = await invite("joiner", "joiner@example.invalid");
+		const stillWorks = await signIn(streamer);
+		const unprovenInvitation = await signIn(streamer, joinInvitation);
+		const unprovenAccept = await accept("joiner", before.cookie);
+		const joiner = await signInWithCode("joiner@example.invalid");
+		const provenAccept = await accept("joiner", joiner);
+		const blocked = await signIn(streamer);
+		// The address alone opens nothing that belongs to the Twitch login.
+		const separate = { creator: (await opens(joiner)).creator, login: await login("joiner@example.invalid") };
+		results.unverifiedInvitation = { stillWorks: outcome(stillWorks), invitation: outcome(unprovenInvitation), signedIn: await userOf(unprovenInvitation.cookie), unprovenAccept, provenAccept, blocked: outcome(blocked), separate };
+
+		await rows("UPDATE auth.account SET scope='channel:read:stream_key,channel:manage:broadcast', access_token='runner-token' WHERE user_id=$1", [beforeUser]);
+		await rows("INSERT INTO auth.passkey(id,public_key,user_id,credential_id,counter,device_type,backed_up) VALUES('old-passkey','key',$1,'old-credential',0,'singleDevice',false)", [beforeUser]);
+		await rows("INSERT INTO auth.member(id,organization_id,user_id,role,created_at) VALUES('joiner-own','creator:301',$1,'operations',now())", [await userOf(joiner)]);
+		await rows("UPDATE auth.session SET created_at=now()-interval '6 minutes' WHERE user_id=$1", [await userOf(joiner)]);
+		const staleJoin = await connect(streamer, joiner);
+		const unchanged = await login("joiner@example.invalid");
+		const recent = await signInWithCode("joiner@example.invalid");
+		const joined = await connect(streamer, recent);
+		const [tokens] = await rows("SELECT access_token FROM auth.account WHERE account_id='301'");
+		results.joined = {
+			stale: outcome(staleJoin),
+			unchanged,
+			callback: outcome(joined),
+			oldSession: await userOf(before.cookie),
+			oldLogin: (await rows('SELECT id FROM auth."user" WHERE id=$1', [beforeUser])).length,
+			oldPasskeys: (await rows("SELECT id FROM auth.passkey WHERE id='old-passkey'")).length,
+			login: await login("joiner@example.invalid"),
+			roles: (await rows("SELECT organization_id,role FROM auth.member WHERE user_id=$1 ORDER BY organization_id", [await userOf(recent)])).map((row) => `${row.organization_id} ${row.role}`),
+			contact: await rows("SELECT email,email_unconfirmed AS unconfirmed FROM users WHERE id='301'"),
+			runnerTokenKept: tokens.access_token === "runner-token",
+			nextSignIn: outcome(await signIn(streamer)),
+			again: outcome(await connect(streamer, recent)),
+			audit: (await rows("SELECT count(*)::int AS count FROM audit_events WHERE action='account.logins.join' AND target_id='301'"))[0].count,
+		};
+
+		// Both logins press at once, and a login that already has a channel takes no second one.
+		await signIn({ subject: "302", email: "twice@example.invalid", verified: false });
+		const twice = await signInWithCode("twice@example.invalid");
+		const { joinTwitchLogin } = await import("@/server/join-logins");
+		const [{ user_id: twitchUserId }] = await rows("SELECT user_id FROM auth.account WHERE account_id='302'");
+		const emailUserId = (await userOf(twice))!;
+		const race = await Promise.all([1, 2].map(() => joinTwitchLogin({ twitchId: "302", twitchUserId, emailUserId })));
+		await signIn({ subject: "303", email: "third@example.invalid", verified: false });
+		const second303 = await connect({ subject: "303", email: "third@example.invalid", verified: false }, twice);
+		// A login with its own confirmed email is never joined, also not by someone with a recent email sign-in.
+		await signIn({ subject: "304", email: "separate@example.invalid" });
+		const stranger = await signInWithCode("stranger@example.invalid");
+		const taken304 = await connect({ subject: "304", email: "separate@example.invalid" }, stranger);
+		results.joinLimits = { race: race.sort(), creators: (await login("twice@example.invalid"))!.creators.length, second: outcome(second303), separate: outcome(taken304), owner: (await login("separate@example.invalid"))!.twitch, stranger: await login("stranger@example.invalid") };
+
+		// An unverified Twitch account that never used Clipify connects as well.
+		results.firstConnection = { callback: outcome(await connect({ subject: "305", email: "other@example.invalid", verified: false }, stranger)), login: await login("stranger@example.invalid") };
+
+		results.references = (await rows(`SELECT n.nspname||'.'||t.relname||'.'||a.attname AS name FROM pg_constraint c JOIN pg_class t ON t.oid=c.conrelid JOIN pg_namespace n ON n.oid=t.relnamespace JOIN pg_attribute a ON a.attrelid=t.oid AND a.attnum=c.conkey[1] WHERE c.contype='f' AND c.confrelid='auth."user"'::regclass ORDER BY 1`)).map((row) => row.name);
 
 		process.stdout.write(JSON.stringify(results) + "\n");
 	} finally {

@@ -61,7 +61,7 @@ jest.mock("@actions/auth", () => ({ validateAuth: (...args: unknown[]) => valida
 jest.mock("@actions/database", () => ({ getSettings: (...args: unknown[]) => getSettings(...args), saveSettings: (...args: unknown[]) => saveSettings(...args), getClipCacheStatus: (...args: unknown[]) => getClipCacheStatus(...args) }));
 jest.mock("@actions/twitch", () => ({ getOwnClipForceRefreshStatus: (...args: unknown[]) => getOwnClipForceRefreshStatus(...args), forceRefreshOwnClipCache: (...args: unknown[]) => forceRefreshOwnClipCache(...args) }));
 jest.mock("@actions/subscription", () => ({ requestAccountDataExport: jest.fn(), requestAccountDeletion: jest.fn() }));
-jest.mock("@/auth/client", () => ({ authClient: { signIn: { social: jest.fn() } } }));
+jest.mock("@/auth/client", () => ({ authClient: { getSession: async () => ({ data: null }), signIn: { social: jest.fn() } } }));
 jest.mock("@lib/toast", () => ({ notify: (...args: unknown[]) => notify(...args) }));
 jest.mock("@lib/featureAccess", () => ({ getFeatureAccess: (...args: unknown[]) => getFeatureAccess(...args), getTrialDaysLeft: () => 0, isReverseTrialActive: () => false }));
 jest.mock("nextjs-nav-guard", () => ({

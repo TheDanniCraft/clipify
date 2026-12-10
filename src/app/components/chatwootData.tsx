@@ -24,7 +24,7 @@ export default function ChatwootData({ user, overlay }: { user?: AuthenticatedUs
 		lastSignatureRef.current = signature;
 
 		if (user) {
-			window.$chatwoot?.setUser?.(user.id, { email: user.email });
+			window.$chatwoot?.setUser?.(user.id, { email: user.emailUnconfirmed ? undefined : user.email });
 			window.$chatwoot?.setCustomAttributes?.({
 				user_id: user.id,
 				plan: user.plan,

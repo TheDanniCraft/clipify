@@ -1,4 +1,5 @@
 "use client";
+import { shownEmail } from "@/auth/placeholder-email";
 import { trackProductEvent } from "@lib/analytics";
 
 import { useState } from "react";
@@ -133,7 +134,7 @@ export default function InvitationAcceptance({ invitation, twitchError }: { invi
 						</>
 					) : !emailMatches ? (
 						<p className='text-sm text-danger'>
-							You are signed in as {session.data.user.email}. This invitation belongs to {maskedEmail(activeInvitation.email)}.
+							You are signed in as {shownEmail(session.data.user.email) ?? session.data.user.name}. This invitation belongs to {maskedEmail(activeInvitation.email)}.
 						</p>
 					) : (
 						<div className='flex items-start gap-3 rounded-xl border border-success/30 bg-success/10 p-4 text-sm'>
@@ -141,7 +142,7 @@ export default function InvitationAcceptance({ invitation, twitchError }: { invi
 							<div>
 								<p className='font-medium'>Invitation verified</p>
 								<p className='mt-1 text-muted'>
-									Continue to join {activeInvitation.organizationName} as {session.data.user.email}.
+									Continue to join {activeInvitation.organizationName} as {shownEmail(session.data.user.email) ?? session.data.user.name}.
 								</p>
 							</div>
 						</div>

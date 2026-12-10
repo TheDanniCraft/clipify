@@ -9,7 +9,7 @@ jest.mock("@heroui/react", () => {
 	return { ...fixture, Modal: { Container: fixture.Modal.Container, Dialog: fixture.Modal.Dialog, Header: fixture.Modal.Header, Heading: fixture.Modal.Heading, Body: fixture.Modal.Body, Footer: fixture.Modal.Footer, CloseTrigger: fixture.Modal.CloseTrigger, Backdrop: ({ isOpen, children }: { isOpen: boolean; children: React.ReactNode }) => (isOpen ? <section>{children}</section> : null) } };
 });
 jest.mock("@actions/subscription", () => ({ recoverAccountDeletion: (...args: unknown[]) => recover(...args) }));
-jest.mock("@/auth/client", () => ({ authClient: { signIn: { social: (...args: unknown[]) => signIn(...args) } } }));
+jest.mock("@/auth/client", () => ({ authClient: { getSession: async () => ({ data: null }), signIn: { social: (...args: unknown[]) => signIn(...args) } } }));
 
 beforeEach(() => jest.clearAllMocks());
 
