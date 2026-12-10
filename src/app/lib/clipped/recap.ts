@@ -156,10 +156,7 @@ function bestNight(clips: Placed[]): RecapCard | null {
 	return { id: "best-night", most: most.weekday, best: top.weekday, nights };
 }
 
-/**
- * Stream positions were only saved from autumn 2026 on. The copy for these two cards
- * therefore counts the clips it is about and never says "this year".
- */
+/** Stream positions were only saved from autumn 2026 on, so the copy says "about half" and names no number of clips. */
 function warmUp(clips: Placed[]): RecapCard | null {
 	const placed = clips.filter((clip) => clip.vodOffset !== null);
 	const offsets = placed.map((clip) => clip.vodOffset!);
@@ -175,7 +172,7 @@ function warmUp(clips: Placed[]): RecapCard | null {
 	});
 	const busiest = best(spans, (span) => span.clipsInside / counted - (span.to - span.from))!;
 	// Clips from the start on are not a surprise worth a card.
-	return busiest.from < 2 ? null : { id: "warm-up", from: busiest.from, to: busiest.to, earlyClips: bins[0], total: counted, clips: clips.length, bins };
+	return busiest.from < 2 ? null : { id: "warm-up", from: busiest.from, to: busiest.to, bins };
 }
 
 /** The nights with the most clips; the more watched one wins between equal nights. Peaks have to stand apart, or they would describe the same week. */

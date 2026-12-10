@@ -49,7 +49,7 @@ describe("Clipped recap", () => {
 
 	it("uses stream positions even when only the latest streams were saved", () => {
 		const saved = (days: number) => card(build([...spread(100), ...Array.from({ length: 15 }, (_, index) => clip(new Date(Date.UTC(2026, 10, 1 + (index % days), 20, index * 3)).toISOString(), { vodOffset: 7200 + index }))]).cards, "warm-up");
-		expect(saved(3)).toMatchObject({ total: 15, clips: 115, earlyClips: 0 });
+		expect(saved(3)).toMatchObject({ from: 4, to: 5, bins: [0, 0, 0, 0, 15] });
 		expect(saved(1)).toBeUndefined();
 	});
 

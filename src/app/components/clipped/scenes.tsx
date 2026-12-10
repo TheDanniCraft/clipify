@@ -140,9 +140,6 @@ export function WarmUp({ card }: { card: CardOf<"warm-up"> }) {
 	const standing = usePlayback(bins.length, perBar, start);
 	const played = usePlayback(steps, tick, warmUpSweep(bins.length));
 	const position = (bins.length * played) / steps;
-	// Twitch only tells the stream time of clips whose stream was still online.
-	const known = card.total < card.clips ? `For ${format.number(card.total)} of your ${format.number(card.clips)} clips we know how far into the stream they were made. Half of those came` : `Half of your ${format.number(card.total)} clips came`;
-	const early = card.earlyClips ? `Only ${format.number(card.earlyClips)} came` : "Not a single one came";
 	return (
 		<Frame
 			title={
@@ -153,7 +150,7 @@ export function WarmUp({ card }: { card: CardOf<"warm-up"> }) {
 					</Reveal>
 				</>
 			}
-			lead={<Later isReady={position >= to}>{`${known} between ${format.offset(from * 1800)} and ${format.offset(to * 1800)} into a stream.${card.earlyClips / card.total < 0.1 ? ` ${early} in the first 30 minutes.` : ""}`}</Later>}
+			lead={<Later isReady={position >= to}>{`About half of your clips came between ${format.offset(from * 1800)} and ${format.offset(to * 1800)}.`}</Later>}
 		>
 			<Bars
 				seek={played / steps}
