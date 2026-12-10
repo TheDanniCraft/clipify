@@ -4,12 +4,12 @@ import { Button, Chip, Dropdown, Label, Link, Tooltip } from "@heroui/react";
 import { buttonVariants } from "@heroui/styles";
 import { IconChevronDown, IconChevronLeft, IconChevronRight, IconLock, IconPlayerPauseFilled, IconPlayerPlayFilled, IconShare } from "@tabler/icons-react";
 import Logo from "@components/logo";
-import type { CardOf, ClippedRecap } from "@lib/clipped/types";
+import type { Answers, CardOf, ClippedRecap } from "@lib/clipped/types";
 import RecapSlide from "./cards";
 import { awardOf, awardSlide, chapters, slideTitle, type SlideId } from "./format";
 import { isGuessable } from "./awards";
 import ConfirmModal from "../confirmModal";
-import { useAnswers, type Answers } from "./useAnswers";
+import { useAnswers, type AccountVotes } from "./useAnswers";
 import ShareCard from "./shareCard";
 import { awardDuration, cardDuration } from "./timing";
 import type { RecapSharing } from "./recapLink";
@@ -40,10 +40,10 @@ function useStage() {
 /** Every year that can be opened from here, newest first. */
 export type RecapYears = { year: number; href: string }[];
 
-export default function RecapViewer({ recap, resolveClip, sharing, home, years, isSample = false }: { recap: ClippedRecap; resolveClip: (clipId: string) => Promise<string | null>; sharing?: RecapSharing; home: string; years: RecapYears; isSample?: boolean }) {
+export default function RecapViewer({ recap, resolveClip, sharing, account, home, years, isSample = false }: { recap: ClippedRecap; resolveClip: (clipId: string) => Promise<string | null>; sharing?: RecapSharing; account?: AccountVotes; home: string; years: RecapYears; isSample?: boolean }) {
 	// Visitors of a public recap watch it; only its creator gets the picture.
 	const canShare = Boolean(sharing);
-	const [answers, lockIn, voteAgain] = useAnswers(recap, isSample);
+	const [answers, lockIn, voteAgain] = useAnswers(recap, isSample, account);
 	const awards = useMemo(() => recap.cards.find((item): item is CardOf<"roles"> => item.id === "roles"), [recap]);
 	const isOpen = Boolean(awards && !answers && isGuessable(awards));
 	const track = useMemo(() => {
@@ -76,6 +76,8 @@ export default function RecapViewer({ recap, resolveClip, sharing, home, years, 
 	// Votes wait here until they are locked in, so a look at an earlier card does not lose them.
 	const [votes, setVotes] = useState<Answers>({});
 	const [isConfirming, setIsConfirming] = useState(false);
+	const [isSaving, setIsSaving] = useState(false);
+	const [saveFailed, setSaveFailed] = useState(false);
 	// Autoplay waits for the answers. Then the results get their full time.
 	const isAsking = isOpen && slide === "roles";
 
@@ -286,14 +288,31 @@ export default function RecapViewer({ recap, resolveClip, sharing, home, years, 
 			</nav>
 			<ConfirmModal
 				isOpen={isConfirming}
-				onOpenChange={setIsConfirming}
+				isPending={isSaving}
+				onOpenChange={(open) => {
+					setSaveFailed(false);
+					setIsConfirming(open);
+				}}
 				title={voteCount ? "Lock in your votes?" : "Skip voting?"}
-				description={voteCount ? `You voted on ${voteCount} of ${awards?.roles.length} awards. You can't change or add votes after this.` : "You will see the winners right away and can't vote on them anymore."}
+				description={
+					<>
+						{voteCount ? `You voted on ${voteCount} of ${awards?.roles.length} awards. You can't change or add votes after this.` : "You will see the winners right away and can't vote on them anymore."}
+						{saveFailed ? (
+							<p role='alert' className='mt-3 text-sm text-danger'>
+								That didn&apos;t save. Try again.
+							</p>
+						) : null}
+					</>
+				}
 				confirmLabel={voteCount ? "Lock in" : "Skip voting"}
 				cancelLabel='Keep voting'
 				confirmVariant='primary'
-				onConfirm={() => {
-					lockIn(votes);
+				onConfirm={async () => {
+					setIsSaving(true);
+					setSaveFailed(false);
+					const isSaved = await lockIn(votes);
+					setIsSaving(false);
+					if (!isSaved) return setSaveFailed(true);
 					setVotes({});
 					setIsConfirming(false);
 					show(slides.indexOf("roles") + 1);

@@ -5,7 +5,7 @@ import { roleTitles } from "@components/clipped/format";
 import RecapViewer from "@components/clipped/recapViewer";
 import { buildClippedRecap } from "@lib/clipped/recap";
 import { createSampleClips, SAMPLE_CREATOR, SAMPLE_GAMES, SAMPLE_TIME_ZONE } from "@lib/clipped/sample";
-import type { CardOf } from "@lib/clipped/types";
+import type { Answers, CardOf } from "@lib/clipped/types";
 
 jest.mock("@heroui-pro/react", () => ({ Segment: () => null }), { virtual: true });
 jest.mock("@heroui/react", () => {
@@ -39,7 +39,7 @@ jest.mock("@heroui/react", () => {
 const recap = { ...buildClippedRecap({ clips: createSampleClips(2026), creator: SAMPLE_CREATOR, timeZone: SAMPLE_TIME_ZONE, year: 2026, games: SAMPLE_GAMES }), avatars: {} };
 const { roles } = recap.cards.find((item): item is CardOf<"roles"> => item.id === "roles")!;
 const shooter = roles.find((role) => role.key === "sharpshooter")!;
-const open = (isSample: boolean) => render(<RecapViewer recap={recap} resolveClip={async () => null} home='/' years={[{ year: 2026, href: "/" }]} isSample={isSample} />);
+const open = (isSample: boolean, account?: { votes: Answers | null; save: (votes: Answers) => Promise<Answers | null> }) => render(<RecapViewer recap={recap} resolveClip={async () => null} account={account} home='/' years={[{ year: 2026, href: "/" }]} isSample={isSample} />);
 const heading = () => screen.getAllByRole("heading", { level: 2 })[0].textContent;
 const press = (name: string | RegExp) => act(async () => void fireEvent.click(screen.getAllByRole("button", { name }).at(-1)!));
 const vote = () => act(async () => void fireEvent.click(within(screen.getByRole("menu", { name: "Usually gets the most views per clip" })).getByRole("menuitemradio", { name: shooter.names[0] })));
@@ -148,6 +148,42 @@ describe("Clipped awards", () => {
 		window.location.hash = "#award-sharpshooter";
 		open(false);
 		expect(heading()).toBe("Who wins your awards?");
+	});
+
+	it("saves the creator's votes in their account instead of the browser", async () => {
+		const save = jest.fn(async (votes: Answers) => votes);
+		open(false, { votes: null, save });
+		await vote();
+		await press("Lock in");
+		await press("Lock in");
+		expect(save).toHaveBeenCalledWith({ sharpshooter: shooter.names[0] });
+		expect(heading()).toBe("It's a Match");
+		expect(localStorage).toHaveLength(0);
+	});
+
+	it("opens on another device with the votes already locked in, whatever that browser remembers", () => {
+		localStorage.setItem(`clipped-answers:${recap.creator.id}:2026`, JSON.stringify({ rookie: "someone" }));
+		open(false, { votes: { sharpshooter: shooter.names[0] }, save: jest.fn() });
+		expect(heading()).toBe("Your votes are locked in");
+		expect(screen.getByText(`You voted on 1 of ${roles.length} awards.`)).toBeTruthy();
+	});
+
+	it("keeps the vote open when saving fails, and tries again", async () => {
+		const save = jest
+			.fn()
+			.mockRejectedValueOnce(new Error("offline"))
+			.mockResolvedValueOnce(null)
+			.mockImplementation(async (votes: Answers) => votes);
+		open(false, { votes: null, save });
+		await vote();
+		await press("Lock in");
+		for (let attempt = 0; attempt < 2; attempt++) {
+			await press("Lock in");
+			expect(screen.getByRole("alert").textContent).toBe("That didn't save. Try again.");
+			expect(heading()).toBe("Who wins your awards?");
+		}
+		await press("Lock in");
+		expect(heading()).toBe("It's a Match");
 	});
 
 	it("lets only the sample vote again", async () => {

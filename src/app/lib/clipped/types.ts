@@ -17,6 +17,9 @@ export type RecapClipRef = Pick<RecapClip, "id" | "title" | "url" | "clipperName
 
 export type RoleKey = "never-alone" | "main-character" | "trigger-happy" | "sharpshooter" | "rookie" | "storyteller" | "short-and-sweet" | "night-owl" | "early-bird" | "all-rounder" | "welcome-back" | "first-on-the-scene" | "always-there";
 
+/** The option picked for each award. Empty when someone went straight to the results. */
+export type Answers = Partial<Record<RoleKey, string>>;
+
 /** Structured facts only. Copy and number formatting live in the UI. */
 export type CommunityRole = {
 	key: RoleKey;

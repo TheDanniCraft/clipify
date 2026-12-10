@@ -4,11 +4,10 @@ import { Button, Chip, Dropdown, Label } from "@heroui/react";
 import { IconArrowBackUp, IconBolt, IconCalendarCheck, IconCheck, IconClockHour11, IconFlame, IconFocus2, IconHearts, IconHourglass, IconLayoutGrid, IconLock, IconRefresh, IconSeedling, IconStar, IconSunrise, IconTargetArrow } from "@tabler/icons-react";
 import Logo from "@components/logo";
 import FoilCard from "@components/membership/FoilCard";
-import { MIN_NOMINEES, type CardOf, type ClippedRecap, type CommunityRole, type RoleKey } from "@lib/clipped/types";
+import { MIN_NOMINEES, type Answers, type CardOf, type ClippedRecap, type CommunityRole, type RoleKey } from "@lib/clipped/types";
 import { roleClaims, roleFact, roleScore, roleTitles, useRecapFormat, voteFor } from "./format";
 import { Frame, Person, Strong, step } from "./parts";
 import { awardsTiming } from "./timing";
-import type { Answers } from "./useAnswers";
 import styles from "./clipped.module.css";
 
 const icons: Record<RoleKey, typeof IconStar> = {

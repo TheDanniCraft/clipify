@@ -1,12 +1,12 @@
 "use client";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import dynamic from "next/dynamic";
 import Image from "next/image";
 import { Button, Link } from "@heroui/react";
 import { buttonVariants } from "@heroui/styles";
-import { getClippedRecap, setRecapPublic } from "@actions/clipped";
+import { getClippedRecap, lockInVotes, setRecapPublic } from "@actions/clipped";
 import { getCreatorClipPreview } from "@actions/creatorLibrary";
-import type { ClippedRecap } from "@lib/clipped/types";
+import type { Answers, ClippedRecap } from "@lib/clipped/types";
 import RecapLoading, { RecapScreen } from "./recapLoading";
 
 // Numbers, times and the opening card depend on the browser's locale and URL hash.
@@ -28,7 +28,7 @@ export function SampleClipped({ recap }: { recap: ClippedRecap }) {
 	return <RecapViewer recap={recap} resolveClip={sampleClip} sharing={sharing} home='/' years={[{ year: recap.year, href: "/recap-demo" }]} isSample />;
 }
 
-type State = { status: "loading" } | { status: "failed" } | { status: "ready"; recap: ClippedRecap; complete: boolean; isPublic: boolean; years: number[] };
+type State = { status: "loading" } | { status: "failed" } | { status: "ready"; recap: ClippedRecap; complete: boolean; isPublic: boolean; years: number[]; canVote: boolean; votes: Answers | null };
 
 export default function ClippedExperience({ creatorId, year }: { creatorId: string; year?: number }) {
 	const [state, setState] = useState<State>({ status: "loading" });
@@ -37,7 +37,7 @@ export default function ClippedExperience({ creatorId, year }: { creatorId: stri
 		let current = true;
 		getClippedRecap({ timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone, year })
 			.then((result) => {
-				if (current) setState(result.ok ? { status: "ready", recap: result.recap, complete: result.complete, isPublic: result.isPublic, years: result.years } : { status: "failed" });
+				if (current) setState(result.ok ? { status: "ready", recap: result.recap, complete: result.complete, isPublic: result.isPublic, years: result.years, canVote: result.canVote, votes: result.votes } : { status: "failed" });
 			})
 			.catch(() => {
 				if (current) setState({ status: "failed" });
@@ -47,6 +47,22 @@ export default function ClippedExperience({ creatorId, year }: { creatorId: stri
 		};
 	}, [attempt, year]);
 	const resolveClip = useCallback(async (clipId: string) => (await getCreatorClipPreview({ creatorId, clipId }))?.playbackUrl ?? null, [creatorId]);
+	const ready = state.status === "ready" ? state : null;
+	const recapYear = ready?.recap.year;
+	const canVote = ready?.canVote;
+	const savedVotes = ready?.votes;
+	const account = useMemo(
+		() => ({
+			votes: savedVotes ?? null,
+			save: async (votes: Answers) => {
+				// An admin who views the account can look at the results without voting for the creator.
+				if (!canVote || recapYear === undefined) return votes;
+				const result = await lockInVotes({ year: recapYear, votes });
+				return result.ok ? result.votes : null;
+			},
+		}),
+		[savedVotes, canVote, recapYear],
+	);
 
 	if (state.status === "loading") return <RecapLoading />;
 	if (state.status === "failed")
@@ -84,5 +100,5 @@ export default function ClippedExperience({ creatorId, year }: { creatorId: stri
 			return result.ok;
 		},
 	};
-	return <RecapViewer recap={state.recap} resolveClip={resolveClip} sharing={sharing} home='/dashboard' years={state.years.map((item) => ({ year: item, href: `/recap?year=${item}` }))} />;
+	return <RecapViewer recap={state.recap} resolveClip={resolveClip} sharing={sharing} account={account} home='/dashboard' years={state.years.map((item) => ({ year: item, href: `/recap?year=${item}` }))} />;
 }

@@ -6,7 +6,7 @@ import { userContentStatesTable, usersTable } from "@/db/schema";
 import { getAppAccessToken, getUsersDetailsBulk } from "@actions/twitch";
 import { readCreatorLibrary } from "@/server/creator-library";
 import { buildClippedRecap, CLIPPED_YEAR, FIRST_CLIPPED_YEAR } from "@lib/clipped/recap";
-import type { ClippedRecap, RecapClip } from "@lib/clipped/types";
+import type { Answers, ClippedRecap, RecapClip } from "@lib/clipped/types";
 
 const timeZoneSchema = z
 	.string()
@@ -82,6 +82,23 @@ export async function publishRecap(userId: string, recap: ClippedRecap) {
 
 export async function hideRecap(userId: string, year: number) {
 	await db.delete(userContentStatesTable).where(savedRecap(userId, year));
+}
+
+// Votes have their own row, because a private recap has none. One set counts for every device.
+const votesOf = (userId: string, year: number) => and(eq(userContentStatesTable.userId, userId), eq(userContentStatesTable.contentKey, `clipped-votes:${year}`));
+
+export async function readVotes(userId: string, year: number): Promise<Answers | null> {
+	const [row] = await db.select({ state: userContentStatesTable.state }).from(userContentStatesTable).where(votesOf(userId, year)).limit(1);
+	return row ? (JSON.parse(row.state) as Answers) : null;
+}
+
+/** The first votes count. Another device that locks in later gets those back. */
+export async function saveVotes(userId: string, year: number, votes: Answers) {
+	await db
+		.insert(userContentStatesTable)
+		.values({ userId, contentKey: `clipped-votes:${year}`, state: JSON.stringify(votes) })
+		.onConflictDoNothing();
+	return (await readVotes(userId, year)) ?? votes;
 }
 
 /** Who a public address belongs to, with the years that can be opened there. */

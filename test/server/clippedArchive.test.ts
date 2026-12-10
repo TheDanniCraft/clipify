@@ -5,6 +5,7 @@ import { drizzle } from "drizzle-orm/pglite";
 let client: ReturnType<typeof drizzle>;
 let user: Record<string, unknown> | false;
 let clips: Record<string, unknown>[];
+let access: Record<string, unknown>;
 jest.mock("server-only", () => ({}));
 jest.mock("@/db/client", () => ({
 	get db() {
@@ -12,10 +13,11 @@ jest.mock("@/db/client", () => ({
 	},
 }));
 jest.mock("@actions/auth", () => ({ validateAuth: async () => user }));
+jest.mock("@/auth/authorize-operation", () => ({ authorizeCreatorOperation: async () => access }));
 jest.mock("@actions/twitch", () => ({ getAppAccessToken: async () => null, getUsersDetailsBulk: async () => [] }));
 jest.mock("@/server/creator-library", () => ({ readCreatorLibrary: async () => ({ ok: true, complete: true, clips, categories: [] }) }));
 
-import { getClippedRecap, setRecapPublic } from "@actions/clipped";
+import { getClippedRecap, lockInVotes, setRecapPublic } from "@actions/clipped";
 import { readPublicCreator, readSavedRecap } from "@/server/clipped";
 
 declare const PGlite: typeof import("@electric-sql/pglite").PGlite;
@@ -42,6 +44,7 @@ describe("public recaps (embedded PostgreSQL)", () => {
 		await database.exec("TRUNCATE users CASCADE; INSERT INTO users VALUES ('me', 'Nova', false), ('other', 'Other', false); INSERT INTO user_content_states VALUES ('me', 'guided-welcome', 'dismissed')");
 		user = { id: "me", username: "Nova", avatar: null };
 		clips = [clip("a", 10)];
+		access = { allowed: true, accessPath: "owner" };
 	});
 	afterAll(async () => {
 		await database?.close();
@@ -91,6 +94,51 @@ describe("public recaps (embedded PostgreSQL)", () => {
 		clips = [];
 		expect(await publish(true)).toMatchObject({ ok: false, code: "EMPTY_RECAP" });
 		expect((await readPublicCreator("nova"))?.years).toEqual([]);
+	});
+
+	it("keeps the recap, its votes and its link to the creator, whatever role a team member has", async () => {
+		await publish(true);
+		for (const decision of [
+			{ allowed: true, accessPath: "direct" },
+			{ allowed: true, accessPath: "agency" },
+			{ allowed: false, code: "PERMISSION_DENIED" },
+		]) {
+			access = decision;
+			expect(await getClippedRecap({ timeZone: "UTC" })).toEqual({ ok: false, code: "FORBIDDEN" });
+			expect(await lockInVotes({ year: 2026, votes: {} })).toEqual({ ok: false, code: "FORBIDDEN" });
+			expect(await publish(true)).toEqual({ ok: false, code: "FORBIDDEN" });
+			expect(await publish(false)).toEqual({ ok: false, code: "FORBIDDEN" });
+		}
+		expect((await readPublicCreator("nova"))?.years).toEqual([2026]);
+		access = { allowed: true, accessPath: "owner" };
+		expect((await open()).votes).toBeNull();
+	});
+
+	it("counts the first votes on every device, before and after publishing", async () => {
+		expect(await open()).toMatchObject({ canVote: true, votes: null });
+		expect(await lockInVotes({ year: 2026, votes: { sharpshooter: "ann" } })).toEqual({ ok: true, votes: { sharpshooter: "ann" } });
+		expect(await lockInVotes({ year: 2026, votes: { sharpshooter: "bob", rookie: "bob" } })).toEqual({ ok: true, votes: { sharpshooter: "ann" } });
+		expect((await open()).votes).toEqual({ sharpshooter: "ann" });
+		expect(await readPublicCreator("nova")).toMatchObject({ years: [] });
+		await publish(true);
+		expect((await open()).votes).toEqual({ sharpshooter: "ann" });
+		await publish(false);
+		expect((await open()).votes).toEqual({ sharpshooter: "ann" });
+		expect(JSON.stringify(await readSavedRecap("me", 2026))).not.toContain("votes");
+	});
+
+	it("remembers a skipped vote and refuses votes that make no sense", async () => {
+		for (const votes of [null, "ann", { "Not a role": "ann" }, { sharpshooter: "" }, { sharpshooter: "a".repeat(2001) }]) expect(await lockInVotes({ year: 2026, votes: votes as never })).toEqual({ ok: false, code: "INVALID_INPUT" });
+		expect(await lockInVotes({ year: 2027, votes: {} })).toEqual({ ok: false, code: "INVALID_INPUT" });
+		expect((await open()).votes).toBeNull();
+		await lockInVotes({ year: 2026, votes: {} });
+		expect((await open()).votes).toEqual({});
+	});
+
+	it("lets an admin who views the account look, but not vote", async () => {
+		user = { id: "me", username: "Nova", avatar: null, adminView: { active: true } };
+		expect(await open()).toMatchObject({ canVote: false });
+		expect(await lockInVotes({ year: 2026, votes: {} })).toEqual({ ok: false, code: "FORBIDDEN" });
 	});
 
 	it("closes public recaps with the account", async () => {

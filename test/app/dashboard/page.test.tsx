@@ -57,7 +57,9 @@ function makeUser(role: "user" | "admin", id = "user-1") {
 	};
 }
 
-jest.mock("@components/creator/creatorOverview", () => ({ __esModule: true, default: ({ creatorId, analyticsAllowed }: { creatorId: string; analyticsAllowed: boolean }) => <div data-analytics={analyticsAllowed ? "enabled" : "locked"}>{`creator-overview:${creatorId}`}</div> }));
+const ownsCreator = jest.fn();
+jest.mock("@/auth/creator-ownership", () => ({ ownsCreator: (...args: unknown[]) => ownsCreator(...args) }));
+jest.mock("@components/creator/creatorOverview", () => ({ __esModule: true, default: ({ creatorId, analyticsAllowed, showClipped }: { creatorId: string; analyticsAllowed: boolean; showClipped: boolean }) => <div data-analytics={analyticsAllowed ? "enabled" : "locked"} data-clipped={showClipped}>{`creator-overview:${creatorId}`}</div> }));
 describe("app/dashboard/page", () => {
 	beforeEach(() => {
 		jest.clearAllMocks();
@@ -75,6 +77,14 @@ describe("app/dashboard/page", () => {
 		expect(screen.getByText("dashboard-navbar:owner")).toBeInTheDocument();
 		expect(getAccessTokenResult).not.toHaveBeenCalled();
 		expect(redirect).not.toHaveBeenCalled();
+	});
+	it.each([true, false])("offers Clipped only to the creator (own account: %s)", async (isOwn) => {
+		ownsCreator.mockResolvedValue(isOwn);
+		validateAuth.mockResolvedValue(makeUser("user", "owner"));
+		const DashboardPage = (await import("@/app/dashboard/page")).default;
+		render(await DashboardPage());
+		expect(screen.getByText("creator-overview:owner")).toHaveAttribute("data-clipped", String(isOwn));
+		expect(ownsCreator).toHaveBeenCalledWith("owner");
 	});
 	it("redirects an unauthenticated visitor", async () => {
 		validateAuth.mockResolvedValue(false);
