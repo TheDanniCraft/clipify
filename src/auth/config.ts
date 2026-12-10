@@ -18,6 +18,7 @@ import { TWITCH_ADDITIONAL_SCOPES } from "./providers/twitch";
 import { refreshTwitchAccessToken } from "./providers/twitch-refresh";
 import { requireVerifiedTwitchEmail } from "./providers/twitch-verified-email";
 import { checkTwitchConnection, requireInvitedEmail, undoTwitchConnection } from "./providers/twitch-team-member";
+import { refreshEmailFromTwitch } from "./providers/twitch-email-refresh";
 import { findTeamWorkspace } from "./workspace-landing";
 import { betterAuthOrganizationRoles, clipifyAccessControl } from "./organization-access";
 import { EMAIL_OTP_POLICY } from "./credential-policy";
@@ -105,13 +106,19 @@ export const auth = betterAuth({
 					if (mismatch) return mismatch;
 				}
 			}
+			let refreshedEmail = false;
 			if (source.method === "oauth" && providerId === "twitch" && source.action === "link-account") {
 				const state = await getOAuthState();
-				if (state?.link && !state.runnerConnectionIntent) return checkTwitchConnection(user, source.oauth?.profile?.sub);
+				if (!state?.link || state.runnerConnectionIntent) return;
+				if (!state.emailRefresh) return checkTwitchConnection(user, source.oauth?.profile?.sub);
+				if (!context) return { error: "unable_to_refresh_email", errorDescription: "The email could not be refreshed." };
+				const rejection = await refreshEmailFromTwitch(context, user, source.oauth?.profile?.sub, state.link);
+				if (rejection) return rejection;
+				refreshedEmail = true;
 			}
-			if (source.action !== "sign-in" || source.method !== "oauth" || (providerId !== "twitch" && providerId !== "google")) return;
+			if ((source.action !== "sign-in" && !refreshedEmail) || source.method !== "oauth" || (providerId !== "twitch" && providerId !== "google")) return;
 			const state = await getOAuthState();
-			if (!state || state.link || typeof user.id !== "string" || typeof source.oauth?.profile?.sub !== "string") return;
+			if (!state || (state.link && !refreshedEmail) || typeof user.id !== "string" || typeof source.oauth?.profile?.sub !== "string") return;
 			const [account] = await db
 				.select()
 				.from(schema.account)
@@ -191,7 +198,7 @@ export const auth = betterAuth({
 					if ((account.providerId !== "twitch" && account.providerId !== "google") || !isOAuthCallback(context?.path)) return;
 					const state = await getOAuthState();
 					const preserved = state?.serverContext?.runnerAccountTokens;
-					if (!preserved || state?.link) return;
+					if (!preserved || (state?.link && !state.emailRefresh)) return;
 					return { data: { ...account, ...preserved } };
 				},
 				after: async (account, context) => {

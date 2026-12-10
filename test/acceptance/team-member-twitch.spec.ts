@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
 import { Pool } from "pg";
 import { createAuthenticatedFixture, type AuthFixture } from "../atdd/support/auth-engine-rewrite";
@@ -131,6 +131,54 @@ test("an agency member connects Twitch from the sidebar after reading what it do
 		await expect(page.getByText("Twitch connected", { exact: true })).toBeVisible();
 		await expect(connect).toBeHidden();
 		await capture(page, info, "connected");
+	} finally {
+		await pool.end();
+	}
+});
+
+test("a creator takes over a changed Twitch email after confirming the current one", async ({ page, context, request }, info) => {
+	test.setTimeout(120_000);
+	const pool = new Pool({ connectionString: browserDatabaseUrl(), max: 1 });
+	try {
+		owner = await createAuthenticatedFixture(request, context, { withProviderCredentials: true });
+		await page.goto("/dashboard/settings/security");
+		await rejectOptional(page);
+		const refresh = page.getByRole("button", { name: "Refresh from Twitch", exact: true });
+		await expect(refresh).toBeVisible();
+		await expect(page.getByRole("button", { name: "Change email", exact: true })).toBeVisible();
+		await capture(page, info, "email");
+
+		const answer: { error?: string } = { error: "email_in_use" };
+		const requests = await answerTwitch(page, "link-social", answer);
+		const dialog = page.getByRole("dialog", { name: "Use your Twitch email?" });
+		async function confirmAndContinue(screenshots = false) {
+			await refresh.focus();
+			await page.keyboard.press("Enter");
+			if (screenshots) await capture(page, info, "email-refresh");
+			await dialog.getByRole("button", { name: "Send code", exact: true }).click();
+			await expect(dialog.getByRole("textbox")).toBeVisible();
+			// The delivered code is only stored hashed, so this replaces it with a known one.
+			const stored = await pool.query("UPDATE auth.verification SET value = $1 WHERE identifier = (SELECT 'email-verification-otp-' || email FROM auth.\"user\" WHERE id = $2)", [`${createHash("sha256").update("123456").digest("base64url")}:0`, owner!.fixture.authUserId]);
+			expect(stored.rowCount).toBe(1);
+			if (screenshots) {
+				await dialog.getByRole("textbox").fill("000000");
+				await dialog.getByRole("button", { name: "Continue to Twitch", exact: true }).click();
+				await expect(dialog.getByRole("alert")).toContainText("That code did not work");
+				await capture(page, info, "email-refresh-wrong-code");
+				expect(requests).toEqual([]);
+			}
+			await dialog.getByRole("textbox").fill("123456");
+			await dialog.getByRole("button", { name: "Continue to Twitch", exact: true }).click();
+		}
+		await confirmAndContinue(true);
+		await expect(page.getByRole("alert").filter({ hasText: "Your email was not changed" })).toContainText("Another Clipify login already uses");
+		expect(requests[0]).toMatchObject({ additionalData: { emailRefresh: true }, additionalParams: { force_verify: "true" } });
+		await capture(page, info, "email-in-use");
+
+		answer.error = undefined;
+		await confirmAndContinue();
+		await expect(page.getByText("Email updated", { exact: true })).toBeVisible();
+		await expect(page).toHaveURL("/dashboard/settings/security");
 	} finally {
 		await pool.end();
 	}

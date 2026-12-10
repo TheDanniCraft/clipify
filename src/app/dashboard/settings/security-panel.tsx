@@ -3,13 +3,14 @@
 import ReauthenticationModal from "@components/reauthenticationModal";
 import { isRecentAuthRequired } from "@/auth/recent-auth";
 import LocalizedDate from "@components/localizedDate";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Button, Card, Chip, Input, InputOTP, Label, Modal, REGEXP_ONLY_DIGITS, TextField, Tooltip } from "@heroui/react";
 import { IconAt, IconDeviceLaptop, IconInfoCircle, IconPlus, IconTrash } from "@tabler/icons-react";
 import ControlledModal from "@components/controlledModal";
 import { notify as addToast } from "@lib/toast";
 import { authClient } from "@/auth/client";
 import TwitchConnection from "./twitch-connection";
+import TwitchEmailRefresh, { TwitchEmailRefreshResult } from "./twitch-email-refresh";
 import { requestCurrentEmailChangeCode, requestNewEmailChangeCode } from "@/app/actions/account-security";
 
 type PasskeyRow = { id: string; name: string | null; createdAt: Date | string | null };
@@ -27,6 +28,8 @@ export default function SecuritySettingsPanel({ standalone = false }: { standalo
 	const [passkeys, setPasskeys] = useState<PasskeyRow[]>([]);
 	const [isLoadingPasskeys, setIsLoadingPasskeys] = useState(true);
 	const [emailModalOpen, setEmailModalOpen] = useState(false);
+	const [hasPrimaryTwitch, setHasPrimaryTwitch] = useState(false);
+	const showPrimaryTwitch = useCallback(() => setHasPrimaryTwitch(true), []);
 	const [passkeyModalOpen, setPasskeyModalOpen] = useState(false);
 	const [reauthenticating, setReauthenticating] = useState(false);
 	useEffect(() => {
@@ -193,7 +196,7 @@ export default function SecuritySettingsPanel({ standalone = false }: { standalo
 					</Card.Header>
 				)}
 				<Card.Content className='divide-y divide-default p-0'>
-					<div className='flex flex-col gap-3 p-5 sm:flex-row sm:items-center sm:justify-between'>
+					<div className='flex flex-col gap-3 p-5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between'>
 						<div className='min-w-0'>
 							<p className='text-sm font-semibold'>Your email</p>
 							<div className='mt-1 flex min-w-0 flex-wrap items-center gap-2 text-sm text-muted'>
@@ -217,11 +220,15 @@ export default function SecuritySettingsPanel({ standalone = false }: { standalo
 								)}
 							</div>
 						</div>
-						<Button variant='secondary' onPress={() => setEmailModalOpen(true)}>
-							Change email
-						</Button>
+						<div className='flex flex-wrap gap-2'>
+							{hasPrimaryTwitch ? <TwitchEmailRefresh currentEmail={currentEmail} /> : null}
+							<Button variant='secondary' onPress={() => setEmailModalOpen(true)}>
+								Change email
+							</Button>
+						</div>
+						<TwitchEmailRefreshResult />
 					</div>
-					<TwitchConnection />
+					<TwitchConnection onPrimaryAccount={showPrimaryTwitch} />
 					<div className='flex flex-col gap-3 p-5 sm:flex-row sm:items-center sm:justify-between'>
 						<div>
 							<p className='text-sm font-semibold'>Passkeys</p>
