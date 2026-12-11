@@ -1,3 +1,4 @@
+import { teasingWord } from "@lib/clipped/teasing";
 import { buildClippedRecap, isClippedSeason } from "@lib/clipped/recap";
 import { cardDuration } from "@components/clipped/timing";
 import { createSampleClips, SAMPLE_CREATOR, SAMPLE_GAMES, SAMPLE_TIME_ZONE } from "../../../support/clipped-sample";
@@ -5,7 +6,7 @@ import type { CardOf, RecapCard, RecapClip } from "@lib/clipped/types";
 
 const creator = { id: "me", name: "Streamer", avatarUrl: null };
 let nextId = 0;
-const clip = (createdAt: string, values: Partial<RecapClip> = {}): RecapClip => ({ id: `clip-${nextId++}`, title: "a clip", url: "", clipperId: "ann", clipperName: "ann", createdAt, views: 10, duration: 30, gameId: null, vodOffset: null, videoId: null, thumbnailUrl: null, ...values });
+const clip = (createdAt: string, values: Partial<RecapClip> = {}): RecapClip => ({ id: `clip-${nextId++}`, title: "a clip", url: "", clipperId: "ann", clipperName: "ann", createdAt, views: 10, duration: 30, gameId: null, vodOffset: null, videoId: null, thumbnailUrl: null, language: "en", ...values });
 const build = (clips: RecapClip[], timeZone = "UTC", games = {}) => buildClippedRecap({ clips, creator, timeZone, year: 2026, games });
 const card = <Id extends RecapCard["id"]>(cards: RecapCard[], id: Id) => cards.find((item): item is CardOf<Id> => item.id === id);
 
@@ -110,13 +111,33 @@ describe("Clipped recap", () => {
 		for (const item of cards) expect([item.id, cardDuration(item) >= 4000 && cardDuration(item) <= (item.id === "highlights" ? 30_000 : 20_000)]).toEqual([item.id, true]);
 	});
 
+	it.each([
+		["de", "ich bin so DUMM", "dumm"],
+		["es", "qué manco eres", "manco"],
+		["it", "Che nabbo!", "nabbo"],
+		["tr", "EZİK", "ezik"],
+		["ru", "Какой НУБ", "нуб"],
+		["ja", "本当に下手すぎる", "下手"],
+		["ko", "진짜 허접이네", "허접"],
+		["zh-hk", "你這個菜鳥", "菜鳥"],
+		["ar", "انت نوب", "نوب"],
+		["hi", "वह अनाड़ी है", "अनाड़ी"],
+		["sw", "wewe ni noob", "noob"],
+		[null, "total n00b", "n00b"],
+		// Harmless in this language, or only a part of another word.
+		["it", "manco per sogno", null],
+		["en", "Dumm und Dümmer", null],
+		["ar", "رحلة الى الجنوب", null],
+		["vi", "gàn dở", null],
+	])("finds the teasing words of %s: %s", (language, title, word) => expect(teasingWord(title, language)).toBe(word));
+
 	it("counts teasing words as whole words and ignores the channel's own name", () => {
 		const teased = (title: string) => card(buildClippedRecap({ clips: spread(20, (index) => ({ title: index < 6 ? title : "a clip" })), creator: { ...creator, name: "Mega Bot" }, timeZone: "UTC", year: 2026 }).cards, "noob-counter");
 		expect(teased("what a NOOB!")).toMatchObject({ count: 6, words: ["noob"] });
 		const many = card(build(spread(90, () => ({ title: "noob" }))).cards, "noob-counter")!;
 		expect([many.count, many.titles.length, many.titles.at(-1)!.nth]).toEqual([90, 24, 90]);
 		const mixed = ["was für ein Depp", "Bot", "ich bin dumm", "so dumm", "einfach nur dumm", "noob"];
-		expect(card(build(spread(20, (index) => ({ title: mixed[index] ?? "dummer Zufall" }))).cards, "noob-counter")).toMatchObject({ count: 5, words: ["dumm", "noob", "bot"] });
+		expect(card(build(spread(20, (index) => ({ title: mixed[index] ?? "dummer Zufall", language: "de" }))).cards, "noob-counter")).toMatchObject({ count: 5, words: ["dumm", "noob", "bot"] });
 		expect(teased("both robots")).toBeUndefined();
 		expect(teased("mega bot wins")).toBeUndefined();
 	});

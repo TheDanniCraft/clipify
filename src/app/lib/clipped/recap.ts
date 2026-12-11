@@ -1,4 +1,5 @@
 import { MIN_NOMINEES, type ClippedRecap, type ClockBin, type CommunityRole, type RecapCard, type RecapClip, type RecapClipRef, type RecapGames, type RecapStats } from "./types";
+import { mentions, teasingRank, teasingWord } from "./teasing";
 
 const DAY_MS = 86_400_000;
 const STREAM_DAY_SHIFT_MS = 6 * 3_600_000;
@@ -268,14 +269,6 @@ function concentration(clips: Placed[]): RecapCard | null {
 	};
 }
 
-function mentions(title: string, name: string) {
-	const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-	return new RegExp(`(^|[^\\p{L}\\p{N}_])${escaped}($|[^\\p{L}\\p{N}_])`, "iu").test(title);
-}
-
-/** Short on purpose: English and German only, until other languages have their own list. The first ones win a tie. */
-const TEASING_WORDS = ["noob", "n00b", "bot", "depp", "lappen", "noobs", "skill issue", "dumm", "dulli", "trottel"];
-
 /** Clips spread evenly over the list, oldest first. */
 const sampleEvenly = <T>(items: T[], amount: number) => (items.length <= amount ? items : Array.from({ length: amount }, (_, index) => items[Math.floor((index * (items.length - 1)) / (amount - 1))]));
 
@@ -283,11 +276,11 @@ function noobCounter(community: Placed[], creatorName: string): RecapCard | null
 	const hits = community.flatMap((clip) => {
 		// A channel name such as "Robot_Bot" would otherwise match its own titles.
 		const title = clip.title.replace(new RegExp(creatorName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "giu"), "");
-		const word = TEASING_WORDS.find((candidate) => mentions(title, candidate));
+		const word = teasingWord(title, clip.language);
 		return word ? [{ id: clip.id, title: clip.title, clipperName: clip.clipperName, word }] : [];
 	});
 	if (hits.length < 5) return null;
-	const words = [...groupBy(hits, (hit) => hit.word)].sort((a, b) => b[1].length - a[1].length || TEASING_WORDS.indexOf(a[0]) - TEASING_WORDS.indexOf(b[0])).map(([word]) => word);
+	const words = [...groupBy(hits, (hit) => hit.word)].sort((a, b) => b[1].length - a[1].length || teasingRank(a[0]) - teasingRank(b[0])).map(([word]) => word);
 	// Only the words named in the headline count towards its number.
 	const named = words.slice(0, 3);
 	const counted = hits.filter((hit) => named.includes(hit.word));

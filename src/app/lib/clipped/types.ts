@@ -11,6 +11,8 @@ export type RecapClip = {
 	vodOffset: number | null;
 	videoId: string | null;
 	thumbnailUrl: string | null;
+	/** What the stream was set to on Twitch, such as "de". */
+	language: string | null;
 };
 
 export type RecapClipRef = Pick<RecapClip, "id" | "title" | "url" | "clipperName" | "createdAt" | "views" | "duration" | "thumbnailUrl">;

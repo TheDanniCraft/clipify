@@ -47,7 +47,7 @@ export async function readClippedRecap(creator: ClippedRecap["creator"], timeZon
 	if (!isRecapYear(year)) return { ok: false as const, code: "INVALID_INPUT" };
 	const library = await readCreatorLibrary(creator.id, {}, true);
 	if (!library.ok) return { ok: false as const, code: library.code };
-	const clips: RecapClip[] = library.clips.flatMap((clip) => (clip.creator_id && clip.creator_name ? [{ id: clip.id, title: clip.title, url: clip.url ?? "", clipperId: clip.creator_id, clipperName: clip.creator_name, createdAt: clip.created_at, views: clip.view_count ?? 0, duration: clip.duration, gameId: clip.game_id || null, vodOffset: clip.vod_offset ?? null, videoId: clip.video_id || null, thumbnailUrl: clip.thumbnail_url ?? null }] : []));
+	const clips: RecapClip[] = library.clips.flatMap((clip) => (clip.creator_id && clip.creator_name ? [{ id: clip.id, title: clip.title, url: clip.url ?? "", clipperId: clip.creator_id, clipperName: clip.creator_name, createdAt: clip.created_at, views: clip.view_count ?? 0, duration: clip.duration, gameId: clip.game_id || null, vodOffset: clip.vod_offset ?? null, videoId: clip.video_id || null, thumbnailUrl: clip.thumbnail_url ?? null, language: clip.language || null }] : []));
 	const games = Object.fromEntries(library.categories.map((category) => [category.id, { name: category.name, artworkUrl: category.artworkUrl?.replace("-40x56.", "-285x380.") ?? null }]));
 	const recap = buildClippedRecap({ clips, creator, timeZone: zone.data, year, games });
 	return { ok: true as const, complete: library.complete, recap: { ...recap, avatars: await readAvatars(recap, clips) } };

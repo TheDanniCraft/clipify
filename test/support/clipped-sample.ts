@@ -26,7 +26,7 @@ export function createSampleClips(year: number, scale = 1): RecapClip[] {
 	const clips: RecapClip[] = [];
 	const add = (time: number, person: { id: string; name: string }, values: Partial<RecapClip> = {}) => {
 		const own = person.id === SAMPLE_CREATOR.id;
-		clips.push({ id: `sample-${clips.length}`, title: pick(TITLES), url: "", clipperId: person.id, clipperName: person.name, createdAt: new Date(time).toISOString(), views: Math.floor(3 + random() ** 4 * (own ? 60 : 130)), duration: Math.round(own ? 24 + random() * 12 : 14 + random() * 22), gameId: random() < 0.82 ? "1" : random() < 0.7 ? "2" : "3", vodOffset: null, videoId: null, thumbnailUrl: "/landing-playback.png", ...values });
+		clips.push({ id: `sample-${clips.length}`, title: pick(TITLES), url: "", clipperId: person.id, clipperName: person.name, createdAt: new Date(time).toISOString(), views: Math.floor(3 + random() ** 4 * (own ? 60 : 130)), duration: Math.round(own ? 24 + random() * 12 : 14 + random() * 22), gameId: random() < 0.82 ? "1" : random() < 0.7 ? "2" : "3", vodOffset: null, videoId: null, thumbnailUrl: "/landing-playback.png", language: "en", ...values });
 	};
 	const day = (value: number) => new Date(value).getUTCDay();
 
