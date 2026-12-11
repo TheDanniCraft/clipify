@@ -922,9 +922,24 @@ export default function OverlaySettings() {
 												.
 											</span>
 										</div>
-										<p className='text-xs text-muted text-center'>
-											For OBS/Streamlabs browser sources, use <span className='font-semibold'>1920x1080</span> for best scaling.
-										</p>
+										<Alert status='default'>
+											<Alert.Indicator>
+												<IconInfoCircle size={16} />
+											</Alert.Indicator>
+											<Alert.Content>
+												<Alert.Title className='text-xs'>Browser source setup in OBS / Streamlabs</Alert.Title>
+												<Alert.Description className='text-xs'>
+													<ul className='list-disc space-y-0.5 pl-4'>
+														<li>
+															Set width and height to <span className='font-semibold'>1920x1080</span> for best scaling.
+														</li>
+														<li>
+															Turn on <span className='font-semibold'>Shutdown source when not visible</span> so clips stop playing when you switch scenes.
+														</li>
+													</ul>
+												</Alert.Description>
+											</Alert.Content>
+										</Alert>
 									</div>
 									<TextField data-tour='overlay-name' fullWidth variant='secondary' isRequired>
 										<Label>Overlay Name</Label>
