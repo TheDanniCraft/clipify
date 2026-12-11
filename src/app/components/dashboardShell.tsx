@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode, type
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Sidebar, Command, useSidebar } from "@heroui-pro/react";
 import { Button, Kbd, Link } from "@heroui/react";
-import { IconBolt, IconPalette, IconHome, IconLayoutCollage, IconVideo, IconScissors, IconLayoutGrid, IconPlaylist, IconPhoto, IconDeviceDesktop, IconTools, IconSettings, IconFolder, IconSearch, IconHelpCircle, IconUserCircle, IconPlug, IconId, IconCreditCard, IconUsers, IconPlayerPlay, IconAward, IconBuildingCommunity } from "@tabler/icons-react";
+import { IconBolt, IconPalette, IconHome, IconLayoutCollage, IconVideo, IconScissors, IconLayoutGrid, IconPlaylist, IconPhoto, IconDeviceDesktop, IconTools, IconSettings, IconFolder, IconSearch, IconHelpCircle, IconUserCircle, IconPlug, IconId, IconCreditCard, IconUsers, IconPlayerPlay, IconAward, IconBuildingCommunity, IconSparkles } from "@tabler/icons-react";
 import NextLink from "next/link";
 import { ClipExportProvider, ExportQueueLauncher } from "./creator/clipExportQueue";
 import AdminNavigation from "./adminNavigation";
@@ -30,7 +30,7 @@ type SearchClip = Extract<Awaited<ReturnType<typeof searchCreatorLibrary>>, { ok
 function markUtilityHostReady(node: HTMLDivElement | null) {
 	node?.setAttribute("data-dashboard-utilities-ready", "true");
 }
-function NavigationFrame({ children, creatorId, permissions, open, setOpen, isAdmin = false }: { children: ReactNode; creatorId: string; permissions: Permission[]; open: boolean; setOpen: (open: boolean) => void; isAdmin?: boolean }) {
+function NavigationFrame({ children, creatorId, permissions, open, setOpen, isAdmin = false, showClipped = false }: { children: ReactNode; creatorId: string; permissions: Permission[]; open: boolean; setOpen: (open: boolean) => void; isAdmin?: boolean; showClipped?: boolean }) {
 	const router = useRouter();
 	const path = usePathname();
 	const params = useSearchParams();
@@ -57,6 +57,7 @@ function NavigationFrame({ children, creatorId, permissions, open, setOpen, isAd
 	const settingsIcons = { brand: IconPalette, settings: IconUserCircle, connections: IconPlug, creator: IconId, billing: IconCreditCard, team: IconUsers };
 	const settingsItems: Destination[] = settingsSections.filter((item) => permissions.includes(item.permission)).map((item) => ({ ...item, icon: settingsIcons[item.key] }));
 	if (permissions.includes("account:read")) settingsItems.push({ title: "Badges", href: "/dashboard/member-card", permission: "account:read", icon: IconAward });
+	if (showClipped) settingsItems.push({ title: "Clipped", href: "/recap", permission: null, icon: IconSparkles });
 	const toolItems: Destination[] = permissions.length ? toolSections.map((item) => ({ ...item, permission: null, icon: item.title === "Clip Player" ? IconPlayerPlay : IconPhoto, tour: item.title === "Clip Player" ? "nav-tools" : undefined })) : [];
 	const allowed = [...(!permissions.length ? [{ title: "Agency", href: "/dashboard/agency", permission: null, icon: IconBuildingCommunity }] : []), ...destinations].filter((item) => (item.title === "Settings" ? settingsItems.length > 0 : item.title === "Tools" ? toolItems.length > 0 : item.permission === null || permissions.includes(item.permission)));
 	const searchable = [...new Map([...settingsItems, ...toolItems, ...allowed].map((item) => [item.href, item])).values()];
@@ -369,7 +370,7 @@ function NavigationFrame({ children, creatorId, permissions, open, setOpen, isAd
 		</DashboardNavigationContext.Provider>
 	);
 }
-export default function DashboardShell({ children, creatorId, permissions, isAdmin = false }: { children: ReactNode; creatorId: string; permissions: Permission[]; isAdmin?: boolean }) {
+export default function DashboardShell({ children, creatorId, permissions, isAdmin = false, showClipped = false }: { children: ReactNode; creatorId: string; permissions: Permission[]; isAdmin?: boolean; showClipped?: boolean }) {
 	const router = useRouter();
 	const path = usePathname();
 	const [open, setOpen] = useState(true);
@@ -377,7 +378,7 @@ export default function DashboardShell({ children, creatorId, permissions, isAdm
 	return (
 		<Sidebar.Provider open={open} onOpenChange={setOpen} navigate={router.push} toggleShortcut={false}>
 			<ClipExportProvider key={creatorId} creatorId={creatorId}>
-				<NavigationFrame isAdmin={isAdmin} creatorId={creatorId} permissions={permissions} open={open} setOpen={setOpen}>
+				<NavigationFrame isAdmin={isAdmin} showClipped={showClipped} creatorId={creatorId} permissions={permissions} open={open} setOpen={setOpen}>
 					{children}
 				</NavigationFrame>
 			</ClipExportProvider>

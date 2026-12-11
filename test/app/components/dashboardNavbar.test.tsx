@@ -455,6 +455,16 @@ describe("components/dashboardNavbar", () => {
 		expect(routerPush).toHaveBeenCalledWith("/dashboard/member-card");
 	});
 
+	it("opens the yearly recap from the account menu", () => {
+		render(
+			<DashboardNavbar user={mockUser({})} title='Dashboard' tagline='Test'>
+				Content
+			</DashboardNavbar>,
+		);
+		fireEvent.click(screen.getByText("Clipped"));
+		expect(routerPush).toHaveBeenCalledWith("/recap");
+	});
+
 	it("shows admin view for admins", () => {
 		render(
 			<DashboardNavbar user={mockUser({ role: "admin" })} title='T' tagline='T'>

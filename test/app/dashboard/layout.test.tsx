@@ -58,6 +58,7 @@ describe("app/dashboard/layout", () => {
 		expect(connection).toHaveBeenCalledTimes(1);
 		expect(getPendingDashboardContent).toHaveBeenCalledWith(user);
 		expect(screen.getByTestId("user-tour")).toHaveAttribute("data-upgrade-account", user.id);
+		expect(screen.getByTestId("shell")).toHaveAttribute("data-clipped", "true");
 	});
 });
 
@@ -65,8 +66,8 @@ const authorize = jest.fn();
 jest.mock("@/auth/authorize-operation", () => ({ authorizeCreatorOperation: (...args: unknown[]) => authorize(...args) }));
 jest.mock("@components/dashboardShell", () => ({
 	__esModule: true,
-	default: ({ children, creatorId, permissions }: { children: React.ReactNode; creatorId: string; permissions: string[] }) => (
-		<div data-testid='shell' data-creator={creatorId} data-permissions={permissions.join(",")}>
+	default: ({ children, creatorId, permissions, showClipped }: { children: React.ReactNode; creatorId: string; permissions: string[]; showClipped: boolean }) => (
+		<div data-testid='shell' data-creator={creatorId} data-permissions={permissions.join(",")} data-clipped={showClipped}>
 			{children}
 		</div>
 	),
@@ -79,6 +80,7 @@ it("filters navigation using each permission for a delegated account", async () 
 	render(await Layout({ children: <div>Delegated editor</div> }));
 	expect(screen.getByTestId("shell")).toHaveAttribute("data-permissions", "playlist:read");
 	expect(screen.getByTestId("shell")).toHaveAttribute("data-creator", "delegated");
+	expect(screen.getByTestId("shell")).toHaveAttribute("data-clipped", "false");
 	expect(screen.getByTestId("user-tour")).not.toHaveAttribute("data-upgrade-account");
 });
 it("keeps unauthenticated content outside the creator shell", async () => {

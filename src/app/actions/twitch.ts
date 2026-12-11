@@ -1,7 +1,7 @@
 /* istanbul ignore file */
 "use server";
 import { rememberClipBroadcast, type ClipBroadcastReference } from "@lib/clipBroadcast";
-import { resolveTwitchClipPlaybackUrl } from "@/server/clip-playback-resolver";
+import { resolveLightTwitchClipPlaybackUrl, resolveTwitchClipPlaybackUrl } from "@/server/clip-playback-resolver";
 
 import axios, { type AxiosResponse } from "axios";
 import { crawlRecentClips, type RecentCrawlState } from "@/server/clip-crawler/recent";
@@ -164,7 +164,7 @@ const MAX_CLIP_PLAYBACK_URLS = 1_000;
 const clipPlaybackUrlCache = new Map<string, { url: string; expiresAt: number }>();
 const clipPlaybackUrlRequests = new Map<string, Promise<string | undefined>>();
 
-export type ClipPlaybackContext = { kind: "inventory"; creatorId: string; refresh?: boolean } | { kind: "overlay"; overlayId: string; secret?: string } | { kind: "demo"; overlayId: string } | { kind: "gallery"; galleryId: string; preview?: boolean } | { kind: "creator"; username: string };
+export type ClipPlaybackContext = { kind: "inventory"; creatorId: string; refresh?: boolean; light?: boolean } | { kind: "overlay"; overlayId: string; secret?: string } | { kind: "demo"; overlayId: string } | { kind: "gallery"; galleryId: string; preview?: boolean } | { kind: "creator"; username: string; light?: boolean };
 
 async function canPlayClipInContext(clipId: string, broadcasterId: string, context: ClipPlaybackContext | undefined) {
 	if (!clipId || !broadcasterId || !context || typeof context !== "object") return false;
@@ -220,7 +220,8 @@ export async function getTwitchClipPlaybackUrl(clipId: string, broadcasterId: st
 		operationalCount("clipify.clip_fetch.requests", 1, { outcome: "not_authorized" });
 		return undefined;
 	}
-	const key = `${broadcasterId}:${clipId}`;
+	const isLight = (context.kind === "inventory" || context.kind === "creator") && context.light === true;
+	const key = `${broadcasterId}:${clipId}${isLight ? ":light" : ""}`;
 	if (context.kind === "inventory" && context.refresh === true) clipPlaybackUrlCache.delete(key);
 	const cached = clipPlaybackUrlCache.get(key);
 	if (cached && cached.expiresAt > Date.now()) {
@@ -243,7 +244,7 @@ export async function getTwitchClipPlaybackUrl(clipId: string, broadcasterId: st
 	if (authorizedCached && authorizedCached.expiresAt > Date.now()) return authorizedCached.url;
 	const authorizedPending = clipPlaybackUrlRequests.get(key);
 	if (authorizedPending) return authorizedPending;
-	const request = resolveTwitchClipPlaybackUrl(clipId, broadcasterId);
+	const request = isLight ? resolveLightTwitchClipPlaybackUrl(clipId, broadcasterId) : resolveTwitchClipPlaybackUrl(clipId, broadcasterId);
 	clipPlaybackUrlRequests.set(key, request);
 	try {
 		const url = await request;

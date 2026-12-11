@@ -13,6 +13,7 @@ jest.mock("@components/creator/clipPreview", () => ({
 		</div>
 	),
 }));
+jest.mock("@components/clipped/clippedBanner", () => ({ __esModule: true, default: () => <div>Clipped banner</div> }));
 const overview = jest.fn();
 const broadcasts = jest.fn();
 const analytics = jest.fn();
@@ -38,6 +39,13 @@ it.each([true, false])("provides C quick access for mobile=%s outside an active 
 	);
 	await screen.findByText("Clutch");
 	for (const name of ["Overlays", "Playlists", "Galleries", "Runner"]) expect(screen.getByRole("link", { name })).toBeInTheDocument();
+});
+it.each([true, false])("shows the Clipped banner only when it is the creator's own (%s)", async (showClipped) => {
+	overview.mockResolvedValue(metrics);
+	broadcasts.mockResolvedValue({ ok: true, stale: false, items: [] });
+	render(<CreatorOverview creatorId='owner' showClipped={showClipped} />);
+	await screen.findByText("Clutch");
+	expect(screen.queryAllByText("Clipped banner")).toHaveLength(showClipped ? 1 : 0);
 });
 it("loads clip metrics independently of unavailable broadcasts", async () => {
 	overview.mockResolvedValue(metrics);

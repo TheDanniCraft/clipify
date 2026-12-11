@@ -56,7 +56,7 @@ function hasClipDownloadScope(scopes: string[] | undefined): boolean {
 	return Array.isArray(scopes) && scopes.some((scope) => CLIP_DOWNLOAD_SCOPES.has(scope));
 }
 
-async function getTwitchClipPlaybackUrlFromGraphQL(clipId: string, signal?: AbortSignal): Promise<string | undefined> {
+async function getTwitchClipPlaybackUrlFromGraphQL(clipId: string, signal?: AbortSignal, maxHeight = Infinity): Promise<string | undefined> {
 	const query = [
 		{
 			operationName: "VideoAccessToken_Clip",
@@ -99,7 +99,7 @@ async function getTwitchClipPlaybackUrlFromGraphQL(clipId: string, signal?: Abor
 			}))
 			.sort((a, b) => b.numericQuality - a.numericQuality);
 
-		const bestQuality = sortedByQuality[0];
+		const bestQuality = sortedByQuality.find((quality) => quality.numericQuality <= maxHeight) ?? sortedByQuality[0];
 		if (!bestQuality) return undefined;
 
 		const clipsVideoSource = bestQuality.sourceURL;
@@ -110,6 +110,14 @@ async function getTwitchClipPlaybackUrlFromGraphQL(clipId: string, signal?: Abor
 	} catch {
 		return undefined;
 	}
+}
+
+/**
+ * A 720p version for small players. Full clips run at 8 Mbit/s and more, which browsers with a small
+ * media buffer can't keep up with: they stop for seconds at a time. Twitch's download API has no smaller version.
+ */
+export async function resolveLightTwitchClipPlaybackUrl(clipId: string, broadcasterId: string): Promise<string | undefined> {
+	return (await getTwitchClipPlaybackUrlFromGraphQL(clipId, AbortSignal.timeout(PLAYBACK_REQUEST_TIMEOUT_MS), 720)) ?? resolveTwitchClipPlaybackUrl(clipId, broadcasterId);
 }
 
 export async function resolveTwitchClipPlaybackUrl(clipId: string, broadcasterId: string, parentSignal?: AbortSignal): Promise<string | undefined> {

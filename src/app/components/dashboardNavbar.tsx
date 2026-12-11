@@ -389,6 +389,9 @@ export default function DashboardNavbar({ children, user, title, tagline, organi
 														<Dropdown.Item id='member_card' textValue='Badges' onAction={() => router.push("/dashboard/member-card")}>
 															<Label>Badges</Label>
 														</Dropdown.Item>
+														<Dropdown.Item id='clipped' textValue='Clipped' onAction={() => router.push("/recap")}>
+															<Label>Clipped</Label>
+														</Dropdown.Item>
 														<Dropdown.Item data-tour='nav-tools' id='embeddable_widgets' textValue='Tools' onAction={() => router.push("/dashboard/tools")}>
 															<Label>Tools</Label>
 														</Dropdown.Item>

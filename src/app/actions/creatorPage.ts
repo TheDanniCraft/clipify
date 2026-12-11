@@ -90,14 +90,14 @@ export async function canPlayPublicCreatorClip(username: string, clipId: string,
 	return clip?.id === clipId && clip.broadcaster_id === broadcasterId;
 }
 
-export async function getCreatorClipPlayback(username: string, clipId: string) {
+export async function getCreatorClipPlayback(username: string, clipId: string, light?: boolean) {
 	const creator = await getCreator(username);
 	if (!creator) return null;
 	const clip = await getCachedClipByOwner(creator.user.id, clipId);
 	if (!clip) return null;
 	let playbackUrl: string | null = null;
 	try {
-		playbackUrl = (await getTwitchClipPlaybackUrl(clip.id, clip.broadcaster_id, { kind: "creator", username })) ?? null;
+		playbackUrl = (await getTwitchClipPlaybackUrl(clip.id, clip.broadcaster_id, { kind: "creator", username, ...(light === true ? { light: true } : {}) })) ?? null;
 	} catch {
 		playbackUrl = null;
 	}

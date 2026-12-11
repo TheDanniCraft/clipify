@@ -1,0 +1,463 @@
+/* The recap plays like a clip on an editing timeline: a playhead sweeps each card in. */
+.viewer {
+	--settle: cubic-bezier(0.16, 1, 0.3, 1);
+	/* The neutral counterpart to the accent: visible on the page in both themes. */
+	--bar: color-mix(in oklab, var(--foreground) 24%, var(--background));
+}
+
+/* Every card is equally wide, also when a low window shows them all smaller. */
+.page {
+	max-width: calc(72rem / var(--fit, 1));
+}
+
+.sweep {
+	animation: sweep 620ms var(--settle) both;
+}
+.sweepBack {
+	animation: sweep-back 620ms var(--settle) both;
+}
+.playhead {
+	position: absolute;
+	inset-block: 0;
+	left: 0;
+	width: 100%;
+	pointer-events: none;
+	animation:
+		playhead 620ms var(--settle) both,
+		playhead-fade 200ms linear 420ms both;
+}
+.playheadBack {
+	animation-name: playhead-back, playhead-fade;
+}
+.playhead::before {
+	content: "";
+	position: absolute;
+	inset-block: 0;
+	left: 0;
+	width: 3px;
+	border-radius: 3px;
+	background: var(--accent);
+}
+
+.rise {
+	animation: rise 700ms var(--settle) both;
+	animation-delay: calc(160ms + var(--i, 0) * 70ms);
+}
+.growRight {
+	transform-origin: left;
+	animation: grow-right 900ms var(--settle) both;
+	animation-delay: calc(260ms + var(--i, 0) * 60ms);
+}
+/* Small scenes inside the cards */
+.toast {
+	display: grid;
+	grid-template-rows: 1fr;
+	animation: toast var(--landing, 420ms) ease-out both;
+}
+/* A day stays dark until its clip lands on it. */
+.day {
+	background: var(--default);
+}
+.day[data-lit="true"] {
+	background: var(--lit);
+}
+.bar {
+	transform-origin: bottom;
+	transform: scaleY(0);
+	transition: transform 900ms var(--settle);
+}
+.bar[data-grown="true"] {
+	transform: none;
+}
+.pop {
+	animation: pop 380ms var(--settle) both;
+}
+.bump {
+	animation: bump 320ms var(--settle) both;
+}
+.live {
+	animation: live 1.2s ease-in-out infinite;
+}
+.wiggle {
+	animation: wiggle 700ms ease-in-out 300ms 2;
+}
+.feed {
+	position: relative;
+}
+
+/*
+ * Playing cards turn over to show who won. The two sides swap while the card stands on its edge,
+ * instead of sharing one 3D space: there, the back would cut through the front when it tilts.
+ */
+.award {
+	position: relative;
+	animation: turn 900ms var(--at) backwards;
+}
+.awardFront {
+	animation: front 900ms var(--at) backwards;
+}
+.awardBack {
+	position: absolute;
+	inset: 0;
+	transform: rotateY(180deg);
+	opacity: 0;
+	pointer-events: none;
+	animation: back 900ms var(--at) backwards;
+}
+
+/* The ends fade into the page. A mask looks the same, but has to be worked out again for every frame. */
+.feed::before,
+.credits::before,
+.credits::after {
+	content: "";
+	position: absolute;
+	inset: 0 0 auto;
+	z-index: 1;
+	height: 30%;
+	background: linear-gradient(var(--background), transparent);
+	pointer-events: none;
+}
+.credits::before,
+.credits::after {
+	height: 14%;
+}
+.credits::after {
+	inset: auto 0 0;
+	rotate: 180deg;
+}
+.credits {
+	position: relative;
+}
+.creditsRoll {
+	will-change: transform;
+	animation: credits var(--duration, 40s) linear infinite;
+}
+
+.progress {
+	transform-origin: left;
+	animation: grow-right var(--duration, 9s) linear both;
+}
+.loadingBar {
+	animation: loading 1.4s ease-in-out infinite;
+}
+
+@keyframes sweep {
+	from {
+		clip-path: inset(0 100% 0 0);
+	}
+	to {
+		clip-path: inset(0);
+	}
+}
+@keyframes sweep-back {
+	from {
+		clip-path: inset(0 0 0 100%);
+	}
+	to {
+		clip-path: inset(0);
+	}
+}
+@keyframes playhead {
+	from {
+		transform: translateX(0);
+	}
+	to {
+		transform: translateX(100%);
+	}
+}
+@keyframes playhead-back {
+	from {
+		transform: translateX(100%);
+	}
+	to {
+		transform: translateX(0);
+	}
+}
+@keyframes playhead-fade {
+	to {
+		opacity: 0;
+	}
+}
+/* The biggest night plays across the whole card. The page color keeps the text readable in both themes. */
+/* Pictures that fill the page end softly on all four sides instead of at a line. */
+.night,
+.wall {
+	--fade: var(--background), color-mix(in oklab, var(--background) 72%, transparent) 28%, color-mix(in oklab, var(--background) 26%, transparent) 64%, transparent;
+}
+.night::before,
+.wall::before {
+	content: "";
+	position: absolute;
+	inset: 0;
+	z-index: 1;
+	background:
+		linear-gradient(to bottom, var(--fade)) top / 100% min(22%, 9rem) no-repeat,
+		linear-gradient(to top, var(--fade)) bottom / 100% min(22%, 9rem) no-repeat,
+		linear-gradient(to right, var(--fade)) left / min(12%, 10rem) 100% no-repeat,
+		linear-gradient(to left, var(--fade)) right / min(12%, 10rem) 100% no-repeat;
+}
+.night::after {
+	content: "";
+	position: absolute;
+	inset: 0;
+	background: linear-gradient(to bottom, color-mix(in oklab, var(--background) 88%, transparent), transparent 42%), linear-gradient(to top, var(--background) 8%, color-mix(in oklab, var(--background) 80%, transparent) 34%, transparent 66%);
+}
+.cut {
+	animation: cut 260ms ease-out both;
+}
+.push {
+	animation: push 4s linear both;
+}
+/* Top ten: a hand of cards in front of a wall of clips */
+.hand {
+	--card: 7rem;
+	--turn: 4.6deg;
+	--reach: 26rem;
+	--shift: 0rem;
+	position: relative;
+	container-type: inline-size;
+	height: calc(var(--card) * 1.25 + 4rem);
+}
+/* An even number has one card more on the left. */
+.hand[data-even] {
+	--shift: calc(sin(var(--turn)) * var(--reach) / 2);
+}
+.handCard {
+	pointer-events: none;
+	position: absolute;
+	top: 0;
+	left: 50%;
+	width: var(--card);
+	height: calc(var(--card) * 1.25);
+	margin-left: calc(var(--card) / -2);
+	transform-origin: 50% var(--reach);
+	transform: translate(var(--shift), 0) rotate(calc(var(--offset) * var(--turn)));
+	animation: fan-out 2600ms 350ms backwards;
+}
+/* Only the part of a card that shows takes the pointer, so an open card never blocks the one next to it. */
+.grip {
+	position: static;
+	pointer-events: auto;
+	animation: hold 2950ms;
+	width: calc((var(--reach) - var(--card) * 0.625) * sin(var(--turn)) * 1.15);
+}
+.grip[data-side="right"] {
+	margin-left: auto;
+}
+.grip[data-side="middle"] {
+	width: 100%;
+}
+.face {
+	--wide: calc(var(--card) * 1.25 * 16 / 9);
+	--angle: calc(var(--offset) * var(--turn));
+	--x: calc(var(--shift) + sin(var(--angle)) * (var(--reach) - var(--card) * 0.625));
+	--lean: sin(max(var(--angle), var(--angle) * -1));
+	--half: calc((var(--wide) * cos(var(--angle)) + var(--card) * 1.25 * var(--lean)) / 2);
+	--lift: calc((var(--wide) - var(--card)) * var(--lean) / 2);
+	--limit: max(0px, 50cqw - var(--half));
+	--inward: calc(clamp(var(--limit) * -1, var(--x), var(--limit)) - var(--x));
+	position: absolute;
+	top: 0;
+	left: 50%;
+	display: block;
+	width: var(--card);
+	height: 100%;
+	pointer-events: none;
+	transform: translate(-50%, 0);
+	transition:
+		width 320ms var(--settle),
+		transform 320ms var(--settle);
+}
+.handCard[data-open] .face {
+	width: var(--wide);
+	/* It keeps its angle, moves in where it would leave the screen and up so it reaches no lower than before. */
+	transform: translate(calc(-50% + var(--inward) * cos(var(--angle)) - var(--lift) * sin(var(--angle))), calc(var(--inward) * sin(var(--angle)) * -1 - var(--lift) * cos(var(--angle))));
+}
+.handCard button[data-focus-visible] .face {
+	outline: 2px solid var(--focus);
+	outline-offset: 2px;
+}
+@media (min-width: 768px) {
+	.hand {
+		--card: 13rem;
+		--turn: 6.4deg;
+		--reach: 62rem;
+		height: calc(var(--card) * 1.25 + 8rem);
+	}
+}
+.wall {
+	animation: wall-in 1400ms 1900ms both;
+}
+.wall::after {
+	content: "";
+	position: absolute;
+	inset: 0;
+	background: linear-gradient(105deg, var(--background) 30%, color-mix(in oklab, var(--background) 74%, transparent) 62%, color-mix(in oklab, var(--background) 40%, transparent));
+}
+.wallRows {
+	position: absolute;
+	top: 50%;
+	left: 50%;
+	display: grid;
+	gap: 0.875rem;
+	width: max(150%, 150rem);
+	transform: translate(-50%, -50%) rotate(-8deg);
+}
+.wallRow {
+	display: flex;
+	gap: 0.875rem;
+	animation: drift 40s linear infinite alternate;
+}
+.wallRow:nth-child(even) {
+	animation-direction: alternate-reverse;
+}
+@keyframes drift {
+	from {
+		transform: translateX(-4%);
+	}
+	to {
+		transform: translateX(4%);
+	}
+}
+@keyframes wall-in {
+	from {
+		opacity: 0;
+	}
+}
+/* The cards come up as one stack, rest for a moment and then open like a fan. */
+@keyframes fan-out {
+	0% {
+		opacity: 0;
+		transform: translate(0, 24rem) rotate(0deg);
+		animation-timing-function: cubic-bezier(0.2, 0.9, 0.3, 1);
+	}
+	10% {
+		opacity: 1;
+	}
+	30%,
+	42% {
+		opacity: 1;
+		transform: translate(0, 0) rotate(calc(var(--offset) * 0.28deg));
+		animation-timing-function: cubic-bezier(0.3, 1.25, 0.45, 1);
+	}
+}
+/* Nothing opens under a resting pointer while the cards still move. */
+@keyframes hold {
+	from,
+	to {
+		pointer-events: none;
+	}
+}
+@keyframes cut {
+	from {
+		filter: brightness(2.2);
+		transform: scale(1.05);
+	}
+}
+@keyframes push {
+	to {
+		transform: scale(1.06);
+	}
+}
+@keyframes rise {
+	from {
+		opacity: 0;
+		transform: translateY(1.25rem);
+	}
+}
+@keyframes grow-right {
+	from {
+		transform: scaleX(0);
+	}
+}
+@keyframes toast {
+	from {
+		grid-template-rows: 0fr;
+		opacity: 0;
+	}
+}
+@keyframes pop {
+	from {
+		opacity: 0;
+		transform: scale(0.3);
+	}
+}
+@keyframes bump {
+	from {
+		transform: scale(1.08);
+	}
+}
+@keyframes live {
+	50% {
+		opacity: 0.25;
+	}
+}
+@keyframes wiggle {
+	25% {
+		transform: rotate(-12deg);
+	}
+	75% {
+		transform: rotate(12deg);
+	}
+}
+@keyframes turn {
+	from {
+		transform: perspective(60rem) rotateY(180deg);
+		animation-timing-function: ease-in;
+	}
+	50% {
+		transform: perspective(60rem) rotateY(90deg);
+		animation-timing-function: ease-out;
+	}
+	to {
+		transform: perspective(60rem) rotateY(0);
+	}
+}
+@keyframes front {
+	from,
+	49.9% {
+		opacity: 0;
+	}
+	50% {
+		opacity: 1;
+	}
+}
+@keyframes back {
+	from,
+	49.9% {
+		opacity: 1;
+	}
+	50% {
+		opacity: 0;
+	}
+}
+@keyframes credits {
+	to {
+		transform: translateY(-50%);
+	}
+}
+@keyframes loading {
+	from {
+		transform: translateX(-100%);
+	}
+	to {
+		transform: translateX(300%);
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.viewer *:not(.progress) {
+		animation: none !important;
+		transition: none !important;
+	}
+	.playhead {
+		display: none;
+	}
+	.credits {
+		overflow-y: auto;
+	}
+	.credits::before,
+	.credits::after {
+		display: none;
+	}
+}
