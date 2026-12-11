@@ -175,13 +175,17 @@ function warmUp(clips: Placed[]): RecapCard | null {
 	return busiest.from < 2 ? null : { id: "warm-up", from: busiest.from, to: busiest.to, bins };
 }
 
-/** The nights with the most clips; the more watched one wins between equal nights. Peaks have to stand apart, or they would describe the same week. */
+/** The night with the most clips. The more watched one wins between equal nights. */
 function highlights(clips: Placed[]): RecapCard | null {
-	const nights = [...groupBy(clips, (clip) => clip.day)].map(([day, group]) => ({ day, clips: group.length, views: sum(group.map((clip) => clip.views)), title: best(group, (clip) => clip.views)!.title }));
-	if (nights.length < 8) return null;
-	const peaks: typeof nights = [];
-	for (const night of [...nights].sort((a, b) => b.clips - a.clips || b.views - a.views || a.day.localeCompare(b.day))) if (peaks.length < 3 && peaks.every((peak) => Math.abs(Date.parse(peak.day) - Date.parse(night.day)) > 60 * DAY_MS)) peaks.push(night);
-	return { id: "highlights", nights: nights.map(({ day, clips }) => ({ day, clips })), peaks, feed: sampleEvenly(clips, 24).map(({ id, title, clipperName, day }) => ({ id, title, clipperName, day })) };
+	const nights = [...groupBy(clips, (clip) => clip.day).values()];
+	const views = (group: Placed[]) => sum(group.map((clip) => clip.views));
+	const [top] = nights.sort((a, b) => b.length - a.length || views(b) - views(a) || a[0].day.localeCompare(b[0].day));
+	// Two clips are not a night to look back on.
+	if (nights.length < 8 || top.length < 3) return null;
+	const all = [...top].sort((a, b) => a.time - b.time).map((clip, index) => ({ ...reference(clip), minute: clip.minute, nth: index + 1 }));
+	// A huge night shows a sample of its clips, and always its most watched one.
+	const sample = new Set([...sampleEvenly(all, 13), best(all, (clip) => clip.views)]);
+	return { id: "highlights", day: top[0].day, clips: all.length, night: all.length > 14 ? all.filter((clip) => sample.has(clip)) : all };
 }
 
 function categories(clips: Placed[], games: RecapGames) {

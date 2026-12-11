@@ -178,6 +178,19 @@
 		opacity: 0;
 	}
 }
+/* The biggest night plays across the whole card. The page color keeps the text readable in both themes. */
+.night::after {
+	content: "";
+	position: absolute;
+	inset: 0;
+	background: linear-gradient(to bottom, color-mix(in oklab, var(--background) 88%, transparent), transparent 42%), linear-gradient(to top, var(--background) 8%, color-mix(in oklab, var(--background) 80%, transparent) 34%, transparent 66%);
+}
+.cut {
+	animation: cut 260ms ease-out both;
+}
+.push {
+	animation: push 4s linear both;
+}
 /* Top ten: a hand of cards in front of a wall of clips */
 .hand {
 	--card: 7rem;
@@ -185,6 +198,7 @@
 	--reach: 26rem;
 	--shift: 0rem;
 	position: relative;
+	container-type: inline-size;
 	height: calc(var(--card) * 1.25 + 4rem);
 }
 /* An even number has one card more on the left. */
@@ -192,14 +206,59 @@
 	--shift: calc(sin(var(--turn)) * var(--reach) / 2);
 }
 .handCard {
+	pointer-events: none;
 	position: absolute;
 	top: 0;
 	left: 50%;
 	width: var(--card);
+	height: calc(var(--card) * 1.25);
 	margin-left: calc(var(--card) / -2);
 	transform-origin: 50% var(--reach);
 	transform: translate(var(--shift), 0) rotate(calc(var(--offset) * var(--turn)));
-	animation: fan-out 2600ms 350ms both;
+	animation: fan-out 2600ms 350ms backwards;
+}
+/* Only the part of a card that shows takes the pointer, so an open card never blocks the one next to it. */
+.grip {
+	position: static;
+	pointer-events: auto;
+	animation: hold 2950ms;
+	width: calc((var(--reach) - var(--card) * 0.625) * sin(var(--turn)) * 1.15);
+}
+.grip[data-side="right"] {
+	margin-left: auto;
+}
+.grip[data-side="middle"] {
+	width: 100%;
+}
+.face {
+	--wide: calc(var(--card) * 1.25 * 16 / 9);
+	--angle: calc(var(--offset) * var(--turn));
+	--x: calc(var(--shift) + sin(var(--angle)) * (var(--reach) - var(--card) * 0.625));
+	--lean: sin(max(var(--angle), var(--angle) * -1));
+	--half: calc((var(--wide) * cos(var(--angle)) + var(--card) * 1.25 * var(--lean)) / 2);
+	--lift: calc((var(--wide) - var(--card)) * var(--lean) / 2);
+	--limit: max(0px, 50cqw - var(--half));
+	--inward: calc(clamp(var(--limit) * -1, var(--x), var(--limit)) - var(--x));
+	position: absolute;
+	top: 0;
+	left: 50%;
+	display: block;
+	width: var(--card);
+	height: 100%;
+	pointer-events: none;
+	transform: translate(-50%, 0);
+	transition:
+		width 320ms var(--settle),
+		transform 320ms var(--settle);
+}
+.handCard[data-open] .face {
+	width: var(--wide);
+	/* It keeps its angle, moves in where it would leave the screen and up so it reaches no lower than before. */
+	transform: translate(calc(-50% + var(--inward) * cos(var(--angle)) - var(--lift) * sin(var(--angle))), calc(var(--inward) * sin(var(--angle)) * -1 - var(--lift) * cos(var(--angle))));
+}
+.handCard button[data-focus-visible] .face {
+	outline: 2px solid var(--focus);
+	outline-offset: 2px;
 }
 @media (min-width: 768px) {
 	.hand {
@@ -263,6 +322,24 @@
 		opacity: 1;
 		transform: translate(0, 0) rotate(calc(var(--offset) * 0.28deg));
 		animation-timing-function: cubic-bezier(0.3, 1.25, 0.45, 1);
+	}
+}
+/* Nothing opens under a resting pointer while the cards still move. */
+@keyframes hold {
+	from,
+	to {
+		pointer-events: none;
+	}
+}
+@keyframes cut {
+	from {
+		filter: brightness(2.2);
+		transform: scale(1.05);
+	}
+}
+@keyframes push {
+	to {
+		transform: scale(1.06);
 	}
 }
 @keyframes rise {

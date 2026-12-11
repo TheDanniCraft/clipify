@@ -4,12 +4,11 @@ import { IconToolsKitchen2 } from "@tabler/icons-react";
 import LocalizedDate from "@components/localizedDate";
 import type { CardOf, ClippedRecap } from "@lib/clipped/types";
 import ClipFlight from "./clipFlight";
-import ClipPile, { type FallingClip } from "./clipPile";
 import ClipStage, { type ClipPlayback } from "./clipStage";
 import { useRecapFormat } from "./format";
 import { usePlayback } from "@/app/hooks/usePlayback";
 import { ClipFeed, ClipToast, Frame, Later, Person, Reveal, Strong, step } from "./parts";
-import { highlightsTiming, momentMarks, noobTiming, quietTiming, rushTiming, warmUpSweep, warmUpTiming, yearTiming } from "./timing";
+import { momentMarks, noobTiming, quietTiming, rushTiming, warmUpSweep, warmUpTiming, yearTiming } from "./timing";
 import styles from "./clipped.module.css";
 
 const DAY_MS = 86_400_000;
@@ -171,92 +170,6 @@ export function WarmUp({ card }: { card: CardOf<"warm-up"> }) {
 		</Frame>
 	);
 }
-
-const { run: RUN, hold: HOLD, settle: SETTLE, tick: TICK, start: START } = highlightsTiming;
-/** The day or two that a year has on top belong to the last one. */
-const WEEKS = 52;
-
-type HighlightStop = { peak: CardOf<"highlights">["peaks"][number]; week: number };
-
-/**
- * Every clip of the year drops in, in the order they were made, and piles up in its week. That
- * stops for a moment at the nights that stood out and ends on the biggest of them.
- */
-export function Highlights({ card, recap }: { card: CardOf<"highlights">; recap: ClippedRecap }) {
-	const { weeks, stops, clips } = useMemo(() => {
-		const first = Date.parse(recap.from);
-		const weekOf = (day: string) => Math.min(WEEKS - 1, Math.floor((Date.parse(day) - first) / (7 * DAY_MS)));
-		const stops: HighlightStop[] = card.peaks.map((peak) => ({ peak, week: weekOf(peak.day) })).sort((a, b) => a.week - b.week);
-		const waited = (week: number) => HOLD * stops.filter((stop) => stop.week < week).length;
-		const weeks = Array.from({ length: WEEKS }, (_, week) => {
-			const days = Array.from({ length: 7 }, (_, day) => new Date(first + (week * 7 + day) * DAY_MS).toISOString().slice(0, 10));
-			return { last: week === WEEKS - 1 ? recap.to : days[6], month: days.find((day) => day.endsWith("-01")), clips: 0, at: ((week + 1) / WEEKS) * RUN + waited(week) };
-		});
-		for (const night of card.nights) weeks[weekOf(night.day)].clips += night.clips;
-		const peaks = new Set(card.peaks.map((peak) => peak.day));
-		const placed = weeks.map(() => 0);
-		const clips = card.nights.flatMap((night) => {
-			const week = weekOf(night.day);
-			const isPeak = peaks.has(night.day);
-			return Array.from({ length: night.clips }, () => ({ column: week, isPeak, at: START + TICK * (waited(week) + ((week + ++placed[week] / weeks[week].clips) / WEEKS) * RUN) }));
-		});
-		return { weeks, stops, clips };
-	}, [card, recap.from, recap.to]);
-	const end = RUN + HOLD * stops.length + SETTLE;
-	const played = usePlayback(end, TICK, START);
-	const reached = weeks.findLastIndex((week) => week.at <= played) + 1;
-	const shown = played === end ? stops.find(({ peak }) => peak === card.peaks[0]) : stops.findLast(({ week }) => week < reached);
-	return <HighlightsAt card={card} weeks={weeks} clips={clips} reached={reached} shown={shown} />;
-}
-
-/** Only draws again when another week is in. The clock above ticks far more often. */
-const HighlightsAt = memo(function HighlightsAt({ card, weeks, clips, reached, shown }: { card: CardOf<"highlights">; weeks: { last: string; month?: string; clips: number }[]; clips: FallingClip[]; reached: number; shown?: HighlightStop }) {
-	const format = useRecapFormat();
-	const [top] = card.peaks;
-	const counted = weeks.slice(0, reached).reduce((total, week) => total + week.clips, 0);
-	const until = weeks[reached - 1]?.last ?? "";
-	const x = shown ? ((shown.week + 0.5) / WEEKS) * 100 : 0;
-	return (
-		<Frame
-			title={
-				<>
-					Your biggest night was{" "}
-					<Reveal isReady={Boolean(until) && top.day <= until} hint={format.date(top.day).replace(/\d/g, "?")}>
-						<LocalizedDate value={top.day} timeZone='UTC' />
-					</Reveal>
-				</>
-			}
-			lead='Every block is one clip, stacked by week. Your biggest nights are purple.'
-			aside={<ClipFeed className={`h-40 lg:h-64 ${styles.feed}`} clips={card.feed.filter((clip) => clip.day <= until).map((clip) => ({ id: clip.id, title: clip.title, detail: clip.clipperName }))} />}
-		>
-			<div className='space-y-2'>
-				<Readout>
-					{format.number(counted)} {counted === 1 ? "clip" : "clips"}
-				</Readout>
-				<div className='h-52 md:h-64'>
-					<ClipPile clips={clips} columns={WEEKS} label={`${format.number(clips.length)} clips, stacked by week. The biggest night had ${format.number(top.clips)}.`} />
-				</div>
-				<div aria-hidden='true' className='flex h-5 text-xs text-muted md:text-sm'>
-					{weeks.map((week) => (
-						<span key={week.last} className='w-0 flex-1 whitespace-nowrap'>
-							{week.month ? format.month(week.month) : null}
-						</span>
-					))}
-				</div>
-				<div className='relative h-14 overflow-x-clip'>
-					{shown ? (
-						<div key={shown.week} className={`absolute top-1 max-w-[80%] ${x > 50 ? "text-right" : ""} ${styles.pop}`} style={x > 50 ? { right: `${100 - x}%` } : { left: `${x}%` }}>
-							<p className='truncate text-lg font-semibold leading-snug tabular-nums'>
-								<LocalizedDate value={shown.peak.day} timeZone='UTC' />, {format.number(shown.peak.clips)} {shown.peak.clips === 1 ? "clip" : "clips"}
-							</p>
-							<p className='truncate text-sm text-muted'>Most watched: {shown.peak.title}</p>
-						</div>
-					) : null}
-				</div>
-			</div>
-		</Frame>
-	);
-});
 
 /** The clock walks through the evening and stops for a moment where the clips stop. */
 export function QuietHalfHour({ card }: { card: CardOf<"quiet-half-hour"> }) {

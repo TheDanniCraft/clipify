@@ -45,8 +45,8 @@ export type RecapCard =
 	| { id: "growth"; clips: [number, number]; clippers: [number, number] }
 	/** Clips per half hour of stream time. Half of them or more fall into the bins `from` up to, but not including, `to`. Only clips with a known stream time are in here. */
 	| { id: "warm-up"; from: number; to: number; bins: number[] }
-	/** Every night with clips, and up to three that stood out, biggest first. `title` belongs to the most watched clip of that night. */
-	| { id: "highlights"; nights: { day: string; clips: number }[]; peaks: { day: string; clips: number; views: number; title: string }[]; feed: (Pick<RecapClip, "id" | "title" | "clipperName"> & { day: string })[] }
+	/** The night with the most clips. `night` holds them in order, or a sample of a huge night. `nth` is the place of a clip among all of them. */
+	| { id: "highlights"; day: string; clips: number; night: (RecapClipRef & { minute: number; nth: number })[] }
 	| { id: "quiet-half-hour"; minute: number; count: number; before: number; after: number; weekdays: number[]; daysWithClip: number; streamDays: number; bins: ClockBin[] }
 	| { id: "rush-hour"; minute: number; count: number; bins: ClockBin[] }
 	/** All seven weekdays, Monday first. `perDay` is 0 for a weekday without clips. */

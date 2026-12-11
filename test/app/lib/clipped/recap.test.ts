@@ -53,17 +53,22 @@ describe("Clipped recap", () => {
 		expect(saved(1)).toBeUndefined();
 	});
 
-	it("finds the nights that stood out and keeps them apart", () => {
+	it("finds the biggest night and keeps its clips in order", () => {
 		// A single clip that went viral does not make a big night. Many clips do.
 		const nights = spread(90, (index) => ({ views: index === 40 ? 5000 : 5, title: `clip ${index}` }));
-		const more = [10, 10, 10, 12, 12, 80].map((index, extra) => ({ ...nights[index], id: `extra-${extra}`, views: 1 }));
+		const more = [30, 20, 10].map((minutes) => ({ ...nights[10], id: `extra-${minutes}`, views: minutes, createdAt: new Date(Date.parse(nights[10].createdAt) + minutes * 60_000).toISOString() }));
 		const found = card(build([...nights, ...more]).cards, "highlights");
-		expect(found?.nights).toHaveLength(90);
-		expect(found?.nights[10]).toMatchObject({ clips: 4 });
-		expect(found?.peaks.slice(0, 2).map(({ title, clips }) => [title, clips])).toEqual([
-			["clip 10", 4],
-			["clip 80", 2],
+		expect(found).toMatchObject({ day: nights[10].createdAt.slice(0, 10), clips: 4 });
+		expect(found?.night.map(({ views, nth }) => [views, nth])).toEqual([
+			[5, 1],
+			[10, 2],
+			[20, 3],
+			[30, 4],
 		]);
+		expect(card(build(nights).cards, "highlights")).toBeUndefined();
+		const huge = Array.from({ length: 40 }, (_, index) => ({ ...nights[10], id: `huge-${index}`, views: index === 21 ? 900 : 1, createdAt: new Date(Date.parse(nights[10].createdAt) + index * 60_000).toISOString() }));
+		const sample = card(build([...nights, ...huge]).cards, "highlights")!;
+		expect([sample.clips, sample.night.length, sample.night.some((clip) => clip.id === "huge-21")]).toEqual([41, 14, true]);
 		expect(card(build(Array.from({ length: 20 }, (_, index) => clip(`2026-03-03T20:${10 + index}:00Z`))).cards, "highlights")).toBeUndefined();
 	});
 
@@ -101,7 +106,8 @@ describe("Clipped recap", () => {
 		const crew = card(cards, "core-crew")!;
 		expect(crew.people).toBeGreaterThan(200);
 		expect(crew.names).toHaveLength(200);
-		for (const item of cards) expect([item.id, cardDuration(item) >= 4000 && cardDuration(item) <= 20_000]).toEqual([item.id, true]);
+		// The biggest night plays through all of its clips, so it may take longer than the others.
+		for (const item of cards) expect([item.id, cardDuration(item) >= 4000 && cardDuration(item) <= (item.id === "highlights" ? 30_000 : 20_000)]).toEqual([item.id, true]);
 	});
 
 	it("counts teasing words as whole words and ignores the channel's own name", () => {

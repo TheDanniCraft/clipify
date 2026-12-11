@@ -11,7 +11,8 @@ const ENTRANCE = 1000;
 export const yearTiming = { start: 700, flight: 1000, length: 6500, glow: 520 };
 export const growthTiming = { delay: 400, row: 140, count: 1300 };
 export const warmUpTiming = { start: 500, perBar: 70, rise: 900, steps: 130, tick: 33 };
-export const highlightsTiming = { run: 130, hold: 24, settle: 20, tick: 50, start: 600 };
+/** The biggest night in fast forward. Its most watched clip gets two turns, so there is one more turn than clips. */
+export const nightTiming = { start: 1400, roll: 600, perClip: (clips: number) => Math.min(2400, 25_000 / (clips + 1)) };
 export const quietTiming = { tick: 240, pause: 5, start: 600 };
 export const rushTiming = { tick: 70, start: 600 };
 export const bestNightTiming = { start: 500, perRow: 130, perClip: 60, pop: 380 };
@@ -59,7 +60,7 @@ function motion(card: RecapCard): number {
 		case "warm-up":
 			return warmUpSweep(card.bins.length) + warmUpTiming.steps * warmUpTiming.tick;
 		case "highlights":
-			return highlightsTiming.start + (highlightsTiming.run + highlightsTiming.hold * card.peaks.length + highlightsTiming.settle) * highlightsTiming.tick;
+			return nightTiming.start + (card.night.length + 1) * nightTiming.perClip(card.night.length);
 		case "quiet-half-hour":
 			return quietTiming.start + (card.bins.length + quietTiming.pause) * quietTiming.tick;
 		case "rush-hour":

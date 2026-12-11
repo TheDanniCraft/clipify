@@ -4,12 +4,13 @@ import { Card } from "@heroui/react";
 import LocalizedDate from "@components/localizedDate";
 import type { CardOf, ClippedRecap, RecapCard } from "@lib/clipped/types";
 import { ClipWall, TopTen } from "./topTen";
+import { Night } from "./night";
 import ClipStage, { type ClipPlayback } from "./clipStage";
 import { useRecapFormat } from "./format";
 import Awards, { type Quiz } from "./awards";
 import CountUp from "@components/countUp";
 import { Frame, Person, Strong, step } from "./parts";
-import { Highlights, Moment, NoobCounter, QuietHalfHour, RushHour, WarmUp, Year } from "./scenes";
+import { Moment, NoobCounter, QuietHalfHour, RushHour, WarmUp, Year } from "./scenes";
 import { bestNightTiming, crewTiming, growthTiming } from "./timing";
 import styles from "./clipped.module.css";
 
@@ -181,7 +182,7 @@ function CategoryGap({ card }: { card: CardOf<"category-gap"> }) {
 	);
 }
 
-function Concentration({ card }: { card: CardOf<"concentration"> }) {
+function Concentration({ card, playback }: { card: CardOf<"concentration">; playback: ClipPlayback }) {
 	const format = useRecapFormat();
 	const title =
 		card.share < 0.3 ? (
@@ -200,7 +201,7 @@ function Concentration({ card }: { card: CardOf<"concentration"> }) {
 			<ClipWall pictures={card.others} />
 			<div className='relative z-10 m-auto w-full'>
 				<Frame title={title} lead={`Your ${card.top.length === 10 ? "ten" : format.number(card.top.length)} most watched clips got ${format.percent(card.share)} of your ${format.number(card.views)} views.${others ? ` The other ${format.number(others)} got the rest.` : ""}`}>
-					<TopTen clips={card.top} />
+					<TopTen clips={card.top} playback={playback} />
 				</Frame>
 			</div>
 		</>
@@ -303,7 +304,7 @@ export default function RecapSlide({ card, recap, playback, quiz }: { quiz: Quiz
 		case "warm-up":
 			return <WarmUp card={card} />;
 		case "highlights":
-			return <Highlights card={card} recap={recap} />;
+			return <Night card={card} playback={playback} />;
 		case "quiet-half-hour":
 			return <QuietHalfHour card={card} />;
 		case "rush-hour":
@@ -317,7 +318,7 @@ export default function RecapSlide({ card, recap, playback, quiz }: { quiz: Quiz
 		case "noob-counter":
 			return <NoobCounter card={card} />;
 		case "concentration":
-			return <Concentration card={card} />;
+			return <Concentration card={card} playback={playback} />;
 		case "core-crew":
 			return <CoreCrew card={card} recap={recap} />;
 		case "roles":
