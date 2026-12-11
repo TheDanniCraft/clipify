@@ -122,14 +122,20 @@ describe("Clipped recap", () => {
 		["zh-hk", "你這個菜鳥", "菜鳥"],
 		["ar", "انت نوب", "نوب"],
 		["hi", "वह अनाड़ी है", "अनाड़ी"],
+		["en", "Failed again", "failed"],
+		["de", "SVEN WHIFFS", "whiffs"],
+		["en", "Momo Monday // !rank !whiff !song", null],
+		["de", "komplett lost", "lost"],
 		["sw", "wewe ni noob", "noob"],
 		[null, "total n00b", "n00b"],
 		// Harmless in this language, or only a part of another word.
 		["it", "manco per sogno", null],
+		["en", "Lost Ark with friends", null],
+		["en", "come play !noob !bot", null],
 		["en", "Dumm und Dümmer", null],
 		["ar", "رحلة الى الجنوب", null],
 		["vi", "gàn dở", null],
-	])("finds the teasing words of %s: %s", (language, title, word) => expect(teasingWord(title, language)).toBe(word));
+	])("finds the teasing words of %s: %s", (language, title, word) => expect(teasingWord(title, language)?.form ?? null).toBe(word));
 
 	it("counts teasing words as whole words and ignores the channel's own name", () => {
 		const teased = (title: string) => card(buildClippedRecap({ clips: spread(20, (index) => ({ title: index < 6 ? title : "a clip" })), creator: { ...creator, name: "Mega Bot" }, timeZone: "UTC", year: 2026 }).cards, "noob-counter");
@@ -138,6 +144,10 @@ describe("Clipped recap", () => {
 		expect([many.count, many.titles.length, many.titles.at(-1)!.nth]).toEqual([90, 24, 90]);
 		const mixed = ["was für ein Depp", "Bot", "ich bin dumm", "so dumm", "einfach nur dumm", "noob"];
 		expect(card(build(spread(20, (index) => ({ title: mixed[index] ?? "dummer Zufall", language: "de" }))).cards, "noob-counter")).toMatchObject({ count: 5, words: ["dumm", "noob", "bot"] });
+		const forms = ["whiff", "Whiffed it", "giga whiffs", "stop whiffing", "n00b", "noobs"];
+		expect(card(build(spread(20, (index) => ({ title: forms[index] ?? "a clip" }))).cards, "noob-counter")).toMatchObject({ count: 6, words: ["whiff", "noob"], titles: expect.arrayContaining([expect.objectContaining({ title: "Whiffed it", word: "whiffed" })]) });
+		// The title of a stream is on many of its clips.
+		expect(teased("Day 5 of the noob adventure, come and join")).toBeUndefined();
 		expect(teased("both robots")).toBeUndefined();
 		expect(teased("mega bot wins")).toBeUndefined();
 	});
