@@ -2,7 +2,7 @@
 import { memo, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { IconToolsKitchen2 } from "@tabler/icons-react";
 import LocalizedDate from "@components/localizedDate";
-import type { CardOf, ClippedRecap } from "@lib/clipped/types";
+import type { CardOf, ClippedRecap, ClockBin } from "@lib/clipped/types";
 import ClipFlight from "./clipFlight";
 import ClipStage, { type ClipPlayback } from "./clipStage";
 import { useRecapFormat } from "./format";
@@ -144,7 +144,7 @@ export function WarmUp({ card }: { card: CardOf<"warm-up"> }) {
 			title={
 				<>
 					Clip time starts{" "}
-					<Reveal isReady={position > from} hint='?? hours in'>
+					<Reveal isReady={position > from} count={`${uptime(position * 1800).slice(0, 5)} in`}>
 						{format.number(from / 2)} {from > 2 ? "hours" : "hour"} in
 					</Reveal>
 				</>
@@ -171,12 +171,18 @@ export function WarmUp({ card }: { card: CardOf<"warm-up"> }) {
 	);
 }
 
+/** The clock in the title moves this many times between two bars. */
+const STEPS = 5;
+/** Lands on the answer in the moment its bar comes up. The evening can run past midnight. */
+const countTo = ({ bins, minute }: { bins: ClockBin[]; minute: number }, place: number, passed: number) => bins[0].minute + (((minute - bins[0].minute + 1440) % 1440) * passed) / ((place + 1) * STEPS);
+
 /** The clock walks through the evening and stops for a moment where the clips stop. */
 export function QuietHalfHour({ card }: { card: CardOf<"quiet-half-hour"> }) {
 	const format = useRecapFormat();
 	const quiet = card.bins.findIndex((bin) => bin.minute === card.minute);
 	const { pause, tick, start } = quietTiming;
-	const played = usePlayback(card.bins.length + pause, tick, start);
+	const passed = usePlayback((card.bins.length + pause) * STEPS, tick / STEPS, start);
+	const played = Math.floor(passed / STEPS);
 	const current = played <= quiet + 1 ? played : Math.max(quiet + 1, played - pause);
 	const shown = card.bins[Math.max(0, Math.min(current, card.bins.length) - 1)];
 	return (
@@ -184,7 +190,7 @@ export function QuietHalfHour({ card }: { card: CardOf<"quiet-half-hour"> }) {
 			title={
 				<>
 					Your clips go quiet at{" "}
-					<Reveal isReady={current > quiet} hint={format.clock(card.minute).replace(/\d/g, "?")}>
+					<Reveal isReady={current > quiet} count={format.clock(countTo(card, quiet, passed))}>
 						{format.clock(card.minute)}
 					</Reveal>
 				</>
@@ -215,14 +221,16 @@ export function QuietHalfHour({ card }: { card: CardOf<"quiet-half-hour"> }) {
 
 export function RushHour({ card }: { card: CardOf<"rush-hour"> }) {
 	const format = useRecapFormat();
-	const played = usePlayback(card.bins.length, rushTiming.tick, rushTiming.start);
-	const isFound = card.bins.findIndex((bin) => bin.minute === card.minute) < played;
+	const passed = usePlayback(card.bins.length * STEPS, rushTiming.tick / STEPS, rushTiming.start);
+	const played = Math.floor(passed / STEPS);
+	const found = card.bins.findIndex((bin) => bin.minute === card.minute);
+	const isFound = found < played;
 	return (
 		<Frame
 			title={
 				<>
 					Things happen at{" "}
-					<Reveal isReady={isFound} hint={format.clock(card.minute).replace(/\d/g, "?")}>
+					<Reveal isReady={isFound} count={format.clock(countTo(card, found, passed))}>
 						{format.clock(card.minute)}
 					</Reveal>
 				</>

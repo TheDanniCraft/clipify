@@ -8,15 +8,17 @@ import styles from "./clipped.module.css";
 export const step = (index: number) => ({ "--i": index }) as CSSProperties;
 export const Strong = ({ children }: { children: ReactNode }) => <span className='text-accent-soft-foreground'>{children}</span>;
 
-/** An answer the animation is still working out. Screen readers get it right away. */
-export function Reveal({ isReady, hint, children }: { isReady: boolean; hint: string; children: ReactNode }) {
+/** An answer the animation is still counting up to. Screen readers get it right away. */
+export function Reveal({ isReady, count, children }: { isReady: boolean; count: string; children: ReactNode }) {
 	return (
 		<Strong>
 			{isReady ? (
 				<span className={`inline-block ${styles.pop}`}>{children}</span>
 			) : (
 				<>
-					<span aria-hidden='true'>{hint}</span>
+					<span aria-hidden='true' className='tabular-nums'>
+						{count}
+					</span>
 					<span className='sr-only'>{children}</span>
 				</>
 			)}
