@@ -776,21 +776,19 @@ export const billingSubscriptionItemsTable = pgTable(
 	(t) => [uniqueIndex("billing_subscription_product_unique").on(t.subscriptionId, t.productKey), index("billing_subscription_items_product_idx").on(t.productKey)],
 );
 
-export const billingWebhookEventsTable = pgTable(
-	"billing_webhook_events",
-	{
-		id: varchar("id").notNull(),
-		provider: billingProviderEnum("provider").notNull().default("stripe"),
-		eventType: varchar("event_type").notNull(),
-		status: varchar("status").notNull().default("processing"),
-		lastError: text("last_error"),
-		retryCount: integer("retry_count").notNull().default(0),
-		receivedAt: timestamp("received_at", { withTimezone: true }).defaultNow().notNull(),
-		processingStartedAt: timestamp("processing_started_at", { withTimezone: true }),
-		processedAt: timestamp("processed_at", { withTimezone: true }),
-	},
-	(t) => [primaryKey({ name: "billing_webhook_events_provider_id_pk", columns: [t.provider, t.id] })],
-);
+export const billingWebhookEventsTable = pgTable("billing_webhook_events", {
+	// Stripe event IDs as they are, Creem event IDs with a "creem:" prefix. A composite key with the new
+	// provider column would make Drizzle generate a migration that adds the key before the column exists.
+	id: varchar("id").notNull().primaryKey(),
+	provider: billingProviderEnum("provider").notNull().default("stripe"),
+	eventType: varchar("event_type").notNull(),
+	status: varchar("status").notNull().default("processing"),
+	lastError: text("last_error"),
+	retryCount: integer("retry_count").notNull().default(0),
+	receivedAt: timestamp("received_at", { withTimezone: true }).defaultNow().notNull(),
+	processingStartedAt: timestamp("processing_started_at", { withTimezone: true }),
+	processedAt: timestamp("processed_at", { withTimezone: true }),
+});
 
 export const billingMigrationsTable = pgTable(
 	"billing_migrations",

@@ -10,11 +10,16 @@ export type WebhookClaim = { status: "claimed"; processingStartedAt: Date } | { 
 
 const WEBHOOK_PROCESSING_LEASE_MS = 5 * 60 * 1000;
 
-function eventKey(provider: BillingProvider, id: string) {
-	return and(eq(billingWebhookEventsTable.provider, provider), eq(billingWebhookEventsTable.id, id));
+/** Stripe and Creem event IDs share a format, so Creem events are stored under their own prefix. */
+function storedEventId(provider: BillingProvider, id: string) {
+	return provider === "stripe" ? id : `${provider}:${id}`;
 }
 
-/** Claims one provider event for processing. Stripe and Creem event IDs share a format, so the provider is part of the key. */
+function eventKey(provider: BillingProvider, id: string) {
+	return eq(billingWebhookEventsTable.id, storedEventId(provider, id));
+}
+
+/** Claims one provider event for processing. */
 export async function claimBillingWebhookEvent(provider: BillingProvider, event: { id: string; type: string }, now = new Date()): Promise<WebhookClaim> {
 	const staleBefore = new Date(now.getTime() - WEBHOOK_PROCESSING_LEASE_MS);
 	let existing = await db.query.billingWebhookEventsTable.findFirst({ where: eventKey(provider, event.id) });
@@ -22,8 +27,8 @@ export async function claimBillingWebhookEvent(provider: BillingProvider, event:
 	if (!existing) {
 		const [inserted] = await db
 			.insert(billingWebhookEventsTable)
-			.values({ id: event.id, provider, eventType: event.type, status: "processing", processingStartedAt: now })
-			.onConflictDoNothing({ target: [billingWebhookEventsTable.provider, billingWebhookEventsTable.id] })
+			.values({ id: storedEventId(provider, event.id), provider, eventType: event.type, status: "processing", processingStartedAt: now })
+			.onConflictDoNothing({ target: billingWebhookEventsTable.id })
 			.returning({ id: billingWebhookEventsTable.id });
 		if (inserted) return { status: "claimed", processingStartedAt: now };
 

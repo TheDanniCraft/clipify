@@ -91,8 +91,11 @@ describe("billing migration against PostgreSQL", () => {
 	});
 
 	it("keeps Stripe and Creem webhook IDs apart", async () => {
-		expect(await claimBillingWebhookEvent("stripe", { id: "evt_same", type: "x" })).toBeTruthy();
-		expect(await claimBillingWebhookEvent("creem", { id: "evt_same", type: "x" })).toBeTruthy();
-		expect((await fixture.pool.query("SELECT count(*)::int AS n FROM billing_webhook_events WHERE id='evt_same'")).rows[0].n).toBe(2);
+		for (const provider of ["stripe", "creem"] as const) expect(await claimBillingWebhookEvent(provider, { id: "evt_same", type: "x" })).toMatchObject({ status: "claimed" });
+		for (const provider of ["stripe", "creem"] as const) expect(await claimBillingWebhookEvent(provider, { id: "evt_same", type: "x" })).toEqual({ status: "busy" });
+		expect((await fixture.pool.query("SELECT id,provider FROM billing_webhook_events WHERE id LIKE '%evt_same' ORDER BY id")).rows).toEqual([
+			{ id: "creem:evt_same", provider: "creem" },
+			{ id: "evt_same", provider: "stripe" },
+		]);
 	});
 });
