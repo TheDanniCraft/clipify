@@ -55,7 +55,8 @@ export type RecapCard =
 	| { id: "moment"; clip: RecapClipRef; takes: { clipperName: string; title: string; after: number }[]; clippers: number }
 	/** `nth` is the place of a clip among all that count, for lists that only show some of them. */
 	| { id: "noob-counter"; count: number; words: string[]; titles: (Pick<RecapClip, "id" | "title" | "clipperName"> & { word: string; nth: number })[] }
-	| { id: "concentration"; share: number; views: number; clips: number; top: RecapClipRef[]; topViews: number[] }
+	/** `share` belongs to the clips in `top`. `others` holds pictures of the next most watched ones. */
+	| { id: "concentration"; share: number; views: number; clips: number; top: RecapClipRef[]; others: string[] }
 	/** The fewest people who together made half of the community's clips. `names` and `others` can be shorter than the counts. */
 	| { id: "core-crew"; people: number; clippers: number; clips: number; total: number; names: string[]; others: string[] }
 	| { id: "roles"; roles: CommunityRole[] }

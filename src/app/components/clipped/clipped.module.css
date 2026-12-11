@@ -69,9 +69,6 @@
 .bar[data-grown="true"] {
 	transform: none;
 }
-.column {
-	animation: column 620ms var(--settle) var(--at) backwards;
-}
 .pop {
 	animation: pop 380ms var(--settle) both;
 }
@@ -106,11 +103,6 @@
 	opacity: 0;
 	pointer-events: none;
 	animation: back 900ms var(--at) backwards;
-}
-
-.spread {
-	transform-origin: left;
-	animation: grow-right 1600ms cubic-bezier(0.3, 0, 0.2, 1) backwards;
 }
 
 /* The ends fade into the page. A mask looks the same, but has to be worked out again for every frame. */
@@ -186,6 +178,93 @@
 		opacity: 0;
 	}
 }
+/* Top ten: a hand of cards in front of a wall of clips */
+.hand {
+	--card: 7rem;
+	--turn: 4.6deg;
+	--reach: 26rem;
+	--shift: 0rem;
+	position: relative;
+	height: calc(var(--card) * 1.25 + 4rem);
+}
+/* An even number has one card more on the left. */
+.hand[data-even] {
+	--shift: calc(sin(var(--turn)) * var(--reach) / 2);
+}
+.handCard {
+	position: absolute;
+	top: 0;
+	left: 50%;
+	width: var(--card);
+	margin-left: calc(var(--card) / -2);
+	transform-origin: 50% var(--reach);
+	transform: translate(var(--shift), 0) rotate(calc(var(--offset) * var(--turn)));
+	animation: fan-out 2600ms 350ms both;
+}
+@media (min-width: 768px) {
+	.hand {
+		--card: 13rem;
+		--turn: 6.4deg;
+		--reach: 62rem;
+		height: calc(var(--card) * 1.25 + 8rem);
+	}
+}
+.wall {
+	animation: wall-in 1400ms 1900ms both;
+}
+.wall::after {
+	content: "";
+	position: absolute;
+	inset: 0;
+	background: linear-gradient(105deg, var(--background) 30%, color-mix(in oklab, var(--background) 74%, transparent) 62%, color-mix(in oklab, var(--background) 40%, transparent));
+}
+.wallRows {
+	position: absolute;
+	top: 50%;
+	left: 50%;
+	display: grid;
+	gap: 0.875rem;
+	width: max(150%, 150rem);
+	transform: translate(-50%, -50%) rotate(-8deg);
+}
+.wallRow {
+	display: flex;
+	gap: 0.875rem;
+	animation: drift 40s linear infinite alternate;
+}
+.wallRow:nth-child(even) {
+	animation-direction: alternate-reverse;
+}
+@keyframes drift {
+	from {
+		transform: translateX(-4%);
+	}
+	to {
+		transform: translateX(4%);
+	}
+}
+@keyframes wall-in {
+	from {
+		opacity: 0;
+	}
+}
+/* The cards come up as one stack, rest for a moment and then open like a fan. */
+@keyframes fan-out {
+	0% {
+		opacity: 0;
+		transform: translate(0, 24rem) rotate(0deg);
+		animation-timing-function: cubic-bezier(0.2, 0.9, 0.3, 1);
+	}
+	10% {
+		opacity: 1;
+	}
+	30%,
+	42% {
+		opacity: 1;
+		transform: translate(0, 0) rotate(calc(var(--offset) * 0.28deg));
+		animation-timing-function: cubic-bezier(0.3, 1.25, 0.45, 1);
+	}
+}
 @keyframes rise {
 	from {
 		opacity: 0;
@@ -201,12 +280,6 @@
 	from {
 		grid-template-rows: 0fr;
 		opacity: 0;
-	}
-}
-@keyframes column {
-	from {
-		opacity: 0;
-		transform: translateY(100%);
 	}
 }
 @keyframes pop {

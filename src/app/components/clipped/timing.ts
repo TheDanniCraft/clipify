@@ -15,7 +15,8 @@ export const highlightsTiming = { run: 130, hold: 24, settle: 20, tick: 50, star
 export const quietTiming = { tick: 240, pause: 5, start: 600 };
 export const rushTiming = { tick: 70, start: 600 };
 export const bestNightTiming = { start: 500, perRow: 130, perClip: 60, pop: 380 };
-export const concentrationTiming = { start: 500, perClip: 130, rest: 1600 };
+/** The top ten rise as a stack, fan out, and the wall behind them comes in. */
+export const concentrationTiming = { run: 4800 };
 
 /** An award turns over its card, then the ranking comes in. */
 export const awardsTiming = { flip: 500, ranking: 1300, perPlace: 90 };
@@ -72,7 +73,7 @@ function motion(card: RecapCard): number {
 			return start + card.titles.length * interval + landing;
 		}
 		case "concentration":
-			return concentrationTiming.start + card.topViews.length * concentrationTiming.perClip + concentrationTiming.rest;
+			return concentrationTiming.run;
 		case "core-crew":
 			return crewTiming(card.names.length).others + 700;
 		// Cards full of people are read, not watched.

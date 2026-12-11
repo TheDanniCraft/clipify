@@ -3,13 +3,14 @@ import { type CSSProperties } from "react";
 import { Card } from "@heroui/react";
 import LocalizedDate from "@components/localizedDate";
 import type { CardOf, ClippedRecap, RecapCard } from "@lib/clipped/types";
+import { ClipWall, TopTen } from "./topTen";
 import ClipStage, { type ClipPlayback } from "./clipStage";
 import { useRecapFormat } from "./format";
 import Awards, { type Quiz } from "./awards";
 import CountUp from "@components/countUp";
 import { Frame, Person, Strong, step } from "./parts";
 import { Highlights, Moment, NoobCounter, QuietHalfHour, RushHour, WarmUp, Year } from "./scenes";
-import { bestNightTiming, concentrationTiming, crewTiming, growthTiming } from "./timing";
+import { bestNightTiming, crewTiming, growthTiming } from "./timing";
 import styles from "./clipped.module.css";
 
 function Opener({ card, recap, playback }: { card: CardOf<"opener">; recap: ClippedRecap; playback: ClipPlayback }) {
@@ -193,33 +194,16 @@ function Concentration({ card }: { card: CardOf<"concentration"> }) {
 		) : (
 			"Ten clips carried the year"
 		);
-	const top = card.topViews.reduce((total, views) => total + views, 0);
-	const rest = card.views - top;
+	const others = card.clips - card.top.length;
 	return (
-		<Frame title={title} lead={`All your clips together got ${format.number(card.views)} views.`}>
-			<div className='space-y-8'>
-				{[
-					{ label: "Your ten most watched clips", views: top, isTop: true },
-					{ label: `The other ${format.number(card.clips - card.topViews.length)} clips`, views: rest, isTop: false },
-				].map((row, index) => (
-					<div key={row.label} className='space-y-3'>
-						<div className={`flex flex-wrap items-baseline justify-between gap-x-4 ${styles.rise}`} style={step(index * 2 + 2)}>
-							<p className='text-lg font-semibold md:text-xl'>{row.label}</p>
-							<p className='text-lg text-muted tabular-nums md:text-xl'>
-								<span className='font-semibold text-foreground'>{format.percent(row.views / card.views)}</span>, {format.number(row.views)} views
-							</p>
-						</div>
-						<div className='flex h-14 gap-0.5 overflow-hidden rounded-lg md:h-20' style={{ width: `${Math.max(1, (row.views / Math.max(top, rest)) * 100)}%` }}>
-							{row.isTop ? (
-								card.topViews.map((views, place) => <span key={place} className={`h-full min-w-0.5 bg-accent ${styles.column}`} style={{ flex: `${views} 0 0`, "--at": `${concentrationTiming.start + place * concentrationTiming.perClip}ms` } as CSSProperties} />)
-							) : (
-								<span className={`h-full w-full bg-[var(--bar)] ${styles.spread}`} style={{ animationDelay: `${concentrationTiming.start + card.topViews.length * concentrationTiming.perClip}ms`, animationDuration: `${concentrationTiming.rest}ms` }} />
-							)}
-						</div>
-					</div>
-				))}
+		<>
+			<ClipWall pictures={card.others} />
+			<div className='relative z-10 m-auto w-full'>
+				<Frame title={title} lead={`Your ${card.top.length === 10 ? "ten" : format.number(card.top.length)} most watched clips got ${format.percent(card.share)} of your ${format.number(card.views)} views.${others ? ` The other ${format.number(others)} got the rest.` : ""}`}>
+					<TopTen clips={card.top} />
+				</Frame>
 			</div>
-		</Frame>
+		</>
 	);
 }
 

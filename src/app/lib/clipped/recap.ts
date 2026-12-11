@@ -251,7 +251,17 @@ function concentration(clips: Placed[]): RecapCard | null {
 	const views = sum(ordered.map((clip) => clip.views));
 	if (!views) return null;
 	const top = ordered.slice(0, 10);
-	return { id: "concentration", share: sum(top.map((clip) => clip.views)) / views, views, clips: clips.length, top: top.slice(0, 5).map(reference), topViews: top.map((clip) => clip.views) };
+	return {
+		id: "concentration",
+		share: sum(top.map((clip) => clip.views)) / views,
+		views,
+		clips: clips.length,
+		top: top.map(reference),
+		others: ordered
+			.slice(10)
+			.flatMap((clip) => clip.thumbnailUrl ?? [])
+			.slice(0, 45),
+	};
 }
 
 function mentions(title: string, name: string) {
