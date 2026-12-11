@@ -179,6 +179,23 @@
 	}
 }
 /* The biggest night plays across the whole card. The page color keeps the text readable in both themes. */
+/* Pictures that fill the page end softly on all four sides instead of at a line. */
+.night,
+.wall {
+	--fade: var(--background), color-mix(in oklab, var(--background) 72%, transparent) 28%, color-mix(in oklab, var(--background) 26%, transparent) 64%, transparent;
+}
+.night::before,
+.wall::before {
+	content: "";
+	position: absolute;
+	inset: 0;
+	z-index: 1;
+	background:
+		linear-gradient(to bottom, var(--fade)) top / 100% min(22%, 9rem) no-repeat,
+		linear-gradient(to top, var(--fade)) bottom / 100% min(22%, 9rem) no-repeat,
+		linear-gradient(to right, var(--fade)) left / min(12%, 10rem) 100% no-repeat,
+		linear-gradient(to left, var(--fade)) right / min(12%, 10rem) 100% no-repeat;
+}
 .night::after {
 	content: "";
 	position: absolute;
