@@ -115,6 +115,8 @@ describe("Clipped recap", () => {
 		expect(teased("what a NOOB!")).toMatchObject({ count: 6, words: ["noob"] });
 		const many = card(build(spread(90, () => ({ title: "noob" }))).cards, "noob-counter")!;
 		expect([many.count, many.titles.length, many.titles.at(-1)!.nth]).toEqual([90, 24, 90]);
+		const mixed = ["was für ein Depp", "Bot", "ich bin dumm", "so dumm", "einfach nur dumm", "noob"];
+		expect(card(build(spread(20, (index) => ({ title: mixed[index] ?? "dummer Zufall" }))).cards, "noob-counter")).toMatchObject({ count: 5, words: ["dumm", "noob", "bot"] });
 		expect(teased("both robots")).toBeUndefined();
 		expect(teased("mega bot wins")).toBeUndefined();
 	});
