@@ -32,7 +32,7 @@ export default function ClippedExperience({ creatorId, year }: { creatorId: stri
 			current = false;
 		};
 	}, [attempt, year]);
-	const resolveClip = useCallback(async (clipId: string) => (await getCreatorClipPreview({ creatorId, clipId }))?.playbackUrl ?? null, [creatorId]);
+	const resolveClip = useCallback(async (clipId: string) => (await getCreatorClipPreview({ creatorId, clipId, light: true }))?.playbackUrl ?? null, [creatorId]);
 	const ready = state.status === "ready" ? state : null;
 	const recapYear = ready?.recap.year;
 	const canVote = ready?.canVote;

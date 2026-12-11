@@ -12,6 +12,6 @@ const RecapViewer = dynamic(() => import("./recapViewer"), { ssr: false, loading
  * one, because the saved recap may carry an older name.
  */
 export default function PublicClipped({ recap, username, years }: { recap: ClippedRecap; username: string; years: number[] }) {
-	const resolveClip = useCallback(async (clipId: string) => (await getCreatorClipPlayback(username, clipId))?.playbackUrl ?? null, [username]);
+	const resolveClip = useCallback(async (clipId: string) => (await getCreatorClipPlayback(username, clipId, true))?.playbackUrl ?? null, [username]);
 	return <RecapViewer recap={recap} resolveClip={resolveClip} home='/' years={years.map((year) => ({ year, href: `/recap/${encodeURIComponent(username)}/${year}` }))} />;
 }

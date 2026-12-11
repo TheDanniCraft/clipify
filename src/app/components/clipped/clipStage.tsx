@@ -19,7 +19,8 @@ export default function ClipStage({ clip, playback, marks = [], onProgress }: { 
 	const [source, setSource] = useState<string | null | undefined>();
 	const [time, setTime] = useState(0);
 	const [duration, setDuration] = useState(0);
-	const [paused, setPaused] = useState(false);
+	// Browsers may refuse to start a video on their own.
+	const [paused, setPaused] = useState(true);
 	const { resolve, muted, setMuted } = playback;
 	useEffect(() => {
 		let current = true;

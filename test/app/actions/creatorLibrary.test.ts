@@ -54,6 +54,12 @@ describe("creator library action boundaries", () => {
 		playback.mockResolvedValue(null);
 		expect(await getCreatorClipPreview({ creatorId: "owner", clipId: "A" })).toBeNull();
 	});
+	it("asks for the smaller version only when told to", async () => {
+		playback.mockResolvedValue("https://media.test/small.mp4");
+		await getCreatorClipPreview({ creatorId: "owner", clipId: "A", light: true });
+		expect(playback).toHaveBeenCalledWith("A", "owner", { kind: "inventory", creatorId: "owner", light: true });
+		expect(await getCreatorClipPreview({ creatorId: "owner", clipId: "A", light: "yes" } as never)).toBeNull();
+	});
 	it("passes explicit preview retries through the inventory authorization context", async () => {
 		playback.mockResolvedValue("https://media.test/new.mp4");
 		await getCreatorClipPreview({ creatorId: "owner", clipId: "A", refresh: true } as never);
