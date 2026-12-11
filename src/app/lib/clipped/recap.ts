@@ -273,6 +273,7 @@ function concentration(clips: Placed[]): RecapCard | null {
 const sampleEvenly = <T>(items: T[], amount: number) => (items.length <= amount ? items : Array.from({ length: amount }, (_, index) => items[Math.floor((index * (items.length - 1)) / (amount - 1))]));
 
 const STREAM_TITLE_LENGTH = 30;
+const MIN_TEASING_TITLES = 3;
 
 function noobCounter(community: Placed[], creatorName: string): RecapCard | null {
 	const seen = new Set<string>();
@@ -286,12 +287,12 @@ function noobCounter(community: Placed[], creatorName: string): RecapCard | null
 		const found = teasingWord(title, clip.language);
 		return found ? [{ id: clip.id, title: clip.title, clipperName: clip.clipperName, word: found.form, base: found.word }] : [];
 	});
-	if (hits.length < 5) return null;
+	if (hits.length < MIN_TEASING_TITLES) return null;
 	const words = [...groupBy(hits, (hit) => hit.base)].sort((a, b) => b[1].length - a[1].length || teasingRank(a[0]) - teasingRank(b[0])).map(([word]) => word);
 	// Only the words named in the headline count towards its number.
 	const named = words.slice(0, 3);
 	const counted = hits.filter((hit) => named.includes(hit.base));
-	return counted.length < 5
+	return counted.length < MIN_TEASING_TITLES
 		? null
 		: {
 				id: "noob-counter",

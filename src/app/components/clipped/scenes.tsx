@@ -284,9 +284,17 @@ export function Moment({ card, recap, playback }: { card: CardOf<"moment">; reca
 function Marked({ title, word }: { title: string; word: string }) {
 	const at = title.toLowerCase().indexOf(word.toLowerCase());
 	if (at < 0) return title;
+	// A phone has room for about 24 letters, so a late word brings only the last few before it.
+	const skipped = at + word.length > 24 ? title.lastIndexOf(" ", at - 10) + 1 : 0;
 	return (
 		<>
-			{title.slice(0, at)}
+			{skipped > 0 && (
+				<>
+					<span className='max-lg:hidden'>{title.slice(0, skipped)}</span>
+					<span className='lg:hidden'>… </span>
+				</>
+			)}
+			{title.slice(skipped, at)}
 			<mark className='rounded bg-accent px-1 text-accent-foreground'>{title.slice(at, at + word.length)}</mark>
 			{title.slice(at + word.length)}
 		</>
@@ -300,6 +308,8 @@ export function NoobCounter({ card }: { card: CardOf<"noob-counter"> }) {
 	const played = usePlayback(card.titles.length, interval, start);
 	const landed = usePlayback(card.titles.length, interval, start + landing);
 	const counted = landed ? card.titles[landed - 1].nth : 0;
+	// A few titles all stay, in the middle. More than that leave past the top edge.
+	const few = card.titles.length <= 3;
 	return (
 		<div className={`m-auto grid w-full items-center gap-8 lg:grid-cols-2 lg:gap-16 ${styles.page}`}>
 			<div className='space-y-4'>
@@ -313,7 +323,7 @@ export function NoobCounter({ card }: { card: CardOf<"noob-counter"> }) {
 					We&apos;re sure they meant the other team.
 				</p>
 			</div>
-			<ClipFeed landing={landing} className={`h-[calc(var(--stage)*0.85)] max-lg:h-72 ${styles.feed}`} clips={card.titles.slice(0, played).map((entry) => ({ id: entry.id, title: <Marked title={entry.title} word={entry.word} />, detail: entry.clipperName }))} />
+			<ClipFeed landing={landing} className={few ? "h-60" : `h-[calc(var(--stage)*0.85)] max-lg:h-72 ${styles.feed}`} clips={card.titles.slice(0, played).map((entry) => ({ id: entry.id, title: <Marked title={entry.title} word={entry.word} />, detail: entry.clipperName }))} />
 		</div>
 	);
 }

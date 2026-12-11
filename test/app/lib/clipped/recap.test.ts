@@ -146,6 +146,8 @@ describe("Clipped recap", () => {
 		expect(card(build(spread(20, (index) => ({ title: mixed[index] ?? "dummer Zufall", language: "de" }))).cards, "noob-counter")).toMatchObject({ count: 5, words: ["dumm", "noob", "bot"] });
 		const forms = ["whiff", "Whiffed it", "giga whiffs", "stop whiffing", "n00b", "noobs"];
 		expect(card(build(spread(20, (index) => ({ title: forms[index] ?? "a clip" }))).cards, "noob-counter")).toMatchObject({ count: 6, words: ["whiff", "noob"], titles: expect.arrayContaining([expect.objectContaining({ title: "Whiffed it", word: "whiffed" })]) });
+		const few = (count: number) => card(build(spread(20, (index) => ({ title: index < count ? "noob" : "a clip" }))).cards, "noob-counter")?.count;
+		expect([few(2), few(3)]).toEqual([undefined, 3]);
 		// The title of a stream is on many of its clips.
 		expect(teased("Day 5 of the noob adventure, come and join")).toBeUndefined();
 		expect(teased("both robots")).toBeUndefined();
