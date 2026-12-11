@@ -495,6 +495,13 @@ describe("dashboard overlay settings playlist mode", () => {
 		expect(await screen.findByText("Open the Dashboard using the Clipify logo to choose or create an overlay.")).toBeVisible();
 		expect(screen.queryByText("Loading overlay")).not.toBeInTheDocument();
 	});
+	it("explains the OBS browser source settings next to the overlay URL", async () => {
+		await openPage();
+		const setup = screen.getByText("Browser source setup in OBS / Streamlabs").closest("[role='alert']")!;
+		expect(setup).toHaveTextContent("Browser source setup in OBS / Streamlabs");
+		expect(setup).toHaveTextContent("Set width and height to 1920x1080 for best scaling.");
+		expect(setup).toHaveTextContent("Turn on Shutdown source when not visible so clips stop playing when you switch scenes.");
+	});
 	it("redirects an unauthenticated user to logout", async () => {
 		validateAuth.mockResolvedValue(null);
 		const Page = (await import("@/app/dashboard/overlay/[overlayId]/page")).default;
@@ -1107,7 +1114,7 @@ describe("dashboard overlay settings playlist mode", () => {
 		await act(async () => {
 			fireEvent.drop(to);
 		});
-		expect(screen.getAllByRole("listitem")[0]).toHaveTextContent("Clip b");
+		expect(within(screen.getByRole("dialog")).getAllByRole("listitem")[0]).toHaveTextContent("Clip b");
 	});
 
 	it("ranks normalized category matches ahead of less exact results", async () => {
