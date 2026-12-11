@@ -40,6 +40,7 @@ Given("a Clipify administrator provisioned an Agency Account after custom commer
 	await page.goto("/admin/agencies");
 	await expect(page.getByRole("heading", { name: "Agency accounts" })).toBeVisible({ timeout: 30_000 });
 	await prepareInteractivePage(page);
+	await expect(page.getByText("Provisioning is paused", { exact: true })).toHaveCount(0);
 	await page.getByLabel("Agency name").fill(agencyName);
 	const agencyOwnerEmail = `e2e-agency-owner-${fixture.fixture.authUserId.slice(-8)}@example.invalid`;
 	await page.getByLabel("First owner email").fill(agencyOwnerEmail);

@@ -1,7 +1,7 @@
 "use client";
 import { Sidebar } from "@heroui-pro/react";
 import { usePathname } from "next/navigation";
-import { IconBuildingBank, IconLayoutDashboard, IconPlugConnected } from "@tabler/icons-react";
+import { IconBuildingBank, IconLayoutDashboard, IconPlugConnected, IconTransfer } from "@tabler/icons-react";
 export default function AdminNavigation() {
 	const path = usePathname();
 	return (
@@ -11,6 +11,7 @@ export default function AdminNavigation() {
 				{[
 					{ href: "/admin", title: "Operations", icon: IconLayoutDashboard },
 					{ href: "/admin/connections", title: "Connections", icon: IconPlugConnected },
+					{ href: "/admin/migration", title: "Payment migration", icon: IconTransfer },
 					{ href: "/admin/agencies", title: "Agencies", icon: IconBuildingBank },
 				].map((item) => (
 					<Sidebar.MenuItem key={item.href} id={item.href} href={item.href} isCurrent={path === item.href} textValue={item.title} render={(props) => <div {...props} />}>

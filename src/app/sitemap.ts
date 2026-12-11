@@ -39,6 +39,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
 			priority: 0.7,
 		},
 		{ url: `${baseUrl}community`, changeFrequency: "weekly", priority: 0.7 },
+		{ url: `${baseUrl}referral-program`, changeFrequency: "monthly", priority: 0.6 },
 		{ url: `${baseUrl}gallery`, changeFrequency: "monthly", priority: 0.6 },
 		{ url: `${baseUrl}features`, changeFrequency: "monthly", priority: 0.8 },
 		...creators.map((creator) => ({

@@ -13,6 +13,9 @@ import { findOverdueProSubscription } from "@lib/overdueSubscription";
 import { getTrialEndingNotice, type BillingNotice } from "@lib/billingNotice";
 import DashboardContentHost from "@components/dashboardContentHost";
 import { getPendingDashboardContent } from "@lib/dashboardContent";
+import MigrationBanner from "@components/migrationBanner";
+import DashboardNoticeProvider from "@components/dashboardNotice";
+import { getMigrationNotice } from "@lib/billingMigrationNotice";
 
 export default async function DashboardLayout({ children }: { children: ReactNode }) {
 	await connection();
@@ -21,16 +24,17 @@ export default async function DashboardLayout({ children }: { children: ReactNod
 	const grant = creator ? await authorizeCreatorOperation({ creatorId: creator.id, resourceOwnerId: creator.id, permission: "creator:read" }) : null;
 	const needed: Permission[] = ["creator:read", "overlay:read", "overlay:create", "overlay:update", "playlist:read", "gallery:read", "runner:read", "account:read", "member:read", "billing:read", "subscription:manage"];
 	const permissions: Permission[] = grant?.allowed && grant.accessPath === "owner" ? [...PERMISSIONS] : creator ? (await Promise.all(needed.map(async (permission) => ({ permission, result: await authorizeCreatorOperation({ creatorId: creator.id, resourceOwnerId: creator.id, permission }) })))).filter((item) => item.result.allowed).map((item) => item.permission) : [];
+	const billingOwner = creator && grant?.allowed && grant.accessPath === "owner" && !creator.adminView?.active ? creator : undefined;
+	const [items, guide, overdue, migrationNotice] = await Promise.all([creator ? getPendingDashboardContent(creator) : Promise.resolve([]), creator ? getUserTourProgress(creator.id) : Promise.resolve(null), billingOwner ? findOverdueProSubscription(billingOwner.id) : Promise.resolve(undefined), billingOwner ? getMigrationNotice(billingOwner.id).catch(() => null) : Promise.resolve(null)]);
+	const migrationBanner = migrationNotice ? <MigrationBanner notice={migrationNotice} /> : null;
 	const content = user ? (
 		<DashboardShell key={user.id} creatorId={user.id} permissions={permissions} isAdmin={user.role === "admin" && !user.adminView?.active} showClipped={Boolean(user.adminView?.active) || Boolean(grant?.allowed && grant.accessPath === "owner")}>
-			{children}
+			<DashboardNoticeProvider notice={migrationBanner}>{children}</DashboardNoticeProvider>
 		</DashboardShell>
 	) : (
 		children
 	);
 
-	const billingOwner = creator && grant?.allowed && grant.accessPath === "owner" && !creator.adminView?.active ? creator : undefined;
-	const [items, guide, overdue] = await Promise.all([creator ? getPendingDashboardContent(creator) : Promise.resolve([]), creator ? getUserTourProgress(creator.id) : Promise.resolve(null), billingOwner?.stripeCustomerId ? findOverdueProSubscription(billingOwner.id, billingOwner.stripeCustomerId) : Promise.resolve(undefined)]);
 	const billingNotice: BillingNotice | null = overdue ? { kind: "overdue", period: (overdue.period ?? overdue.createdAt).toISOString() } : billingOwner?.entitlements?.reverseTrialActive ? getTrialEndingNotice(billingOwner.entitlements.trialEndsAt) : null;
 	return (
 		<>

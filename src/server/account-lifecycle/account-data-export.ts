@@ -12,6 +12,7 @@ import {
 	agencyCreatorLinksTable,
 	agencyLicenseAllocationsTable,
 	auditEventsTable,
+	billingMigrationsTable,
 	billingSubscriptionItemsTable,
 	billingSubscriptionsTable,
 	c15t_auditLog,
@@ -117,10 +118,11 @@ export async function collectComprehensiveAccountData(input: { authUserId: strin
 				.where(or(inArray(c15t_subject.externalId, identifiers), inArray(c15t_subject.verifiedExternalId, identifiers)))
 		: [];
 	const subjectIds = subjects.map((row) => row.id);
-	const [queuedClips, playlistClips, subscriptionItems, consents, consentAuditLogs] = await Promise.all([
+	const [queuedClips, playlistClips, subscriptionItems, billingMigrations, consents, consentAuditLogs] = await Promise.all([
 		overlayIds.length ? db.select().from(queueTable).where(inArray(queueTable.overlayId, overlayIds)) : [],
 		playlistIds.length ? db.select().from(playlistClipsTable).where(inArray(playlistClipsTable.playlistId, playlistIds)) : [],
 		subscriptionIds.length ? db.select().from(billingSubscriptionItemsTable).where(inArray(billingSubscriptionItemsTable.subscriptionId, subscriptionIds)) : [],
+		db.select().from(billingMigrationsTable).where(eq(billingMigrationsTable.userId, input.creatorId)),
 		subjectIds.length ? db.select().from(c15t_consent).where(inArray(c15t_consent.subjectId, subjectIds)) : [],
 		subjectIds.length ? db.select().from(c15t_auditLog).where(inArray(c15t_auditLog.subjectId, subjectIds)) : [],
 	]);
@@ -171,7 +173,7 @@ export async function collectComprehensiveAccountData(input: { authUserId: strin
 		organization: { organizations, memberships, roles, invitations: [...new Map([...invitations, ...receivedInvitations].map((row) => [row.id, row])).values()] },
 		content: { overlays, queuedClips, playlists, playlistClips, galleries, runners, enrollments, streamSessions, modQueue },
 		reusableCredentials,
-		billing: { subscriptions, subscriptionItems, entitlements },
+		billing: { subscriptions, subscriptionItems, entitlements, migrations: billingMigrations },
 		agency: { links: agencyLinks, licenseAllocations },
 		privacy: { subjects, consents, consentAuditLogs, policies, purposes, domains, runtimeDecisions },
 		mcp,

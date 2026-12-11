@@ -2,6 +2,7 @@ import { queuePaymentRecoveryEnded } from "@/server/notifications/pro-events";
 import "server-only";
 
 import { queueCancellationEmail, queueSubscriptionCancellationReminders } from "@/server/notifications/benefit-events";
+import { queueBillingMigrationEmail } from "@/server/notifications/billing-migration-events";
 import Stripe from "stripe";
 import { and, eq, inArray, sql } from "drizzle-orm";
 
@@ -11,7 +12,7 @@ import { resolveBillingProductForPrice } from "@/server/billingCatalog";
 import { BillingProduct, Plan } from "@types";
 import { reconcileUserEntitlements } from "@lib/entitlements";
 
-const ENTITLED_STATUSES: Stripe.Subscription.Status[] = ["active", "trialing", "past_due"];
+export const ENTITLED_STATUSES: Stripe.Subscription.Status[] = ["active", "trialing", "past_due"];
 
 function stripeId(value: string | { id: string } | null) {
 	if (typeof value === "string") return value;
@@ -64,7 +65,21 @@ async function queueCancellationCountdowns(input: BillingTransition, recoveryFai
 		if (cancellationHasEnded(subscription, previous, recoveryFailed)) await queueSubscriptionCancellationReminders({ ...details, ended: true }, tx);
 	}
 }
+/** Set by the migration (Creem trial start) or by the cutoff job when they cancel a Stripe subscription. */
+export function stripeMigrationMarker(subscription: Stripe.Subscription): "migration" | "cutoff" | null {
+	if (subscription.metadata?.clipifyMigrationId || subscription.cancellation_details?.comment?.startsWith("clipify-migration:")) return "migration";
+	if (subscription.metadata?.clipifyMigrationCutoff) return "cutoff";
+	return null;
+}
 async function queueBillingTransition(input: BillingTransition, tx: QueryClient) {
+	const marker = stripeMigrationMarker(input.subscription);
+	// The user moved to Creem: generic "sorry to see you go" emails and countdowns would be wrong.
+	if (marker === "migration") return;
+	if (marker === "cutoff" && !input.previous?.cancelAtPeriodEnd && input.subscription.cancel_at_period_end) {
+		await queueBillingMigrationEmail({ userId: input.userId, event: "cutoff-cancelled", subscriptionId: input.subscription.id, accessEndsAt: input.period.end?.toISOString() ?? null }, `billing-migration:cutoff:${input.subscription.id}`, new Date(), tx);
+		await queueCancellationCountdowns(input, false, tx);
+		return;
+	}
 	const recoveryFailed = recoveryFailedFor(input.subscription, input.previous);
 	await queueRecoveryNotice(input, recoveryFailed, tx);
 	await queueNewCancellation(input, recoveryFailed, tx);
@@ -109,6 +124,7 @@ export async function syncStripeSubscription(subscription: Stripe.Subscription, 
 			.values({
 				id: subscription.id,
 				userId,
+				provider: "stripe",
 				stripeCustomerId: customerId,
 				status: subscription.status,
 				currentPeriodStart: period.start,
@@ -129,7 +145,7 @@ export async function syncStripeSubscription(subscription: Stripe.Subscription, 
 					latestStripeEventCreated: stripeEventCreated,
 					updatedAt: new Date(),
 				},
-				setWhere: sql`${billingSubscriptionsTable.latestStripeEventCreated} < ${stripeEventCreated}`,
+				setWhere: sql`${billingSubscriptionsTable.provider} = 'stripe' AND ${billingSubscriptionsTable.latestStripeEventCreated} < ${stripeEventCreated}`,
 			})
 			.returning({ id: billingSubscriptionsTable.id });
 		if (!updated) return false;
@@ -142,11 +158,16 @@ export async function syncStripeSubscription(subscription: Stripe.Subscription, 
 	});
 	if (!applied) return { userId, items: [], ignoredAsStale: true };
 
-	await recomputeBillingEntitlements(userId, customerId);
+	if (subscription.status === "canceled") {
+		const { completeMigrationForEndedStripe } = await import("@/server/billing-migration/service");
+		await completeMigrationForEndedStripe(subscription.id);
+	}
+	await recomputeBillingEntitlements(userId, { stripeCustomerId: customerId });
 	return { userId, items, ignoredAsStale: false };
 }
 
-export async function recomputeBillingEntitlements(userId: string, customerId: string) {
+/** Pro is granted while any billing row (Stripe or Creem) is entitled; both providers set the same single flag. */
+export async function recomputeBillingEntitlements(userId: string, customer: { stripeCustomerId?: string; creemCustomerId?: string } = {}) {
 	const activeItems = await db
 		.select({ productKey: billingSubscriptionItemsTable.productKey })
 		.from(billingSubscriptionItemsTable)
@@ -159,7 +180,7 @@ export async function recomputeBillingEntitlements(userId: string, customerId: s
 
 	await db
 		.update(usersTable)
-		.set({ plan: hasPro ? Plan.Pro : Plan.Free, stripeCustomerId: customerId, updatedAt: now })
+		.set({ plan: hasPro ? Plan.Pro : Plan.Free, ...(customer.stripeCustomerId ? { stripeCustomerId: customer.stripeCustomerId } : {}), ...(customer.creemCustomerId ? { creemCustomerId: customer.creemCustomerId } : {}), updatedAt: now })
 		.where(eq(usersTable.id, userId));
 
 	await reconcileUserEntitlements(userId);

@@ -1,6 +1,9 @@
 const navbarIdentity = jest.fn();
+const migrationNotice = jest.fn();
 jest.mock("@/auth/navigation-user", () => ({ getDashboardNavbarUser: () => navbarIdentity() }));
 jest.mock("@actions/userTour", () => ({ getUserTourProgress: async () => ({ progress: { version: 2, completed: [], skipped: [], active: null, minimized: false }, importLegacy: false }) }));
+jest.mock("@lib/overdueSubscription", () => ({ findOverdueProSubscription: async () => undefined }));
+jest.mock("@lib/billingMigrationNotice", () => ({ getMigrationNotice: (...args: unknown[]) => migrationNotice(...args) }));
 jest.mock("@components/user-tour/provider", () => ({
 	UserTourProvider: ({ children, accountId, dashboardContent, upgradeUser }: { children: React.ReactNode; accountId: string; dashboardContent: unknown[]; upgradeUser?: { id: string } }) => (
 		<div data-testid='user-tour' data-account={accountId} data-upgrade-account={upgradeUser?.id}>
@@ -11,6 +14,7 @@ jest.mock("@components/user-tour/provider", () => ({
 }));
 import React from "react";
 import { render, screen } from "@testing-library/react";
+import { DashboardNoticeContext } from "@components/dashboardNotice";
 
 const validateAuth = jest.fn();
 const getPendingDashboardContent = jest.fn();
@@ -41,6 +45,7 @@ jest.mock("@components/SentryFeedbackWidget", () => ({
 describe("app/dashboard/layout", () => {
 	beforeEach(() => {
 		jest.clearAllMocks();
+		migrationNotice.mockResolvedValue(null);
 		authorize.mockResolvedValue({ allowed: true, accessPath: "owner" });
 	});
 
@@ -99,4 +104,39 @@ it("retains the sidebar and account switcher for email-only agency members", asy
 	expect(screen.getByTestId("shell")).toHaveAttribute("data-creator", "agency-member");
 	expect(screen.getByTestId("shell")).toHaveAttribute("data-permissions", "");
 	expect(screen.getByText("Agency recovery")).toBeVisible();
+});
+
+describe("subscription migration notice", () => {
+	const NoticeSlot = () => <div data-testid='notice-slot'>{React.useContext(DashboardNoticeContext)}</div>;
+	const notice = { kind: "migrate", cutoffAt: null, bonusDays: 14, legacyPrice: true, daysLeft: null };
+	async function renderLayout(user: Record<string, unknown>) {
+		validateAuth.mockResolvedValue(user);
+		getPendingDashboardContent.mockResolvedValue([]);
+		const Layout = (await import("@/app/dashboard/layout")).default;
+		render(await Layout({ children: <NoticeSlot /> }));
+	}
+	beforeEach(() => {
+		jest.clearAllMocks();
+		authorize.mockResolvedValue({ allowed: true, accessPath: "owner" });
+	});
+
+	it("hands the notice to the dashboard for the account owner", async () => {
+		migrationNotice.mockResolvedValue(notice);
+		await renderLayout({ id: "owner" });
+		expect(migrationNotice).toHaveBeenCalledWith("owner");
+		expect(screen.getByTestId("notice-slot")).toHaveTextContent("Keep your current price and get 14 extra days of Pro for free.");
+	});
+
+	it("keeps the dashboard usable when the notice cannot be loaded", async () => {
+		migrationNotice.mockRejectedValue(new Error("database unavailable"));
+		await renderLayout({ id: "owner" });
+		expect(migrationNotice).toHaveBeenCalledWith("owner");
+		expect(screen.getByTestId("notice-slot")).toBeEmptyDOMElement();
+	});
+
+	it("does not load the notice while an admin views the account", async () => {
+		await renderLayout({ id: "owner", adminView: { active: true } });
+		expect(migrationNotice).not.toHaveBeenCalled();
+		expect(screen.getByTestId("notice-slot")).toBeEmptyDOMElement();
+	});
 });

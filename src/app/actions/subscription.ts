@@ -4,7 +4,7 @@
 import Stripe from "stripe";
 import { getUpgradeCopy } from "@lib/upgradeCopy";
 import { recordProductOutcome } from "@/server/product-outcomes";
-import { BillingProduct, NumokStripeMetadata } from "@types";
+import { BillingProduct } from "@types";
 import { resolveBillingCatalog, resolveBillingPrice, resolveBillingProductForPrice } from "@/server/billingCatalog";
 import { getStripe as getServerStripe } from "@/server/stripe";
 import { getBaseUrl } from "@actions/utils";
@@ -12,7 +12,7 @@ import { cookies } from "next/headers";
 import { validateAuth } from "@actions/auth";
 import { db } from "@/db/client";
 import { auditEventsTable, billingSubscriptionItemsTable, billingSubscriptionsTable, overlaysTable, usersTable } from "@/db/schema";
-import { and, eq, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { getActiveCampaignOffer } from "@lib/campaignOffers";
 import { tryRateLimit } from "@actions/rateLimit";
 import { resolveUserEntitlements } from "@lib/entitlements";
@@ -24,6 +24,11 @@ import type { DeletionChoice } from "@/server/account-lifecycle/service";
 import { ACCOUNT_DATA_EXPORT_TTL_MS, createAccountDataExportToken } from "@/auth/account-data-export-token";
 import { sendAccountDataExport } from "@/auth/transactional-mail";
 import { withSensitiveActionResult } from "@/auth/recent-auth";
+import { cancelCreemSubscription, createCreemCheckout, getCreemPortalLink } from "@/server/creem/client";
+import { resolveCreemDisplayPrices, resolveCreemProduct } from "@/server/creem/catalog";
+import { usesCreemCheckout } from "@/server/billing-migration/settings";
+import { isMigratingStripeSubscription } from "@/server/billing-migration/service";
+import { ENTITLED_STRIPE_STATUSES } from "@lib/billingMigration";
 
 export type BillingCycle = "monthly" | "yearly";
 export type PaywallSource = "pricing_page" | "upgrade_modal" | "paywall_banner" | "billing_trial";
@@ -61,6 +66,7 @@ export type BillingOverview = {
 	}>;
 	canManageInApp: boolean;
 	paymentOverdue: boolean;
+	provider: "stripe" | "creem" | null;
 	trialRetention?: { playedClips: boolean; customizedOverlay: boolean };
 };
 
@@ -85,6 +91,10 @@ export async function requestAccountDeletion(choice: DeletionChoice) {
 			choice,
 			mutateBilling: async (subscription, selectedChoice) => {
 				if (usesE2EBillingAdapter()) return;
+				if (subscription.provider === "creem") {
+					await cancelCreemSubscription(subscription.id, selectedChoice === "paid_through" ? "scheduled" : "immediate");
+					return;
+				}
 				const stripe = getServerStripe();
 				if (selectedChoice === "paid_through") {
 					await stripe.subscriptions.update(subscription.id, { cancel_at_period_end: true });
@@ -128,7 +138,9 @@ export async function requestAccountDataExport() {
 export async function getBillingProductOptions(primaryProduct: BillingProduct) {
 	const authUser = await getAuthorizedUser();
 	const entitlements = await resolveUserEntitlements(authUser);
+	const onCreem = await usesCreemCheckout(authUser.id);
 	const catalog = await resolveBillingCatalog();
+	const creemPrices = onCreem ? await resolveCreemDisplayPrices() : null;
 	let preferredBillingCycle: BillingCycle | null = null;
 	if (authUser.stripeCustomerId) {
 		const stripe = getServerStripe();
@@ -149,7 +161,7 @@ export async function getBillingProductOptions(primaryProduct: BillingProduct) {
 		products.map(async (product) => {
 			const prices = await Promise.all(
 				(["monthly", "yearly"] as BillingCycle[]).map(async (cycle) => {
-					const price = catalog[product]?.[cycle];
+					const price = creemPrices && product === BillingProduct.Pro ? creemPrices[cycle] : catalog[product]?.[cycle];
 					return price ? { amount: price.amount, currency: price.currency, formatted: price.formatted } : { amount: null, currency: "EUR", formatted: "Unavailable" };
 				}),
 			);
@@ -172,7 +184,8 @@ export async function getBillingProductOptions(primaryProduct: BillingProduct) {
 export async function getBillingOverview(): Promise<BillingOverview> {
 	const authUser = await getAuthorizedUser();
 	const rows = await db.select({ subscription: billingSubscriptionsTable, item: billingSubscriptionItemsTable }).from(billingSubscriptionsTable).leftJoin(billingSubscriptionItemsTable, eq(billingSubscriptionItemsTable.subscriptionId, billingSubscriptionsTable.id)).where(eq(billingSubscriptionsTable.userId, authUser.id)).execute();
-	const activeRows = rows.filter(({ subscription, item }) => item?.productKey === BillingProduct.Pro && ["active", "trialing", "past_due", "unpaid"].includes(subscription.status));
+	// During the migration overlap a user can hold a cancelling Stripe row and a Creem row; the Creem row is the one that continues.
+	const activeRows = rows.filter(({ subscription, item }) => item?.productKey === BillingProduct.Pro && ["active", "trialing", "past_due", "unpaid"].includes(subscription.status)).sort((left, right) => (left.subscription.provider === right.subscription.provider ? 0 : left.subscription.provider === "creem" ? -1 : 1));
 	const subscription = activeRows[0]?.subscription;
 	const products: BillingOverview["products"] = activeRows.flatMap(({ item, subscription: rowSubscription }) =>
 		item ? [{ key: item.productKey, label: BILLING_PRODUCT_INFO[item.productKey]?.label ?? item.productKey, active: true, billingInterval: item.billingInterval === "year" ? ("yearly" as const) : ("monthly" as const), unitAmount: item.unitAmount, currency: item.currency.toUpperCase(), currentPeriodEnd: rowSubscription.currentPeriodEnd?.toISOString() ?? null, cancelAtPeriodEnd: Boolean(rowSubscription.cancelAtPeriodEnd), source: "billing" as const, grantSource: null }] : [],
@@ -188,8 +201,9 @@ export async function getBillingOverview(): Promise<BillingOverview> {
 		currentPeriodEnd: subscription?.currentPeriodEnd?.toISOString() ?? null,
 		cancelAtPeriodEnd: Boolean(subscription?.cancelAtPeriodEnd),
 		products,
-		canManageInApp: Boolean(authUser.stripeCustomerId),
-		paymentOverdue: Boolean(!authUser.adminView?.active && authUser.stripeCustomerId && activeRows.some(({ subscription }) => subscription.stripeCustomerId === authUser.stripeCustomerId && isBillingOverdue(subscription.status))),
+		canManageInApp: Boolean(authUser.stripeCustomerId || rows.some(({ subscription }) => subscription.provider === "creem")),
+		paymentOverdue: Boolean(!authUser.adminView?.active && activeRows.some(({ subscription }) => isBillingOverdue(subscription.status))),
+		provider: subscription?.provider ?? null,
 	};
 }
 
@@ -223,9 +237,17 @@ async function getTrialRetentionContext(creatorId: string) {
 export async function scheduleProductCancellation(product: BillingProduct, cancel: boolean) {
 	const authUser = await getAuthorizedUser();
 	const rows = await db.select({ subscription: billingSubscriptionsTable, item: billingSubscriptionItemsTable }).from(billingSubscriptionsTable).innerJoin(billingSubscriptionItemsTable, eq(billingSubscriptionItemsTable.subscriptionId, billingSubscriptionsTable.id)).where(eq(billingSubscriptionsTable.userId, authUser.id)).execute();
-	const match = rows.find(({ item, subscription }) => item.productKey === product && ["active", "trialing", "past_due", "unpaid"].includes(subscription.status));
+	const match = rows.filter(({ item, subscription }) => item.productKey === product && ["active", "trialing", "past_due", "unpaid"].includes(subscription.status)).sort((left, right) => (left.subscription.provider === right.subscription.provider ? 0 : left.subscription.provider === "creem" ? -1 : 1))[0];
 	if (!match) return { success: false, error: "Subscription product not found", code: "NOT_FOUND" as const };
 	if (rows.some(({ subscription }) => subscription.id === match.subscription.id && rows.filter((row) => row.subscription.id === subscription.id).length > 1)) return { success: false, error: "This product is bundled with another product. Manage it in the billing portal.", code: "BUNDLED_SUBSCRIPTION" as const };
+	// Turning Stripe renewal back on would undo a finished move to Creem.
+	if (!cancel && match.subscription.provider === "stripe" && (await isMigratingStripeSubscription(match.subscription.id))) return { success: false, error: "This subscription moved to the new payment provider.", code: "MIGRATED" as const };
+	if (match.subscription.provider === "creem") {
+		if (!cancel) return { success: false, error: "Resume your subscription in the billing portal.", code: "MANAGE_IN_PORTAL" as const };
+		if (usesE2EBillingAdapter()) await db.update(billingSubscriptionsTable).set({ cancelAtPeriodEnd: true, updatedAt: new Date() }).where(eq(billingSubscriptionsTable.id, match.subscription.id));
+		else await cancelCreemSubscription(match.subscription.id, "scheduled");
+		return { success: true };
+	}
 	if (usesE2EBillingAdapter()) {
 		await db.update(billingSubscriptionsTable).set({ cancelAtPeriodEnd: cancel, updatedAt: new Date() }).where(eq(billingSubscriptionsTable.id, match.subscription.id));
 	} else {
@@ -245,9 +267,19 @@ async function getAuthorizedUser() {
 	return authUser;
 }
 
+async function hasEntitledCreemSubscription(userId: string, productKey?: BillingProduct) {
+	const rows = await db
+		.select({ productKey: billingSubscriptionItemsTable.productKey })
+		.from(billingSubscriptionsTable)
+		.innerJoin(billingSubscriptionItemsTable, eq(billingSubscriptionItemsTable.subscriptionId, billingSubscriptionsTable.id))
+		.where(and(eq(billingSubscriptionsTable.userId, userId), eq(billingSubscriptionsTable.provider, "creem"), inArray(billingSubscriptionsTable.status, ENTITLED_STRIPE_STATUSES)));
+	return rows.some((row) => !productKey || row.productKey === productKey);
+}
+
 export async function checkIfSubscriptionExists(productKey?: BillingProduct) {
 	const authUser = await getAuthorizedUser();
-	if (!authUser.stripeCustomerId) {
+	if (await hasEntitledCreemSubscription(authUser.id, productKey)) return true;
+	if (!authUser.stripeCustomerId || usesE2EBillingAdapter()) {
 		return false;
 	}
 
@@ -282,7 +314,7 @@ async function persistStripeCustomerId(userId: string, customerId: string) {
 	return result.length > 0;
 }
 
-export async function generateCheckout(productKeys: BillingProduct[] | Array<{ product: BillingProduct; billingCycle: BillingCycle }>, billingCycle: BillingCycle = "yearly", returnUrl?: string, numokMetadata?: NumokStripeMetadata, source?: PaywallSource, checkoutOptions?: { idempotencyKey?: string; successUrl?: string; cancelUrl?: string; analyticsFeature?: string }) {
+export async function generateCheckout(productKeys: BillingProduct[] | Array<{ product: BillingProduct; billingCycle: BillingCycle }>, billingCycle: BillingCycle = "yearly", returnUrl?: string, source?: PaywallSource, checkoutOptions?: { idempotencyKey?: string; successUrl?: string; cancelUrl?: string; analyticsFeature?: string }) {
 	if (!productKeys.length || productKeys.some((entry) => (typeof entry === "string" ? entry : entry.product) !== BillingProduct.Pro)) return { success: false as const, code: "INVALID_PRODUCT" as const, error: "Choose a supported plan." };
 	const authUser = await getAuthorizedUser();
 	// Receipts and billing notices go to this address, so it has to be confirmed first.
@@ -299,6 +331,7 @@ export async function generateCheckout(productKeys: BillingProduct[] | Array<{ p
 	const checkoutCycle = checkoutCycles.length === 1 ? checkoutCycles[0] : "mixed";
 	if (productsToBuy.length === 0) throw new Error("You already own every selected product");
 	const cookieStore = await cookies();
+	if (await usesCreemCheckout(authUser.id)) return generateCreemCheckout(authUser, checkoutProducts[0]!.billingCycle, checkoutOptions?.successUrl ?? returnUrl, cookieStore.get("offer")?.value, source, analyticsFeatureFor(checkoutOptions?.analyticsFeature));
 	const selectedPrices = await Promise.all(checkoutProducts.map(async (entry) => (await resolveBillingPrice(entry.product, entry.billingCycle)).priceId));
 
 	const stripe = getServerStripe();
@@ -379,7 +412,6 @@ export async function generateCheckout(productKeys: BillingProduct[] | Array<{ p
 			billingCycles: checkoutProducts.map((entry) => `${entry.product}:${entry.billingCycle}`).join(","),
 			campaignSlug: campaignOffer?.slug ?? "",
 			offerCode: offerCode ?? "",
-			...numokMetadata,
 			...(analyticsFeature ? { analyticsFeature } : {}),
 		},
 		tax_id_collection: {
@@ -422,12 +454,64 @@ export async function generateCheckout(productKeys: BillingProduct[] | Array<{ p
 	return session.url;
 }
 
-export async function generatePaymentLink(billingCycle: BillingCycle, returnUrl?: string, numokMetadata?: NumokStripeMetadata, source?: PaywallSource) {
-	return generateCheckout([BillingProduct.Pro], billingCycle, returnUrl, numokMetadata, source);
+function analyticsFeatureFor(feature?: string) {
+	return feature && (feature === "plan" || getUpgradeCopy(feature)) ? feature : undefined;
+}
+
+/** New subscribers on Creem always get the standard price; the legacy price exists only on the migration page. */
+async function generateCreemCheckout(authUser: { id: string; email: string }, cycle: BillingCycle, successPath: string | undefined, rawOfferCode: string | undefined, source: PaywallSource | undefined, analyticsFeature: string | undefined) {
+	const baseUrl = await getBaseUrl();
+	const fallback = new URL("/dashboard/settings?tab=billing&checkout=success", baseUrl);
+	let successUrl = fallback;
+	if (successPath) {
+		try {
+			const resolved = new URL(successPath, baseUrl);
+			if (resolved.origin === baseUrl.origin) successUrl = resolved;
+		} catch {
+			/* keep fallback */
+		}
+	}
+	const offerCode = rawOfferCode?.trim().toUpperCase();
+	const requestId = `checkout_${authUser.id}_${Date.now()}`;
+	if (usesE2EBillingAdapter()) return successUrl.toString();
+	const product = await resolveCreemProduct(BillingProduct.Pro, cycle);
+	const checkout = await createCreemCheckout({
+		productId: product.productId,
+		requestId,
+		email: authUser.email,
+		successUrl: successUrl.toString(),
+		metadata: { userId: authUser.id, source: source ?? "upgrade_modal", billingCycle: cycle, products: BillingProduct.Pro, ...(analyticsFeature ? { analyticsFeature } : {}) },
+		...(offerCode && /^[A-Z0-9]+$/.test(offerCode) ? { discountCode: offerCode } : {}),
+	});
+	await recordProductOutcome({ outcome: "checkout_created", creatorId: authUser.id, key: checkout.id, metadata: { cycle, source: source ?? "upgrade_modal", ...(analyticsFeature ? { feature: analyticsFeature } : {}) } });
+	return checkout.checkoutUrl ?? null;
+}
+
+export async function generatePaymentLink(billingCycle: BillingCycle, returnUrl?: string, source?: PaywallSource) {
+	return generateCheckout([BillingProduct.Pro], billingCycle, returnUrl, source);
+}
+
+async function currentCreemCustomer(userId: string) {
+	const [row] = await db
+		.select({ customer: billingSubscriptionsTable.creemCustomerId })
+		.from(billingSubscriptionsTable)
+		.where(and(eq(billingSubscriptionsTable.userId, userId), eq(billingSubscriptionsTable.provider, "creem"), inArray(billingSubscriptionsTable.status, ["active", "trialing", "past_due", "unpaid", "paused"])))
+		.limit(1);
+	if (row?.customer) return row.customer;
+	// A former Creem subscriber with no Stripe customer still manages invoices in the Creem portal.
+	const [previous] = await db
+		.select({ customer: billingSubscriptionsTable.creemCustomerId })
+		.from(billingSubscriptionsTable)
+		.where(and(eq(billingSubscriptionsTable.userId, userId), eq(billingSubscriptionsTable.provider, "creem")))
+		.orderBy(desc(billingSubscriptionsTable.updatedAt))
+		.limit(1);
+	return previous?.customer ?? null;
 }
 
 export async function getPortalLink() {
 	const authUser = await getAuthorizedUser();
+	const creemCustomer = await currentCreemCustomer(authUser.id);
+	if (creemCustomer) return getCreemPortalLink(creemCustomer);
 	if (!authUser.stripeCustomerId) {
 		throw new Error("User does not have a Stripe customer ID");
 	}
@@ -445,10 +529,18 @@ export async function getPortalLink() {
 
 export async function getPaymentRecoveryLink(): Promise<{ url: string } | { error: "not_due" | "unavailable" }> {
 	const user = await validateAuth(true);
-	if (!user || user.adminView?.active || !user.stripeCustomerId) return { error: "not_due" };
-	const customer = user.stripeCustomerId;
-	const overdue = await findOverdueProSubscription(user.id, customer);
+	if (!user || user.adminView?.active) return { error: "not_due" };
+	const overdue = await findOverdueProSubscription(user.id);
 	if (!overdue) return { error: "not_due" };
+	if (overdue.provider === "creem") {
+		try {
+			return overdue.creemCustomerId ? { url: await getCreemPortalLink(overdue.creemCustomerId) } : { error: "unavailable" };
+		} catch {
+			return { error: "unavailable" };
+		}
+	}
+	const customer = overdue.stripeCustomerId ?? user.stripeCustomerId;
+	if (!customer) return { error: "not_due" };
 
 	try {
 		const stripe = getServerStripe();
