@@ -41,7 +41,7 @@ RUN --mount=type=secret,id=SENTRY_DSN,env=SENTRY_DSN,required=true \
 # -------------------------
 # runner (production)
 # -------------------------
-FROM node:26.13.1-bookworm-slim AS runner
+FROM node:26.14.0-bookworm-slim AS runner
 WORKDIR /app
 
 ENV NODE_ENV=production
@@ -103,9 +103,12 @@ COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static
 COPY --from=builder --chown=nextjs:nodejs /app/public ./public
 COPY --from=builder --chown=nextjs:nodejs /app/drizzle ./drizzle
 COPY --from=builder --chown=nextjs:nodejs /app/scripts/run-migrations.mjs ./scripts/run-migrations.mjs
+COPY --from=builder --chown=nextjs:nodejs /app/scripts/start-server.mjs ./scripts/start-server.mjs
+# Payload Bay Crane receives webhooks through an outbound tunnel. scripts/start-server.mjs starts it only when PAYLOADBAY_CRANE_TOKEN is set, so the image runs unchanged without one.
+COPY --from=ghcr.io/payloadbay/crane-bin:0.1.0@sha256:14c85a0f7be15d29bc26a6cc902bb14a248d5fec3c7a709a39a4b801f0282894 /crane /usr/local/bin/crane
 
 RUN mkdir -p /app/logs && chown nextjs:nodejs /app/logs
 USER nextjs
 EXPOSE 3000
 
-CMD ["infisical", "run", "--projectId", "4bea168c-8d4c-4086-b755-f04fdc5305a1", "--command", "node scripts/run-migrations.mjs && node server.js"]
+CMD ["infisical", "run", "--projectId", "4bea168c-8d4c-4086-b755-f04fdc5305a1", "--command", "node scripts/run-migrations.mjs && node scripts/start-server.mjs"]

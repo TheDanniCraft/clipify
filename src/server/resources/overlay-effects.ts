@@ -1,5 +1,5 @@
 import "server-only";
-import { isPreviewEnv, resolveBaseUrl } from "@lib/baseUrl";
+import { resolveEventSubCallbackUrl } from "@lib/baseUrl";
 import { randomUUID } from "node:crypto";
 import { and, asc, eq, inArray, lte, or, gt } from "drizzle-orm";
 import { db, type DatabaseClient } from "@/db/client";
@@ -82,7 +82,7 @@ export async function subscribeOverlayReward(creatorId: string, rewardId: string
 			const clientId = process.env.TWITCH_CLIENT_ID;
 			const clientSecret = process.env.TWITCH_CLIENT_SECRET;
 			const secret = process.env.WEBHOOK_SECRET;
-			const callback = isPreviewEnv() ? new URL("/eventsub", resolveBaseUrl()).toString() : process.env.TWITCH_EVENTSUB_URL;
+			const callback = resolveEventSubCallbackUrl();
 			if (!clientId || !clientSecret || !secret || !callback) throw new Error("provider_unavailable");
 			const callbackUrl = new URL(callback);
 			if (callbackUrl.protocol !== "https:" || (callbackUrl.port && callbackUrl.port !== "443") || callbackUrl.username || callbackUrl.password || !/^[\u0000-\u007f]{10,100}$/.test(secret)) throw new Error("provider_unavailable");
