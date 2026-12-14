@@ -11,7 +11,7 @@ import { AuthenticatedUser, Game, Overlay, OverlayType, PlaybackMode, RewardStat
 import { getAccessToken, getAccessTokenServer, getClipQueueByOverlayId, getModQueueByBroadcasterId, getOverlayBySecret, getOverlayPublic, getPlaylistRuntimeClipsForOwnerServer, getTwitchCache, getTwitchCacheBatch, getTwitchCacheEntry, getTwitchCacheStale, getTwitchCacheStaleBatch, setTwitchCache, setTwitchCacheBatch } from "@actions/database";
 import { getAccessTokenInternal } from "@/server/tokens";
 import { isPreview } from "@actions/utils";
-import { resolveEventSubCallbackUrl } from "@lib/baseUrl";
+import { resolveEventSubCallbackUrl, resolveEventSubPreviousCallbackUrls } from "@lib/baseUrl";
 import { isTitleBlocked } from "@/app/utils/regexFilter";
 import { dbPool } from "@/db/client";
 import { REWARD_NOT_FOUND } from "@lib/twitchErrors";
@@ -615,12 +615,15 @@ async function clearEventSubSubscriptionsByTypeAndCondition({ type, conditionMat
 	return deleteEventSubSubscriptions(targets);
 }
 
-/** Removes an existing subscription that sends to another address, for example after moving EventSub to Payload Bay, so it can be created again at the current one. Returns whether one was removed. */
+/** Removes an existing subscription that still sends to one of this deployment's earlier addresses (TWITCH_EVENTSUB_PREVIOUS_URLS), for example after moving EventSub to Payload Bay, so it can be created again at the current one. Subscriptions at any other address belong to another deployment of the shared Twitch app and stay. Returns whether one was removed. */
 async function removeEventSubSubscriptionsAtOtherCallback({ type, conditionMatch, callback }: { type: string; conditionMatch: Record<string, string>; callback: string | undefined }): Promise<boolean> {
-	if (!callback) return false;
+	const previousCallbacks = new Set(resolveEventSubPreviousCallbackUrls());
+	if (!callback || previousCallbacks.size === 0) return false;
 	const subscriptions = (await listEventSubSubscriptions(type)).filter((sub) => matchesEventSubCondition(sub, type, conditionMatch));
-	if (subscriptions.length === 0 || subscriptions.some((sub) => sub.transport?.callback === callback)) return false;
-	return (await deleteEventSubSubscriptions(subscriptions)) > 0;
+	if (subscriptions.some((sub) => sub.transport?.callback === callback)) return false;
+	const movable = subscriptions.filter((sub) => sub.transport?.callback && previousCallbacks.has(sub.transport.callback));
+	if (movable.length === 0) return false;
+	return (await deleteEventSubSubscriptions(movable)) > 0;
 }
 
 let appTokenCache: { value: TwitchAppAccessTokenResponse; expiresAt: number } | undefined;

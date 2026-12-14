@@ -47,3 +47,11 @@ export function resolveEventSubCallbackUrl(env: NodeJS.ProcessEnv = process.env)
 	if (isPreviewEnv(env)) return env.TWITCH_EVENTSUB_PREVIEW_URL?.trim() || new URL("/eventsub", resolveBaseUrl(env)).toString();
 	return env.TWITCH_EVENTSUB_URL;
 }
+
+/** Earlier EventSub addresses of this deployment, from the comma separated TWITCH_EVENTSUB_PREVIOUS_URLS. Only subscriptions at these addresses may be moved to the current one, because production, previews and local development share one Twitch app. */
+export function resolveEventSubPreviousCallbackUrls(env: NodeJS.ProcessEnv = process.env): string[] {
+	return (env.TWITCH_EVENTSUB_PREVIOUS_URLS ?? "")
+		.split(",")
+		.map((url) => url.trim())
+		.filter(Boolean);
+}
