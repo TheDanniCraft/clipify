@@ -21,7 +21,6 @@ export const footerNavigation = {
 		{ name: "Roadmap", href: "/roadmap" },
 		{ name: "Referral Program", href: "/referral-program" },
 		{ name: "Collaboration enquiries", href: "https://help.clipify.us/hc/clipify/articles/1756597294-collaborations" },
-		{ name: "Climate Initiative", href: "https://climate.stripe.com/FaGAVC" },
 	],
 	legal: [
 		{ name: "Imprint", href: legalDocumentRoutes.imprint },

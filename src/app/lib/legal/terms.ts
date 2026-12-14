@@ -36,7 +36,7 @@ export const termsSections: readonly LegalDocumentSection[] = [
 		id: "external-platforms",
 		title: "6. Twitch and other third-party services",
 		summary: "Clipify is an independent service and is not affiliated with or endorsed by Twitch Interactive, Inc.",
-		details: ["Your use of Twitch, Stripe, and other connected services remains subject to their terms and policies. Changes, outages, rate limits, revoked permissions, removed content, or enforcement decisions by those providers can limit Clipify features. We are not responsible for a third party's service, but we will take reasonable steps to reduce avoidable disruption within our control."],
+		details: ["Your use of Twitch, Creem, Stripe, and other connected services remains subject to their terms and policies. Changes, outages, rate limits, revoked permissions, removed content, or enforcement decisions by those providers can limit Clipify features. We are not responsible for a third party's service, but we will take reasonable steps to reduce avoidable disruption within our control."],
 	},
 	{
 		id: "acceptable-use",
@@ -72,7 +72,10 @@ export const termsSections: readonly LegalDocumentSection[] = [
 		id: "billing",
 		title: "10. Paid plans, billing, and renewal",
 		summary: "Prices, billing periods, taxes, feature limits, and renewal terms are shown before you complete checkout.",
-		details: ["Payments are processed by Stripe. By starting a recurring subscription, you authorize the displayed recurring charge until cancellation. You are responsible for keeping the selected payment method valid and for any legally applicable taxes.", "If payment fails or remains overdue, paid features may be restricted after reasonable notice. Price or plan changes apply prospectively and will be communicated where advance notice is required."],
+		details: [
+			"Paid plans are sold through Creem, which acts as merchant of record and handles checkout, payment, invoices, and applicable taxes; Creem's own terms apply to that purchase. Subscriptions started earlier through Stripe continue to be billed by Stripe until they end or are moved to Creem. By starting a recurring subscription, you authorize the displayed recurring charge until cancellation. You are responsible for keeping the selected payment method valid and for any legally applicable taxes.",
+			"If payment fails or remains overdue, paid features may be restricted after reasonable notice. Price or plan changes apply prospectively and will be communicated where advance notice is required.",
+		],
 	},
 	{
 		id: "cancellation",

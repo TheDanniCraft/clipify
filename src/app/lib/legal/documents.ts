@@ -25,9 +25,9 @@ export const legalDocumentRoutes = {
 } as const;
 
 export const legalDocuments: readonly LegalDocumentManifestEntry[] = [
-	{ id: "privacy", route: legalDocumentRoutes.privacy, title: "Privacy Policy", description: "How Clipify collects, uses, shares, and protects personal data.", ...initialPolicyMetadata, version: "1.4.0", effectiveDate: "2026-11-14", updatedDate: "2026-11-14" },
+	{ id: "privacy", route: legalDocumentRoutes.privacy, title: "Privacy Policy", description: "How Clipify collects, uses, shares, and protects personal data.", ...initialPolicyMetadata, version: "1.5.0", effectiveDate: "2026-12-15", updatedDate: "2026-12-15" },
 	{ id: "cookies", route: legalDocumentRoutes.cookies, title: "Cookie Policy", description: "Which services and browser storage Clipify uses, and how you can manage optional choices.", ...initialPolicyMetadata, version: "1.4.0", effectiveDate: "2026-11-14", updatedDate: "2026-11-14" },
-	{ id: "terms", route: legalDocumentRoutes.terms, title: "Terms of Service", description: "The rules that apply when you use Clipify and the self-hosted Runner.", ...initialPolicyMetadata },
+	{ id: "terms", route: legalDocumentRoutes.terms, title: "Terms of Service", description: "The rules that apply when you use Clipify and the self-hosted Runner.", ...initialPolicyMetadata, version: "1.2.0", effectiveDate: "2026-12-15", updatedDate: "2026-12-15" },
 	{ id: "privacy-requests", route: legalDocumentRoutes.privacyRequests, title: "Privacy Requests", description: "How to exercise your privacy rights and what to expect after contacting us.", ...initialPolicyMetadata },
 	{ id: "imprint", route: legalDocumentRoutes.imprint, title: "Imprint", description: "Provider and contact information for Clipify.", ...initialPolicyMetadata },
 ];
@@ -57,7 +57,7 @@ export const privacyPolicySections: readonly LegalDocumentSection[] = [
 			"Account and Twitch data, including your Twitch user ID, login name, display name, profile image, email address, OAuth scopes and tokens, channel information, and account creation date.",
 			"Clipify configuration and content, including overlays, playlists, clip references, playback rules, themes, commands, moderation queues, creator-page settings, and self-hosted Runner configuration.",
 			"Twitch interaction data needed for enabled features, including clips, channel events, rewards, chat messages and commands, moderator status, and EventSub delivery metadata.",
-			"Billing data, including plan, subscription status, Stripe customer and checkout references, invoices, payment status, and tax-related records. Clipify does not store complete card numbers.",
+			"Billing data, including plan, subscription status, customer, checkout and subscription references from Creem and, for subscriptions started before the move to Creem, Stripe, invoices, payment status, and tax-related records. Clipify does not store complete card numbers.",
 			"Communications and preferences, including support messages, newsletter subscriptions, product-update choices, feedback, privacy choices, and privacy requests.",
 			"Technical and security data, including IP and network metadata, browser and device information, request and error details, timestamps, rate-limit data, audit records, and performance measurements.",
 		],
@@ -93,8 +93,12 @@ export const privacyPolicySections: readonly LegalDocumentSection[] = [
 	{
 		id: "payments",
 		title: "6. Payments and subscriptions",
-		summary: "Stripe processes checkout and payment information for paid Clipify plans.",
-		details: ["Clipify receives the identifiers and status information needed to activate and administer your subscription, handle cancellations or refunds, prevent duplicate checkouts, and meet accounting duties. Payment-card details are submitted directly to Stripe and are not stored in the Clipify database."],
+		summary: "Creem sells paid Clipify plans as merchant of record and processes checkout and payment. Subscriptions started earlier through Stripe stay with Stripe until they end or are moved to Creem.",
+		details: [
+			"For a purchase through Creem, Creem is the seller of record. It handles checkout, payment, invoices, sales tax or VAT, and payment-related support for that purchase, and processes your payment data as described in its own privacy policy.",
+			"Clipify receives the identifiers and status information needed to activate and administer your subscription, handle cancellations or refunds, prevent duplicate checkouts, and meet accounting duties. Payment-card details are submitted directly to Creem or Stripe and are not stored in the Clipify database.",
+			"When you move an existing Stripe subscription to Creem, we use its status, price, and billing dates to calculate your offer and to end the Stripe subscription once your Creem subscription has started.",
+		],
 	},
 	{
 		id: "communications-and-support",
@@ -131,7 +135,8 @@ export const privacyPolicySections: readonly LegalDocumentSection[] = [
 		summary: "We disclose personal data only where needed to provide Clipify, comply with law, protect rights, or complete a transaction you request.",
 		items: [
 			"Twitch Interactive, Inc. for authentication, channel data, clips, chat, rewards, and connected Twitch functionality.",
-			"Stripe group companies for checkout, subscriptions, payments, fraud prevention, invoices, and tax-related processing.",
+			"Armitage Labs OÜ (Creem), Estonia, as merchant of record for checkout, subscriptions, payments, fraud prevention, invoices, and tax handling.",
+			"Stripe group companies for subscriptions started before the move to Creem, and for refunds, disputes, and records of earlier payments.",
 			"Cloudflare, Inc. for Turnstile abuse prevention and network security on protected flows.",
 			"Functional Software, Inc. (Sentry) for error monitoring and, after consent, browser measurement and Session Replay. The Clipify Sentry project uses the EU data region.",
 			"Clipify-operated infrastructure for hosting, PostgreSQL storage, Umami statistics, Chatwoot support, and UseSend communications.",
@@ -141,6 +146,7 @@ export const privacyPolicySections: readonly LegalDocumentSection[] = [
 		linkHeading: "Provider privacy notices",
 		links: [
 			{ label: "Twitch Privacy Notice", href: "https://www.twitch.tv/p/en/legal/privacy-notice/" },
+			{ label: "Creem Privacy Policy", href: "https://www.creem.io/privacy" },
 			{ label: "Stripe Privacy Policy", href: "https://stripe.com/privacy" },
 			{ label: "Cloudflare Privacy Policy", href: "https://www.cloudflare.com/privacypolicy/" },
 			{ label: "Sentry Privacy Policy", href: "https://sentry.io/privacy/" },
