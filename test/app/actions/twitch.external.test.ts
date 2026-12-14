@@ -148,6 +148,24 @@ async function loadTwitch() {
 }
 
 describe("actions/twitch external API and failure handling", () => {
+	const previewKeys = ["IS_PREVIEW", "NEXT_PUBLIC_BASE_URL", "COOLIFY_URL", "TWITCH_EVENTSUB_PREVIEW_URL", "TWITCH_EVENTSUB_PREVIOUS_URLS"] as const;
+	const savedPreviewEnvironment = Object.fromEntries(previewKeys.map((key) => [key, process.env[key]]));
+	function usePreviewEnvironment(eventSubUrl?: string, previousUrls?: string) {
+		process.env.IS_PREVIEW = "true";
+		if (previousUrls) process.env.TWITCH_EVENTSUB_PREVIOUS_URLS = previousUrls;
+		else delete process.env.TWITCH_EVENTSUB_PREVIOUS_URLS;
+		process.env.NEXT_PUBLIC_BASE_URL = "https://preview.clipify.us";
+		delete process.env.COOLIFY_URL;
+		if (eventSubUrl) process.env.TWITCH_EVENTSUB_PREVIEW_URL = eventSubUrl;
+		else delete process.env.TWITCH_EVENTSUB_PREVIEW_URL;
+	}
+	afterEach(() => {
+		for (const key of previewKeys) {
+			if (savedPreviewEnvironment[key] === undefined) delete process.env[key];
+			else process.env[key] = savedPreviewEnvironment[key];
+		}
+	});
+
 	beforeEach(() => {
 		jest.clearAllMocks();
 		jest.restoreAllMocks();
@@ -252,18 +270,123 @@ describe("actions/twitch external API and failure handling", () => {
 		expect(reward).toBeNull();
 	});
 
-	it("treats EventSub 409 as already subscribed for reward subscription", async () => {
-		const postSpy = jest.spyOn(axios, "post").mockImplementation((url: string) => {
+	function mockEventSubConflict(existing: { type: string; condition: Record<string, string>; callback?: string }) {
+		const callbacks: Array<string | undefined> = [];
+		jest.spyOn(axios, "post").mockImplementation((url: string, body?: unknown) => {
 			if (url.includes("/oauth2/token")) {
 				return Promise.resolve({ data: { access_token: "app-token", expires_in: 3600, token_type: "bearer" } } as never);
 			}
-			return Promise.reject(createAxiosError(409));
+			const callback = (body as { transport?: { callback?: string } }).transport?.callback;
+			callbacks.push(callback);
+			return callbacks.length === 1 ? Promise.reject(createAxiosError(409)) : Promise.resolve({ data: {} } as never);
+		});
+		jest.spyOn(axios, "get").mockImplementation(() =>
+			Promise.resolve({
+				data: {
+					data: [{ id: "sub-old", type: existing.type, status: "enabled", condition: existing.condition, transport: { method: "webhook", callback: existing.callback ?? callbacks[0] } }],
+					pagination: {},
+				},
+			} as never),
+		);
+		const deleteSpy = jest.spyOn(axios, "delete").mockResolvedValue({ data: {} } as never);
+		return { callbacks, deleteSpy };
+	}
+
+	it("treats EventSub 409 as already subscribed for reward subscription", async () => {
+		const { callbacks, deleteSpy } = mockEventSubConflict({ type: "channel.channel_points_custom_reward_redemption.add", condition: { broadcaster_user_id: "owner-1", reward_id: "reward-1" } });
+
+		const { subscribeToReward } = await loadTwitch();
+		await expect(subscribeToReward("owner-1", "reward-1")).resolves.toBeUndefined();
+
+		expect(callbacks).toHaveLength(1);
+		expect(deleteSpy).not.toHaveBeenCalled();
+	});
+
+	it("moves an existing reward subscription that still sends to another address", async () => {
+		usePreviewEnvironment("https://app.payloadbay.dev/ingress/twitch-test", "https://elsewhere.example/eventsub, https://old.example/eventsub");
+		const { callbacks, deleteSpy } = mockEventSubConflict({
+			type: "channel.channel_points_custom_reward_redemption.add",
+			condition: { broadcaster_user_id: "owner-1", reward_id: "reward-1" },
+			callback: "https://old.example/eventsub",
 		});
 
 		const { subscribeToReward } = await loadTwitch();
 		await expect(subscribeToReward("owner-1", "reward-1")).resolves.toBeUndefined();
 
-		expect(postSpy).toHaveBeenCalled();
+		expect(deleteSpy).toHaveBeenCalledWith("https://api.twitch.tv/helix/eventsub/subscriptions", expect.objectContaining({ params: { id: "sub-old" } }));
+		expect(callbacks).toHaveLength(2);
+		expect(callbacks).toEqual(["https://app.payloadbay.dev/ingress/twitch-test", "https://app.payloadbay.dev/ingress/twitch-test"]);
+	});
+
+	it("moves an existing chat subscription that still sends to another address", async () => {
+		usePreviewEnvironment("https://app.payloadbay.dev/ingress/twitch-test", "https://elsewhere.example/eventsub, https://old.example/eventsub");
+		const { callbacks, deleteSpy } = mockEventSubConflict({
+			type: "channel.chat.message",
+			condition: { broadcaster_user_id: "owner-1", user_id: process.env.TWITCH_USER_ID || "" },
+			callback: "https://old.example/eventsub",
+		});
+
+		const { subscribeToChat } = await loadTwitch();
+		await expect(subscribeToChat("overlay-1", "secret")).resolves.toBeUndefined();
+
+		expect(deleteSpy).toHaveBeenCalledWith("https://api.twitch.tv/helix/eventsub/subscriptions", expect.objectContaining({ params: { id: "sub-old" } }));
+		expect(callbacks).toHaveLength(2);
+	});
+
+	it("leaves a subscription at an address that is not one of this deployment's earlier addresses", async () => {
+		usePreviewEnvironment("https://app.payloadbay.dev/ingress/twitch-test", "https://old.example/eventsub");
+		const { callbacks, deleteSpy } = mockEventSubConflict({
+			type: "channel.chat.message",
+			condition: { broadcaster_user_id: "owner-1", user_id: process.env.TWITCH_USER_ID || "" },
+			callback: "https://production.example/eventsub",
+		});
+
+		const { subscribeToChat } = await loadTwitch();
+		await expect(subscribeToChat("overlay-1", "secret")).resolves.toBeUndefined();
+
+		expect(callbacks).toHaveLength(1);
+		expect(deleteSpy).not.toHaveBeenCalled();
+	});
+
+	it("moves nothing when no earlier addresses are configured", async () => {
+		usePreviewEnvironment("https://app.payloadbay.dev/ingress/twitch-test");
+		const { callbacks, deleteSpy } = mockEventSubConflict({
+			type: "channel.channel_points_custom_reward_redemption.add",
+			condition: { broadcaster_user_id: "owner-1", reward_id: "reward-1" },
+			callback: "https://old.example/eventsub",
+		});
+
+		const { subscribeToReward } = await loadTwitch();
+		await expect(subscribeToReward("owner-1", "reward-1")).resolves.toBeUndefined();
+
+		expect(callbacks).toHaveLength(1);
+		expect(deleteSpy).not.toHaveBeenCalled();
+	});
+
+	it("does not move anything when Twitch lists no matching subscription", async () => {
+		usePreviewEnvironment("https://app.payloadbay.dev/ingress/twitch-test", "https://elsewhere.example/eventsub, https://old.example/eventsub");
+		const { callbacks, deleteSpy } = mockEventSubConflict({ type: "channel.channel_points_custom_reward_redemption.add", condition: { broadcaster_user_id: "owner-1", reward_id: "other-reward" } });
+
+		const { subscribeToReward } = await loadTwitch();
+		await expect(subscribeToReward("owner-1", "reward-1")).resolves.toBeUndefined();
+
+		expect(callbacks).toHaveLength(1);
+		expect(deleteSpy).not.toHaveBeenCalled();
+	});
+
+	it("keeps a reward subscription when moving it fails to create the new one", async () => {
+		usePreviewEnvironment("https://app.payloadbay.dev/ingress/twitch-test", "https://elsewhere.example/eventsub, https://old.example/eventsub");
+		const errorSpy = jest.spyOn(console, "error").mockImplementation(() => undefined);
+		mockEventSubConflict({
+			type: "channel.channel_points_custom_reward_redemption.add",
+			condition: { broadcaster_user_id: "owner-1", reward_id: "reward-1" },
+			callback: "https://old.example/eventsub",
+		});
+		(axios.post as jest.Mock).mockImplementation((url: string) => (url.includes("/oauth2/token") ? Promise.resolve({ data: { access_token: "app-token", expires_in: 3600, token_type: "bearer" } } as never) : Promise.reject(createAxiosError(409))));
+
+		const { subscribeToReward } = await loadTwitch();
+		await expect(subscribeToReward("owner-1", "reward-1")).resolves.toBeUndefined();
+		expect(errorSpy).toHaveBeenCalled();
 	});
 
 	it("auto-clears stale subscriptions and retries reward EventSub on 429", async () => {
@@ -316,15 +439,14 @@ describe("actions/twitch external API and failure handling", () => {
 	});
 
 	it("treats EventSub 409 as already subscribed for chat subscription", async () => {
-		jest.spyOn(axios, "post").mockImplementation((url: string) => {
-			if (url.includes("/oauth2/token")) {
-				return Promise.resolve({ data: { access_token: "app-token", expires_in: 3600, token_type: "bearer" } } as never);
-			}
-			return Promise.reject(createAxiosError(409));
-		});
+		usePreviewEnvironment("https://app.payloadbay.dev/ingress/twitch-test", "https://elsewhere.example/eventsub, https://old.example/eventsub");
+		const { callbacks, deleteSpy } = mockEventSubConflict({ type: "channel.chat.message", condition: { broadcaster_user_id: "owner-1", user_id: process.env.TWITCH_USER_ID || "" } });
 
 		const { subscribeToChat } = await loadTwitch();
 		await expect(subscribeToChat("overlay-1", "secret")).resolves.toBeUndefined();
+
+		expect(callbacks).toHaveLength(1);
+		expect(deleteSpy).not.toHaveBeenCalled();
 	});
 
 	it("does not request an app token for an invalid overlay secret", async () => {
@@ -956,7 +1078,7 @@ describe("actions/twitch external API and failure handling", () => {
 
 	it("uses preview callback and logs generic subscribe-to-reward failures", async () => {
 		isPreview.mockResolvedValue(true);
-		getBaseUrl.mockResolvedValue("https://preview.clipify.us");
+		usePreviewEnvironment();
 		let eventSubPayload: Record<string, unknown> | null = null;
 		jest.spyOn(axios, "post").mockImplementation((url: string, body?: unknown) => {
 			if (url.includes("/oauth2/token")) {
@@ -975,6 +1097,22 @@ describe("actions/twitch external API and failure handling", () => {
 
 		expect((eventSubPayload as { transport?: { callback?: string } } | null)?.transport?.callback).toBe("https://preview.clipify.us/eventsub");
 		expect(consoleSpy).toHaveBeenCalled();
+	});
+
+	it("subscribes previews at the shared Payload Bay route when one is configured", async () => {
+		isPreview.mockResolvedValue(true);
+		usePreviewEnvironment("https://app.payloadbay.dev/ingress/twitch-route");
+		let callback: string | undefined;
+		jest.spyOn(axios, "post").mockImplementation((url: string, body?: unknown) => {
+			if (url.includes("/oauth2/token")) return Promise.resolve({ data: { access_token: "app-token", expires_in: 3600, token_type: "bearer" } } as never);
+			if (url.includes("/eventsub/subscriptions")) callback = (body as { transport?: { callback?: string } }).transport?.callback;
+			return Promise.resolve({ data: {} } as never);
+		});
+
+		const { subscribeToReward } = await loadTwitch();
+		await subscribeToReward("owner-1", "reward-1");
+
+		expect(callback).toBe("https://app.payloadbay.dev/ingress/twitch-route");
 	});
 
 	it("handles reward subscription cleanup when listing/deleting stale subs fails", async () => {
@@ -1055,7 +1193,7 @@ describe("actions/twitch external API and failure handling", () => {
 		let oauthCalls = 0;
 		let chatSubscribeAttempts = 0;
 		isPreview.mockResolvedValue(true);
-		getBaseUrl.mockResolvedValue("https://preview.clipify.us");
+		usePreviewEnvironment();
 		jest.spyOn(axios, "post").mockImplementation((url: string, body?: unknown) => {
 			if (url.includes("/oauth2/token")) {
 				oauthCalls += 1;

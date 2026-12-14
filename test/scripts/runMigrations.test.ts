@@ -19,7 +19,7 @@ describe("container database migrations", () => {
 	it("uses the migration journal for production", () => {
 		const contents = readFileSync(join(process.cwd(), "Dockerfile"), "utf8");
 
-		expect(contents).toContain("node scripts/run-migrations.mjs && node server.js");
+		expect(contents).toContain("node scripts/run-migrations.mjs && node scripts/start-server.mjs");
 		expect(contents).not.toContain("drizzle-kit/bin.cjs migrate");
 		expect(contents).not.toContain("drizzle-kit/bin.cjs push");
 		expect(contents).not.toContain("sleep infinity");
@@ -30,7 +30,7 @@ describe("container database migrations", () => {
 
 		expect(contents).toContain("ENV NODE_ENV=production");
 		expect(contents).not.toContain("ENV NODE_ENV=development");
-		expect(contents).toContain('\"--command\", \"node server.js\"');
+		expect(contents).toContain('"--command", "node scripts/start-server.mjs"');
 		expect(contents).toContain("/app/drizzle.config.ts ./drizzle.config.ts");
 		expect(contents).toContain("/app/tsconfig.json ./tsconfig.json");
 		expect(contents).toContain("/app/src ./src");
