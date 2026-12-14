@@ -65,9 +65,7 @@ function signBody(secret: string, messageId: string, timestamp: string, body: st
 	return `sha256=${digest}`;
 }
 
-function createSignedRequest(secret: string, messageType: string, body: string) {
-	const messageId = "msg-1";
-	const timestamp = "2026-03-09T10:00:00.000Z";
+function createSignedRequest(secret: string, messageType: string, body: string, { messageId = crypto.randomUUID(), timestamp = new Date().toISOString() }: { messageId?: string; timestamp?: string } = {}) {
 	const signature = signBody(secret, messageId, timestamp, body);
 	const headers = new Headers({
 		"Twitch-Eventsub-Message-Id": messageId,
@@ -116,6 +114,30 @@ describe("app/eventsub route", () => {
 		const req = new Request("http://localhost/eventsub", { method: "POST", headers, body: "{}" });
 		const res = await POST(req as never);
 		expect(res.status).toBe(403);
+	});
+
+	it("handles a notification only the first time its message ID arrives", async () => {
+		const { POST } = await loadRoute("secret");
+		const body = JSON.stringify({ subscription: { type: "channel.chat.message" }, event: { message: { text: "!help", fragments: [{ type: "text", text: "!help" }] } } });
+		const messageId = crypto.randomUUID();
+
+		expect((await POST(createSignedRequest("secret", "notification", body, { messageId }) as never)).status).toBe(204);
+		expect((await POST(createSignedRequest("secret", "notification", body, { messageId }) as never)).status).toBe(204);
+		await runAfterCallbacks();
+
+		expect(handleCommand).toHaveBeenCalledTimes(1);
+	});
+
+	it("ignores a notification sent more than ten minutes ago", async () => {
+		const { POST } = await loadRoute("secret");
+		const body = JSON.stringify({ subscription: { type: "channel.chat.message" }, event: { message: { text: "!help", fragments: [{ type: "text", text: "!help" }] } } });
+		const timestamp = new Date(Date.now() - 11 * 60 * 1000).toISOString();
+
+		const res = await POST(createSignedRequest("secret", "notification", body, { timestamp }) as never);
+		await runAfterCallbacks();
+
+		expect(res.status).toBe(204);
+		expect(handleCommand).not.toHaveBeenCalled();
 	});
 
 	it("returns 403 when signature parsing throws internally", async () => {

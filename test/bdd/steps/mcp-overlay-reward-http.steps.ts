@@ -28,7 +28,7 @@ Then("the stalled reward request fails within ten seconds without subscription s
 });
 
 Then("reward configuration and token validation preserve the expected request boundary", async () => {
-	if (result.mode === "preview") {
+	if (result.mode === "preview" || result.mode === "fallback-callback") {
 		expect(result.success).toBe(true);
 		expect(result.calls).toEqual([
 			{ path: "token", valid: true },

@@ -42,16 +42,7 @@ export function resolveBaseUrl(env: NodeJS.ProcessEnv = process.env): URL {
 	return new URL(url);
 }
 
-/** The address Twitch sends EventSub messages to. Production uses TWITCH_EVENTSUB_URL. A preview uses TWITCH_EVENTSUB_PREVIEW_URL when set, the shared Payload Bay route that every preview's Crane receives from, and otherwise its own address. */
-export function resolveEventSubCallbackUrl(env: NodeJS.ProcessEnv = process.env): string | undefined {
-	if (isPreviewEnv(env)) return env.TWITCH_EVENTSUB_PREVIEW_URL?.trim() || new URL("/eventsub", resolveBaseUrl(env)).toString();
-	return env.TWITCH_EVENTSUB_URL;
-}
-
-/** Earlier EventSub addresses of this deployment, from the comma separated TWITCH_EVENTSUB_PREVIOUS_URLS. Only subscriptions at these addresses may be moved to the current one, because production, previews and local development share one Twitch app. */
-export function resolveEventSubPreviousCallbackUrls(env: NodeJS.ProcessEnv = process.env): string[] {
-	return (env.TWITCH_EVENTSUB_PREVIOUS_URLS ?? "")
-		.split(",")
-		.map((url) => url.trim())
-		.filter(Boolean);
+/** The address Twitch sends EventSub messages to: TWITCH_EVENTSUB_URL of this environment, otherwise this deployment's own /eventsub. */
+export function resolveEventSubCallbackUrl(env: NodeJS.ProcessEnv = process.env): string {
+	return env.TWITCH_EVENTSUB_URL?.trim() || new URL("/eventsub", resolveBaseUrl(env)).toString();
 }

@@ -37,7 +37,7 @@ Feature: Deliver reward subscription intent through provider HTTP
       | missing-client  |
       | missing-secret  |
       | missing-webhook |
-      | missing-callback|
+      | fallback-callback |
       | bad-callback    |
       | bad-webhook     |
       | token-array     |
