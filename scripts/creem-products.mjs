@@ -3,8 +3,10 @@
 // external_id as an update, so this is safe to run repeatedly against test and live mode.
 // It also turns on abandoned cart recovery and the cancel reason email on every product, and
 // upserts the permanent early supporter discounts when their codes are set in the environment.
+// --discounts-expire=YYYY-MM-DD makes the early supporter codes stop working after that day (end of day, UTC),
+// usually the migration cutoff. Subscriptions that already use a code keep their discount.
 // Automatic affiliate enrollment has no API setting: turn it on per product in the Creem dashboard.
-//   CREEM_API_KEY=creem_test_... bun scripts/creem-products.mjs [--dry-run]
+//   CREEM_API_KEY=creem_test_... bun scripts/creem-products.mjs [--dry-run] [--discounts-expire=2027-02-28]
 import { Creem } from "creem";
 import { CREEM_PRODUCTS, EARLY_SUPPORTER_CODE_ENV, EARLY_SUPPORTER_DISCOUNT_MINOR } from "../src/app/lib/creemCatalog.ts";
 
@@ -16,6 +18,12 @@ if (!apiKey) {
 const server = process.env.CREEM_SERVER ?? (apiKey.startsWith("creem_test_") ? "test" : "prod");
 const dryRun = process.argv.includes("--dry-run");
 const creem = new Creem({ apiKey, server });
+const expireArgument = process.argv.find((argument) => argument.startsWith("--discounts-expire="))?.split("=")[1];
+const discountsExpireAt = expireArgument ? new Date(`${expireArgument}T23:59:59Z`) : undefined;
+if (expireArgument && (!/^\d{4}-\d{2}-\d{2}$/.test(expireArgument) || Number.isNaN(discountsExpireAt.getTime()))) {
+	console.error("--discounts-expire needs a date like 2027-02-28");
+	process.exit(1);
+}
 
 for (const spec of CREEM_PRODUCTS) {
 	const body = {
@@ -47,9 +55,9 @@ for (const spec of CREEM_PRODUCTS) {
 		console.warn(`${envName} is not set: skipping the early supporter discount for ${spec.externalId}`);
 		continue;
 	}
-	const body = { externalId: `clipify_early_supporter_${spec.cycle}`, name: `Early supporter (${spec.cycle})`, code, type: "fixed", amount: EARLY_SUPPORTER_DISCOUNT_MINOR[spec.cycle], currency: spec.currency, duration: "forever", appliesToProductExternalIds: [spec.externalId] };
+	const body = { externalId: `clipify_early_supporter_${spec.cycle}`, name: `Early supporter (${spec.cycle})`, code, type: "fixed", amount: EARLY_SUPPORTER_DISCOUNT_MINOR[spec.cycle], currency: spec.currency, duration: "forever", appliesToProductExternalIds: [spec.externalId], ...(discountsExpireAt ? { expiryDate: discountsExpireAt } : {}) };
 	if (dryRun) {
-		console.log(`[dry-run] ${server}: would upsert discount ${body.externalId} (${body.amount / 100} ${spec.currency} off ${spec.externalId}, forever)`);
+		console.log(`[dry-run] ${server}: would upsert discount ${body.externalId} (${body.amount / 100} ${spec.currency} off ${spec.externalId}, forever${discountsExpireAt ? `, code expires ${discountsExpireAt.toISOString()}` : ""})`);
 		continue;
 	}
 	await creem.discounts.create({ createDiscountRequestEntity: body });
