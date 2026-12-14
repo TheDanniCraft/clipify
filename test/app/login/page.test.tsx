@@ -30,6 +30,17 @@ describe("app/login/page", () => {
 		expect(redirect).toHaveBeenCalledWith("/dashboard/agency");
 	});
 
+	it("looks the session up once per visit", async () => {
+		getAuthSession.mockResolvedValue(null);
+		const LoginPage = (await import("@/app/login/page")).default;
+
+		renderToStaticMarkup(await LoginPage({ searchParams: Promise.resolve({}) }));
+
+		expect(getAuthSession).toHaveBeenCalledTimes(1);
+		expect(validateAuth).not.toHaveBeenCalled();
+		expect(redirect).not.toHaveBeenCalled();
+	});
+
 	it.each(["//example.com", "/\\example.com", "/\t/example.com"])("rejects an external return URL %p", async (returnUrl) => {
 		const LoginPage = (await import("@/app/login/page")).default;
 
@@ -73,4 +84,14 @@ it("allows tab-local OAuth retry recovery even if a session already exists", asy
 	renderToStaticMarkup(await LoginPage({ searchParams: Promise.resolve({ oauthRetry: "12345678-1234-1234-1234-123456789012" }) }));
 	expect(redirect).not.toHaveBeenCalled();
 	expect(loginClient).toHaveBeenCalledWith({ returnUrl: "", oauthAuthorization: true });
+});
+
+test("a Twitch account whose email someone proved is sent to the email sign-in with its destination", async () => {
+	jest.clearAllMocks();
+	readCheckoutIntent.mockResolvedValue(null);
+	getAuthSession.mockResolvedValue(null);
+	const LoginPage = (await import("@/app/login/page")).default;
+	const html = renderToStaticMarkup(await LoginPage({ searchParams: Promise.resolve({ error: "account_not_linked", returnUrl: "/dashboard/agency" }) }));
+	expect(html).toContain("This email is already in use");
+	expect(html).toContain("/login/editor?returnUrl=%2Fdashboard%2Fagency");
 });

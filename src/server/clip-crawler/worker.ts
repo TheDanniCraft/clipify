@@ -125,7 +125,7 @@ async function processJob(job: CrawlJob) {
 	timer.unref?.();
 	try {
 		const context = await crawlContext(job);
-		const result = await syncOwnerClipCache(job.creator_id, { kind: job.kind, forceRecent: job.requested_at !== null, requestMarker: job.request_marker ?? undefined, requestBudget: context.seeding ? seedRequestBudget : requestBudget });
+		const result = await syncOwnerClipCache(job.creator_id, { kind: job.kind, force: job.requested_at !== null, requestMarker: job.request_marker ?? undefined, requestBudget: context.seeding ? seedRequestBudget : requestBudget });
 		await heartbeat;
 		if (leaseLost) return;
 		if (result?.status === "completed") {

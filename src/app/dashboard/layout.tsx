@@ -22,7 +22,7 @@ export default async function DashboardLayout({ children }: { children: ReactNod
 	const needed: Permission[] = ["creator:read", "overlay:read", "overlay:create", "overlay:update", "playlist:read", "gallery:read", "runner:read", "account:read", "member:read", "billing:read", "subscription:manage"];
 	const permissions: Permission[] = grant?.allowed && grant.accessPath === "owner" ? [...PERMISSIONS] : creator ? (await Promise.all(needed.map(async (permission) => ({ permission, result: await authorizeCreatorOperation({ creatorId: creator.id, resourceOwnerId: creator.id, permission }) })))).filter((item) => item.result.allowed).map((item) => item.permission) : [];
 	const content = user ? (
-		<DashboardShell key={user.id} creatorId={user.id} permissions={permissions} isAdmin={user.role === "admin" && !user.adminView?.active}>
+		<DashboardShell key={user.id} creatorId={user.id} permissions={permissions} isAdmin={user.role === "admin" && !user.adminView?.active} showClipped={Boolean(user.adminView?.active) || Boolean(grant?.allowed && grant.accessPath === "owner")}>
 			{children}
 		</DashboardShell>
 	) : (

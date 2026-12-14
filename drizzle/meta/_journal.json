@@ -274,6 +274,20 @@
       "when": 1794903435484,
       "tag": "0038_lucky_junta",
       "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1796844337073,
+      "tag": "0039_puzzling_monster_badoon",
+      "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1796920686034,
+      "tag": "0040_curvy_mystique",
+      "breakpoints": true
     }
   ]
 }

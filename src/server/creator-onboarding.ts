@@ -1,24 +1,39 @@
 import "server-only";
 import { recordProductOutcome } from "./product-outcomes";
 
-import { and, eq, or } from "drizzle-orm";
+import { and, eq, isNotNull, ne, or } from "drizzle-orm";
 import { createHash } from "node:crypto";
 import { db } from "@/db/client";
 import { usersTable, settingsTable, creatorAccountsTable, creatorIdentityLinksTable, clipCrawlJobsTable } from "@/db/schema";
 import { user as authUsers, account as authAccounts, organization, member } from "@/db/auth-schema";
 import { Plan, Role } from "@types";
+import { hasConfirmedSignInEmail } from "@/auth/confirmed-email";
+import { isPlaceholderEmail } from "@/auth/placeholder-email";
 import { allocateMemberNumber } from "./memberNumbers";
 import { ensureReverseTrialGrantForUser } from "@/app/lib/entitlements";
 import { getBetterAuthProviderAccessToken } from "./provider-credentials";
 import { syncProductUpdatesContact } from "@/app/actions/newsletter";
 
-export async function initializeCreator(creatorId: string, twitchCreatedAt: Date, authUserId: string) {
+type TwitchProfile = { name?: string; image?: string };
+/** The address Twitch reported, used only while the person has not confirmed one themselves. */
+type TwitchContact = { contactEmail: string; contactConfirmed: boolean };
+
+function contactFor(login: { email: string; emailVerified: boolean }, saved?: { email: string; emailUnconfirmed: boolean }, reported?: TwitchContact) {
+	if (hasConfirmedSignInEmail(login)) return { email: login.email.toLowerCase(), emailUnconfirmed: false };
+	const known = saved?.email && !isPlaceholderEmail(saved.email) ? { email: saved.email, emailUnconfirmed: saved.emailUnconfirmed } : null;
+	if (known && !known.emailUnconfirmed) return known;
+	const contact = reported?.contactEmail ? { email: reported.contactEmail, emailUnconfirmed: !reported.contactConfirmed } : known;
+	if (!contact) throw new Error("TWITCH_IDENTITY_REQUIRED");
+	return contact;
+}
+
+export async function initializeCreator(creatorId: string, twitchCreatedAt: Date, authUserId: string, twitchProfile: TwitchProfile = {}, reported?: TwitchContact) {
 	await db.transaction(async (tx) => {
 		// Serialize callbacks for this identity, including retries after auth committed.
-		const [identity] = await tx.select().from(authUsers).where(eq(authUsers.id, authUserId)).for("update");
+		const [savedIdentity] = await tx.select().from(authUsers).where(eq(authUsers.id, authUserId)).for("update");
 
-		if (!identity?.emailVerified || !identity.email.trim()) {
-			throw new Error("TWITCH_VERIFIED_IDENTITY_REQUIRED");
+		if (!savedIdentity) {
+			throw new Error("TWITCH_IDENTITY_REQUIRED");
 		}
 
 		const [account] = await tx
@@ -43,18 +58,23 @@ export async function initializeCreator(creatorId: string, twitchCreatedAt: Date
 			throw new Error("AUTH_USER_ALREADY_LINKED_TO_CREATOR");
 		}
 
+		// A login that started with an email code has no Twitch name yet; its creator account needs one.
+		const identity = { ...savedIdentity, name: (!links.length && twitchProfile.name) || savedIdentity.name, image: (!links.length && twitchProfile.image) || savedIdentity.image };
+		if (identity.name !== savedIdentity.name || identity.image !== savedIdentity.image) {
+			await tx.update(authUsers).set({ name: identity.name, image: identity.image }).where(eq(authUsers.id, authUserId));
+		}
+
 		const [existingAccount] = await tx.select().from(creatorAccountsTable).where(eq(creatorAccountsTable.creatorId, creatorId));
 		// Migrated creators retain their original organization and team memberships.
 		const organizationId = existingAccount?.organizationId ?? `creator:${creatorId}`;
 
 		const now = new Date();
+		const [existingUser] = await tx.select().from(usersTable).where(eq(usersTable.id, creatorId)).for("update");
 		const profile = {
-			email: identity.email.toLowerCase(),
+			...contactFor(identity, existingUser, reported),
 			username: identity.name,
 			avatar: identity.image ?? "",
 		};
-
-		const [existingUser] = await tx.select().from(usersTable).where(eq(usersTable.id, creatorId)).for("update");
 
 		// Allocate before inserting a new user, as the legacy callback did. Otherwise
 		// the allocator counts the signup itself as a legacy member on a fresh DB.
@@ -171,14 +191,15 @@ export async function initializeCreator(creatorId: string, twitchCreatedAt: Date
 	});
 }
 
-/** Keep linked creator profiles in sync when Better Auth updates a verified identity. */
+/** Keep linked creator profiles in sync when Better Auth updates a login. Only a confirmed address replaces the saved one. */
 export async function syncCreatorProfile(authUserId: string) {
 	await db.transaction(async (tx) => {
 		const [identity] = await tx.select().from(authUsers).where(eq(authUsers.id, authUserId)).for("update");
 
-		if (!identity?.emailVerified || !identity.email.trim()) {
+		if (!identity) {
 			return;
 		}
+		const contact = hasConfirmedSignInEmail(identity) ? { email: identity.email.toLowerCase(), emailUnconfirmed: false } : {};
 
 		const links = await tx
 			.select({ creatorId: creatorIdentityLinksTable.creatorId })
@@ -190,7 +211,7 @@ export async function syncCreatorProfile(authUserId: string) {
 			await tx
 				.update(usersTable)
 				.set({
-					email: identity.email.toLowerCase(),
+					...contact,
 					username: identity.name,
 					avatar: identity.image ?? "",
 					updatedAt: new Date(),
@@ -214,7 +235,7 @@ export async function syncCreatorProfile(authUserId: string) {
 }
 
 /** Runs during Twitch sign-in. A failed first sign-in can finish on the next one. */
-export async function completeTwitchSignIn(creatorId: string, authUserId: string) {
+export async function completeTwitchSignIn(creatorId: string, authUserId: string, reported?: TwitchContact) {
 	const token = await getBetterAuthProviderAccessToken(creatorId, authUserId);
 
 	if (!token?.accessToken) {
@@ -233,14 +254,14 @@ export async function completeTwitchSignIn(creatorId: string, authUserId: string
 		throw new Error(`ONBOARDING_TWITCH_PROFILE_${response.status}`);
 	}
 
-	const profile = ((await response.json()) as { data?: Array<{ id: string; created_at?: string }> }).data?.find((entry) => entry.id === creatorId);
+	const profile = ((await response.json()) as { data?: Array<{ id: string; created_at?: string; display_name?: string; profile_image_url?: string }> }).data?.find((entry) => entry.id === creatorId);
 	const twitchCreatedAt = profile?.created_at ? new Date(profile.created_at) : null;
 
 	if (!twitchCreatedAt || !Number.isFinite(twitchCreatedAt.getTime()) || twitchCreatedAt > new Date()) {
 		throw new Error("ONBOARDING_TWITCH_CREATED_AT_INVALID");
 	}
 
-	await initializeCreator(creatorId, twitchCreatedAt, authUserId);
+	await initializeCreator(creatorId, twitchCreatedAt, authUserId, { name: profile?.display_name, image: profile?.profile_image_url }, reported);
 
 	// First clips should not wait for the next scheduler tick; the committed jobs remain the fallback.
 	if (process.env.DISABLE_BACKGROUND_JOBS !== "true") {
@@ -266,7 +287,19 @@ export async function completeTwitchSignIn(creatorId: string, authUserId: string
 
 				const [user] = await tx.select().from(usersTable).where(eq(usersTable.id, creatorId));
 
-				if (!user) {
+				if (!user || user.emailUnconfirmed) {
+					return;
+				}
+
+				// Product updates go out once per address, so a second channel does not change the first one's choice.
+				const [shared] = await tx
+					.select({ id: usersTable.id })
+					.from(usersTable)
+					.innerJoin(settingsTable, eq(settingsTable.id, usersTable.id))
+					.where(and(eq(usersTable.email, user.email), ne(usersTable.id, creatorId), isNotNull(settingsTable.useSendProductUpdatesContactId)))
+					.limit(1);
+
+				if (shared && current.marketingOptInSource === "soft_opt_in_default") {
 					return;
 				}
 

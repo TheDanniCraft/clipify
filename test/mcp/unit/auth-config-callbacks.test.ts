@@ -38,6 +38,8 @@ jest.mock("@/server/notifications/twitch-account-access", () => ({ restoreTwitch
 jest.mock("@/server/creator-onboarding", () => ({ completeTwitchSignIn: jest.fn(), syncCreatorProfile: jest.fn() }));
 import { restoreTwitchAccountAccess } from "@/server/notifications/twitch-account-access";
 import { completeTwitchSignIn, syncCreatorProfile } from "@/server/creator-onboarding";
+jest.mock("@/auth/confirmed-email", () => ({ getConfirmedEmail: jest.fn(async () => "alex@example.test") }));
+import { getConfirmedEmail } from "@/auth/confirmed-email";
 jest.mock("@/server/notifications/identity-events", () => ({ queueIdentityEmail: jest.fn() }));
 import { queueIdentityEmail } from "@/server/notifications/identity-events";
 import { disconnectStreamingConnectionsForAuthAccount, recordStreamingAccount } from "@/server/runner/provider-connections";
@@ -79,7 +81,7 @@ test("session creation records a linked creator's returning login", async () => 
 
 test("Twitch account creation completes onboarding; token refresh alone does not", async () => {
 	await options.databaseHooks.account.create.after({ providerId: "twitch", userId: "identity", accountId: "creator" }, undefined);
-	expect(completeTwitchSignIn).toHaveBeenCalledWith("creator", "identity");
+	expect(completeTwitchSignIn).toHaveBeenCalledWith("creator", "identity", undefined);
 	(completeTwitchSignIn as jest.Mock).mockClear();
 	await options.databaseHooks.account.create.after({ providerId: "credential", userId: "identity" }, undefined);
 	await options.databaseHooks.account.update.after({ providerId: "twitch", userId: "identity", accountId: "creator" }, undefined);
@@ -88,7 +90,7 @@ test("Twitch account creation completes onboarding; token refresh alone does not
 
 test("returning Twitch callback retries onboarding", async () => {
 	await options.databaseHooks.account.update.after({ providerId: "twitch", userId: "identity", accountId: "creator" }, { path: "/callback/twitch" });
-	expect(completeTwitchSignIn).toHaveBeenCalledWith("creator", "identity");
+	expect(completeTwitchSignIn).toHaveBeenCalledWith("creator", "identity", undefined);
 });
 
 test("Runner channel linking records the destination without onboarding another creator", async () => {
@@ -145,7 +147,7 @@ test.each([
 		process.env.OAUTH_PROXY_SECRET = "fixture-shared-oauth-proxy-secret-32chars";
 		jest.isolateModules(() => {
 			const configured = require("@/auth/config").auth.options;
-			expect(configured.socialProviders.twitch).toEqual(options.socialProviders.twitch);
+			expect({ ...configured.socialProviders.twitch, mapProfileToUser: undefined }).toEqual({ ...options.socialProviders.twitch, mapProfileToUser: undefined });
 			expect(configured.account.accountLinking).toEqual(options.account.accountLinking);
 			const proxy = configured.plugins.find((value: any) => value.id === "oauth-proxy").options;
 			expect(proxy).toMatchObject({ currentURL: "https://clipify.us", productionURL: "https://clipify.us", secret: process.env.OAUTH_PROXY_SECRET });
@@ -258,6 +260,7 @@ test("passkey success queues a specific notice and unsuccessful deletion sends n
 });
 test("membership hooks notify the affected member, not the administrator", async () => {
 	await plugin("organization").organizationHooks.afterAcceptInvitation({ user: { email: "member@example.test" }, organization: { name: "Creator Agency" }, invitation: { id: "invite-1" } });
+	jest.mocked(getConfirmedEmail).mockResolvedValueOnce("member@example.test");
 	await plugin("organization").organizationHooks.afterRemoveMember({ user: { email: "member@example.test" }, organization: { name: "Creator Agency" }, member: { id: "member-1" } });
 	expect(queueIdentityEmail).toHaveBeenCalledWith("member@example.test", { type: "organization-membership", organizationName: "Creator Agency", status: "joined" }, "organization-joined:invite-1");
 	expect(queueIdentityEmail).toHaveBeenCalledWith("member@example.test", { type: "organization-membership", organizationName: "Creator Agency", status: "removed" }, "organization-removed:member-1");
@@ -265,11 +268,11 @@ test("membership hooks notify the affected member, not the administrator", async
 
 test("email changes notify both the old and new addresses; unchanged addresses do not send a notice", async () => {
 	const user = { id: "actor", email: "new@example.test", name: "Alex", emailVerified: true };
-	await options.databaseHooks.user.update.after(user, { context: { session: { user: { email: "old@example.test" } } } });
+	await options.databaseHooks.user.update.after(user, { context: { session: { user: { id: "actor", email: "old@example.test" } } } });
 	expect(queueIdentityEmail).toHaveBeenCalledWith("old@example.test", { type: "security", change: "email-changed" }, expect.stringMatching(/:old$/));
 	expect(queueIdentityEmail).toHaveBeenCalledWith("new@example.test", { type: "security", change: "email-changed" }, expect.stringMatching(/:new$/));
 	(queueIdentityEmail as jest.Mock).mockClear();
-	await options.databaseHooks.user.update.after(user, { context: { session: { user: { email: user.email } } } });
+	await options.databaseHooks.user.update.after(user, { context: { session: { user: { id: "actor", email: user.email } } } });
 	expect(queueIdentityEmail).not.toHaveBeenCalled();
 });
 
@@ -284,6 +287,45 @@ test("only the successful Twitch OAuth callback restores automatically disabled 
 test("native parameterized Twitch callbacks also restore access on account creation", async () => {
 	await options.databaseHooks.account.create.after({ providerId: "twitch", userId: "identity" }, { path: "/callback/:id", params: { id: "twitch" } });
 	expect(restoreTwitchAccountAccess).toHaveBeenCalledWith("identity");
+});
+
+const proxiedTwitchCallbacks = [{ path: "/callback/:id/oauth-proxy", params: { id: "twitch" } }, { path: "/oauth-proxy-callback" }];
+test.each(proxiedTwitchCallbacks)("returning Twitch sign-in completed at $path repairs the creator and restores access", async (callback) => {
+	await options.databaseHooks.account.update.after({ providerId: "twitch", userId: "identity", accountId: "creator" }, callback);
+	expect(completeTwitchSignIn).toHaveBeenCalledWith("creator", "identity", undefined);
+	expect(restoreTwitchAccountAccess).toHaveBeenCalledWith("identity");
+});
+test.each(proxiedTwitchCallbacks)("first Twitch sign-in completed at $path restores access", async (callback) => {
+	await options.databaseHooks.account.create.after({ providerId: "twitch", userId: "identity", accountId: "creator" }, callback);
+	expect(completeTwitchSignIn).toHaveBeenCalledTimes(1);
+	expect(restoreTwitchAccountAccess).toHaveBeenCalledWith("identity");
+});
+test.each([{ path: "/callback/:id", params: { id: "twitch" } }, ...proxiedTwitchCallbacks])("account linking completed at $path does not repair the creator", async (callback) => {
+	const account = { id: "account", providerId: "twitch", userId: "identity", accountId: "channel" };
+	jest.mocked(getOAuthState).mockResolvedValue({ link: { userId: "identity" } } as never);
+	await options.databaseHooks.account.update.after(account, callback);
+	expect(recordStreamingAccount).not.toHaveBeenCalled();
+	jest.mocked(getOAuthState).mockResolvedValue({ link: { userId: "identity" }, runnerConnectionIntent: "intent" } as never);
+	await options.databaseHooks.account.update.after(account, callback);
+	expect(recordStreamingAccount).toHaveBeenCalledWith(account, "intent");
+	expect(completeTwitchSignIn).not.toHaveBeenCalled();
+	expect(restoreTwitchAccountAccess).not.toHaveBeenCalled();
+});
+test.each([
+	["google", { path: "/callback/:id/oauth-proxy", params: { id: "google" } }],
+	["google", { path: "/oauth-proxy-callback" }],
+	["twitch", { path: "/callback/:id/oauth-proxy", params: { id: "google" } }],
+	["twitch", { path: "/get-access-token" }],
+])("%s account update at %p does not repair the creator", async (providerId, callback) => {
+	await options.databaseHooks.account.update.after({ providerId, userId: "identity", accountId: "creator" }, callback);
+	expect(completeTwitchSignIn).not.toHaveBeenCalled();
+	expect(restoreTwitchAccountAccess).not.toHaveBeenCalled();
+});
+test.each([{ path: "/callback/:id", params: { id: "twitch" } }, ...proxiedTwitchCallbacks])("sign-in completed at $path keeps saved streaming tokens", async (callback) => {
+	const runnerAccountTokens = { accessToken: "streaming-access", refreshToken: "streaming-refresh" };
+	jest.mocked(getOAuthState).mockResolvedValue({ serverContext: { runnerAccountTokens } } as never);
+	const update = { providerId: "twitch", accessToken: "login-access", refreshToken: "login-refresh" };
+	await expect(options.databaseHooks.account.update.before(update, callback)).resolves.toEqual({ data: { ...update, ...runnerAccountTokens } });
 });
 
 test("explicit linking permits different provider emails without merging users or changing the local profile", () => {
@@ -310,13 +352,18 @@ test("expected missing grants complete as a recoverable connection failure; unex
 	jest.mocked(recordStreamingAccount).mockRejectedValueOnce(new Error("storage failed"));
 	await expect(options.databaseHooks.account.create.after({ id: "account", userId: "actor", providerId: "google" }, { path: "/callback/:id" })).rejects.toThrow("storage failed");
 });
+// The sign-in decisions run against a real database in twitch-email-verification and team-member-twitch.
+test("Twitch never hands Better Auth an address to match logins by", async () => {
+	expect(await options.socialProviders.twitch.mapProfileToUser({ sub: "42", email: "person@example.invalid", email_verified: true })).toEqual({ email: "twitch-42@unconfirmed.invalid", emailVerified: false });
+	expect(options.account.accountLinking).toMatchObject({ disableImplicitLinking: true, trustedProviders: ["twitch"] });
+});
 test("ordinary login without a saved streaming grant keeps normal credential updates", async () => {
-	await options.user.validateUserInfo({ user: { id: "actor" }, source: { action: "create-user", method: "oauth", oauth: { providerId: "twitch", profile: { sub: "42" } } } });
+	await options.user.validateUserInfo({ user: { id: "actor", emailVerified: true }, source: { action: "create-user", method: "oauth", oauth: { providerId: "twitch", profile: { sub: "42" } } } });
 	await options.user.validateUserInfo({ user: { id: "actor" }, source: { action: "sign-in", method: "oauth", oauth: { providerId: "google", profile: { sub: "42" } } } });
 	await options.user.validateUserInfo({ user: { id: "actor" }, source: { action: "sign-in", method: "oauth", oauth: { providerId: "twitch", profile: { sub: "42" } } } });
 	const state = { callbackURL: "/dashboard", codeVerifier: "fixture", expiresAt: Date.now() + 1000 };
 	jest.mocked(getOAuthState).mockResolvedValue(state);
-	rows.push([{ scope: "openid,user:read:email" }]);
+	rows.push([{ email: "actor@example.invalid", emailVerified: true }], [{ scope: "openid,user:read:email" }]);
 	await options.user.validateUserInfo({ user: { id: "actor" }, source: { action: "sign-in", method: "oauth", oauth: { providerId: "twitch", profile: { sub: "42" } } } });
 	expect(state).not.toHaveProperty("serverContext");
 	expect(await options.databaseHooks.account.update.before({ providerId: "twitch", accessToken: "new-token" }, { path: "/callback/:id" })).toBeUndefined();

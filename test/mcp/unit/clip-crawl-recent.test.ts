@@ -110,3 +110,36 @@ test("a slice stops before its budget when asked and resumes from the saved curs
 	expect(result).toEqual({ pending: true, requestsUsed: 2 });
 	expect(state.recentCursor).toBe("next");
 });
+
+const DAY = 24 * 60 * 60 * 1000;
+async function scanRanges(state: RecentCrawlState, options: { force?: boolean; budget?: number } = {}) {
+	const ranges: Array<[number, number]> = [];
+	const result = await crawlRecentClips(state, {
+		now,
+		budget: options.budget ?? 50,
+		force: options.force ?? false,
+		fetch: async (start, end) => {
+			ranges.push([Date.parse(start), Date.parse(end)]);
+			return { clips: [], cursor: undefined };
+		},
+		store: async () => {},
+	});
+	return { result, newest: ranges[0]?.[1], oldest: ranges.at(-1)?.[0], contiguous: ranges.every(([, end], index) => index === 0 || end === ranges[index - 1][0]) };
+}
+test.each([false, true])("a scan after a long pause covers everything since the last completed scan (force %s)", async (force) => {
+	const state: RecentCrawlState = { lastIncrementalSyncAt: new Date(now - 60 * DAY).toISOString() };
+	const scan = await scanRanges(state, { force });
+	expect(scan).toMatchObject({ result: { pending: false }, newest: now, oldest: now - 61 * DAY, contiguous: true });
+	expect(state.lastIncrementalSyncAt).toBe(new Date(now).toISOString());
+});
+test("a long catch-up resumes across bounded jobs without losing its start", async () => {
+	const state: RecentCrawlState = { lastIncrementalSyncAt: new Date(now - 60 * DAY).toISOString() };
+	const first = await scanRanges(state, { budget: 3 });
+	expect(first.result.pending).toBe(true);
+	expect(state.lastIncrementalSyncAt).toBe(new Date(now - 60 * DAY).toISOString());
+	const rest = await scanRanges(JSON.parse(JSON.stringify(state)));
+	expect(rest).toMatchObject({ result: { pending: false }, newest: first.oldest, oldest: now - 61 * DAY });
+});
+test.each([undefined, "not a date", new Date(now - DAY).toISOString()])("an ordinary scan still covers one week (last scan %s)", async (lastIncrementalSyncAt) => {
+	expect(await scanRanges({ lastIncrementalSyncAt })).toMatchObject({ newest: now, oldest: now - 7 * DAY });
+});

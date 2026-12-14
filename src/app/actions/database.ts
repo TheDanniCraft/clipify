@@ -325,13 +325,16 @@ export async function insertUser(user: TwitchUserResponse): Promise<Authenticate
 				.onConflictDoNothing()
 				.execute();
 
-			const contactId = await syncProductUpdatesContact({
-				email: dbUser.email,
-				subscribed: true,
-				userId: dbUser.id,
-				username: dbUser.username,
-				source: "soft_opt_in",
-			});
+			// Product updates wait until the address is confirmed; the next sign-in syncs it then.
+			const contactId = dbUser.emailUnconfirmed
+				? null
+				: await syncProductUpdatesContact({
+						email: dbUser.email,
+						subscribed: true,
+						userId: dbUser.id,
+						username: dbUser.username,
+						source: "soft_opt_in",
+					});
 			if (contactId) {
 				await db.update(settingsTable).set({ useSendProductUpdatesContactId: contactId }).where(eq(settingsTable.id, dbUser.id)).execute();
 			}
@@ -1560,7 +1563,7 @@ export async function getSettingsServer(userId: string, forceSyncExternal = fals
 		const settingsWithoutEditors = await db.select().from(settingsTable).where(eq(settingsTable.id, userId)).limit(1).execute();
 
 		if (settingsWithoutEditors.length === 0) {
-			const userRows = await db.select({ createdAt: usersTable.createdAt, email: usersTable.email, username: usersTable.username }).from(usersTable).where(eq(usersTable.id, userId)).limit(1).execute();
+			const userRows = await db.select({ createdAt: usersTable.createdAt, email: usersTable.email, emailUnconfirmed: usersTable.emailUnconfirmed, username: usersTable.username }).from(usersTable).where(eq(usersTable.id, userId)).limit(1).execute();
 			const userRow = userRows[0];
 			if (!userRow) return null;
 			const consentRecordedAt = userRow.createdAt;
@@ -1583,7 +1586,7 @@ export async function getSettingsServer(userId: string, forceSyncExternal = fals
 			};
 
 			const contactId =
-				userRow.email && userRow.username
+				userRow.email && userRow.username && !userRow.emailUnconfirmed
 					? await syncProductUpdatesContact({
 							email: userRow.email,
 							subscribed: true,
@@ -1741,7 +1744,7 @@ export async function saveSettings(settings: UserSettings) {
 		const nextSource = deriveProductUpdatesConsentSource(finalSettings);
 		const shouldRetryMissingContactSync = !useSendProductUpdatesContactId && nextSubscribed;
 
-		if (previousSubscribed !== nextSubscribed || previousSource !== nextSource || shouldRetryMissingContactSync) {
+		if (!authedUser.emailUnconfirmed && (previousSubscribed !== nextSubscribed || previousSource !== nextSource || shouldRetryMissingContactSync)) {
 			const syncedContactId = await syncProductUpdatesContact({
 				email: authedUser.email,
 				subscribed: nextSubscribed,

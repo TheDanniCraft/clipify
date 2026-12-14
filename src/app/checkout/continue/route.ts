@@ -24,6 +24,8 @@ export async function GET() {
 			successUrl: new URL("/checkout/success", baseUrl).toString(),
 			cancelUrl: new URL("/pricing?checkout=cancelled", baseUrl).toString(),
 		});
+		// The purchase continues here once the address is confirmed.
+		if (checkoutUrl && typeof checkoutUrl === "object" && checkoutUrl.code === "EMAIL_CONFIRMATION_REQUIRED") return NextResponse.redirect(new URL("/dashboard/settings/security?confirmEmail=checkout", baseUrl));
 		if (!checkoutUrl || typeof checkoutUrl === "object") {
 			recordConversionOperation("checkoutUnavailable");
 			return NextResponse.redirect(new URL("/pricing?checkout=unavailable", baseUrl));

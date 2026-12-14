@@ -1,0 +1,329 @@
+"use client";
+import { memo, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { IconToolsKitchen2 } from "@tabler/icons-react";
+import LocalizedDate from "@components/localizedDate";
+import type { CardOf, ClippedRecap, ClockBin } from "@lib/clipped/types";
+import ClipFlight from "./clipFlight";
+import ClipStage, { type ClipPlayback } from "./clipStage";
+import { useRecapFormat } from "./format";
+import { usePlayback } from "@/app/hooks/usePlayback";
+import { ClipFeed, ClipToast, Frame, Later, Person, Reveal, Strong, step } from "./parts";
+import { momentMarks, noobTiming, quietTiming, rushTiming, warmUpSweep, warmUpTiming, yearTiming } from "./timing";
+import styles from "./clipped.module.css";
+
+const DAY_MS = 86_400_000;
+
+const { start: YEAR_START, length: YEAR_LENGTH, flight: FLIGHT } = yearTiming;
+
+/** Drawn once. From then on, the clips that arrive light up its days. */
+const Calendar = memo(function Calendar({ card, recap, isLit }: { card: CardOf<"year">; recap: ClippedRecap; isLit: boolean }) {
+	const format = useRecapFormat();
+	const weeks = useMemo(() => {
+		const first = Date.parse(recap.from);
+		const last = Date.parse(recap.to);
+		const start = first - ((new Date(first).getUTCDay() + 6) % 7) * DAY_MS;
+		return Array.from({ length: Math.floor((last - start) / (7 * DAY_MS)) + 1 }, (_, week) =>
+			Array.from({ length: 7 }, (_, day) => {
+				const time = start + (week * 7 + day) * DAY_MS;
+				return time < first || time > last ? null : new Date(time).toISOString().slice(0, 10);
+			}),
+		);
+	}, [recap.from, recap.to]);
+	const busiest = Math.max(...Object.values(card.days));
+	return (
+		<div role='img' aria-label={`A calendar of ${recap.year} with ${Object.keys(card.days).length} days that have clips`} className={`grid w-full grid-cols-[repeat(27,minmax(0,1fr))] gap-x-[3px] gap-y-4 md:auto-cols-fr md:grid-flow-col md:grid-cols-none md:gap-1`}>
+			{weeks.map((week, column) => {
+				const month = week.find((day) => day?.endsWith("-01"));
+				return (
+					<div key={column} className='grid content-start gap-[3px] md:gap-1'>
+						<span className='h-5 w-0 whitespace-nowrap text-xs text-muted md:h-7 md:text-sm'>{month ? format.month(month) : null}</span>
+						{week.map((day, row) => {
+							if (!day || !card.days[day]) return <span key={row} className={`aspect-square rounded-[2px] md:rounded-sm ${day ? "bg-default" : ""}`} />;
+							return <span key={row} data-day={day} data-lit={isLit || undefined} className={`aspect-square rounded-[2px] md:rounded-sm ${styles.day}`} style={{ "--lit": `color-mix(in oklab, var(--accent) ${35 + Math.round((card.days[day] / busiest) * 65)}%, var(--default))` } as CSSProperties} />;
+						})}
+					</div>
+				);
+			})}
+		</div>
+	);
+});
+
+function ClipCount({ card, days }: { card: CardOf<"year">; days: string[] }) {
+	const format = useRecapFormat();
+	const gap = YEAR_LENGTH / days.length;
+	const landed = usePlayback(days.length, gap, YEAR_START + FLIGHT - gap);
+	return format.number(days.slice(0, landed).reduce((total, day) => total + card.days[day], 0));
+}
+
+/** Every day with clips has one flying in. Its day lights up when it lands, and the total counts along. */
+export function Year({ card, recap }: { card: CardOf<"year">; recap: ClippedRecap }) {
+	const format = useRecapFormat();
+	const days = useMemo(() => Object.keys(card.days).sort(), [card.days]);
+	const titles = useMemo(() => days.map((day) => card.titles[day]), [card.titles, days]);
+	const isOver = usePlayback(1, 1, YEAR_START + FLIGHT + YEAR_LENGTH + yearTiming.glow) === 1;
+	const calendar = useRef<HTMLDivElement>(null);
+	return (
+		<Frame
+			title={
+				<>
+					<Strong>
+						<span className='tabular-nums' aria-hidden='true'>
+							<ClipCount card={card} days={days} />
+						</span>
+						<span className='sr-only'>{format.number(card.clips)}</span> {card.clips === 1 ? "clip" : "clips"}
+					</Strong>{" "}
+					from {format.number(card.clippers)} {card.clippers === 1 ? "person" : "people"}
+				</>
+			}
+			lead={
+				<>
+					On {format.number(card.streamDays)} {card.streamDays === 1 ? "day" : "days"} between <LocalizedDate value={recap.from} timeZone='UTC' /> and <LocalizedDate value={recap.to} timeZone='UTC' />.{card.firstTimers ? ` ${format.number(card.firstTimers)} ${card.firstTimers === 1 ? "person" : "people"} clipped you for the very first time.` : ""}
+				</>
+			}
+		>
+			<div ref={calendar} data-flying={isOver ? undefined : true}>
+				<Calendar card={card} recap={recap} isLit={isOver} />
+				{isOver ? null : <ClipFlight titles={titles} calendar={calendar} />}
+			</div>
+		</Frame>
+	);
+}
+
+type Bar = { key: number; count: number; tick?: string; accent?: boolean; grown: boolean; marker?: ReactNode };
+/** With `seek` (0 to 1) a playhead crosses the chart, and accented bars stay grey until it has marked them. */
+export function Bars({ bars, label, readout, seek, children }: { bars: Bar[]; label: string; readout?: ReactNode; seek?: number; children?: ReactNode }) {
+	const highest = Math.max(...bars.map((bar) => bar.count), 1);
+	return (
+		<div className='space-y-2'>
+			{readout}
+			<div role='img' aria-label={label} className='relative isolate flex h-52 md:h-72'>
+				{children}
+				{seek && seek < 1 ? <span className='absolute bottom-6 top-0 z-10 w-[3px] rounded-full bg-foreground' style={{ left: `${seek * 100}%` }} /> : null}
+				{bars.map((bar, index) => (
+					<div key={bar.key} className='flex h-full min-w-0 flex-1 flex-col'>
+						<div className='relative min-h-0 flex-1'>
+							{(bar.accent && seek !== undefined ? ["bg-[var(--bar)]", "bg-accent"] : [bar.accent ? "bg-accent" : "bg-[var(--bar)]"]).map((colour, layer) => (
+								// The accent lies on top and is uncovered exactly as far as the playhead has come.
+								<span key={colour} className='absolute inset-0 flex items-end px-0.5 md:px-1' style={layer ? { clipPath: `inset(0 ${100 - Math.min(1, Math.max(0, seek! * bars.length - index)) * 100}% 0 0)` } : undefined}>
+									<span className={`w-full rounded-t-md ${styles.bar} ${colour}`} data-grown={bar.grown} style={{ height: `${Math.max(1.5, (bar.count / highest) * 100)}%` }} />
+								</span>
+							))}
+							{bar.marker ? (
+								<span className='absolute inset-x-0 flex justify-center' style={{ bottom: `calc(${(bar.count / highest) * 100}% + 0.75rem)` }}>
+									{bar.marker}
+								</span>
+							) : null}
+						</div>
+						<span className='h-6 whitespace-nowrap px-0.5 pt-2 text-xs text-muted tabular-nums md:text-sm'>{bar.tick}</span>
+					</div>
+				))}
+			</div>
+		</div>
+	);
+}
+
+const Readout = ({ children, isLive = false }: { children: ReactNode; isLive?: boolean }) => (
+	<p aria-hidden='true' className='flex items-center gap-2 text-2xl font-semibold tabular-nums'>
+		{isLive ? <span className={`size-2.5 rounded-full bg-danger ${styles.live}`} /> : null}
+		{children}
+	</p>
+);
+
+const uptime = (seconds: number) => [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, Math.floor(seconds) % 60].map((value) => String(value).padStart(2, "0")).join(":");
+
+/** First the whole stream stands there in grey. Then the playhead marks the stretch with half of the clips, and only then the text gives it away. */
+export function WarmUp({ card }: { card: CardOf<"warm-up"> }) {
+	const format = useRecapFormat();
+	const { bins, from, to } = card;
+	const { steps, tick, perBar, start } = warmUpTiming;
+	const standing = usePlayback(bins.length, perBar, start);
+	const played = usePlayback(steps, tick, warmUpSweep(bins.length));
+	const position = (bins.length * played) / steps;
+	return (
+		<Frame
+			title={
+				<>
+					Clip time starts{" "}
+					<Reveal isReady={position > from} count={`${uptime(position * 1800).slice(0, 5)} in`}>
+						{format.number(from / 2)} {from > 2 ? "hours" : "hour"} in
+					</Reveal>
+				</>
+			}
+			lead={<Later isReady={position >= to}>{`About half of your clips came between ${format.offset(from * 1800)} and ${format.offset(to * 1800)}.`}</Later>}
+		>
+			<Bars
+				seek={played / steps}
+				label='Clips by time since the stream started'
+				readout={
+					<div className='max-md:pb-6'>
+						<Readout isLive={played < steps}>{uptime(position * 1800)}</Readout>
+					</div>
+				}
+				bars={bins.map((count, index) => ({ key: index, count, accent: index >= from && index < to, grown: index < standing, tick: index % 2 ? undefined : `${index / 2} h` }))}
+			>
+				{position > from ? (
+					<span className='absolute bottom-6 top-0 -z-10 rounded-t-xl bg-accent-soft' style={{ left: `${(from / bins.length) * 100}%`, width: `${((Math.min(position, to) - from) / bins.length) * 100}%` }}>
+						{position >= to ? <span className={`absolute bottom-full left-0 whitespace-nowrap pb-1 font-semibold text-accent-soft-foreground ${styles.pop}`}>Clip time</span> : null}
+					</span>
+				) : null}
+			</Bars>
+		</Frame>
+	);
+}
+
+/** The clock in the title moves this many times between two bars. */
+const STEPS = 5;
+/** Lands on the answer in the moment its bar comes up. The evening can run past midnight. */
+const countTo = ({ bins, minute }: { bins: ClockBin[]; minute: number }, place: number, passed: number) => bins[0].minute + (((minute - bins[0].minute + 1440) % 1440) * passed) / ((place + 1) * STEPS);
+
+/** The clock walks through the evening and stops for a moment where the clips stop. */
+export function QuietHalfHour({ card }: { card: CardOf<"quiet-half-hour"> }) {
+	const format = useRecapFormat();
+	const quiet = card.bins.findIndex((bin) => bin.minute === card.minute);
+	const { pause, tick, start } = quietTiming;
+	const passed = usePlayback((card.bins.length + pause) * STEPS, tick / STEPS, start);
+	const played = Math.floor(passed / STEPS);
+	const current = played <= quiet + 1 ? played : Math.max(quiet + 1, played - pause);
+	const shown = card.bins[Math.max(0, Math.min(current, card.bins.length) - 1)];
+	return (
+		<Frame
+			title={
+				<>
+					Your clips go quiet at{" "}
+					<Reveal isReady={current > quiet} count={format.clock(countTo(card, quiet, passed))}>
+						{format.clock(card.minute)}
+					</Reveal>
+				</>
+			}
+			lead={<Later isReady={current > quiet}>{`${format.number(card.count)} clips in that half hour, against ${format.number(card.before)} before it and ${format.number(card.after)} after. It happens on ${format.list(card.weekdays.map(format.weekday))} alike.`}</Later>}
+		>
+			<Bars
+				label='Clips by time of day'
+				readout={<Readout>{format.clock(shown.minute)}</Readout>}
+				bars={card.bins.map((bin, index) => ({
+					key: bin.minute,
+					count: bin.count,
+					accent: index === quiet,
+					grown: index < current,
+					tick: bin.minute % 60 || index === card.bins.length - 1 ? undefined : format.clock(bin.minute),
+					marker:
+						index === quiet && current > quiet ? (
+							<span className={`flex flex-col items-center gap-1 text-sm text-accent-soft-foreground ${styles.pop}`}>
+								<IconToolsKitchen2 className={`size-7 md:size-10 ${styles.wiggle}`} aria-hidden='true' />
+								<span className='whitespace-nowrap max-md:hidden'>Dinner?</span>
+							</span>
+						) : undefined,
+				}))}
+			/>
+		</Frame>
+	);
+}
+
+export function RushHour({ card }: { card: CardOf<"rush-hour"> }) {
+	const format = useRecapFormat();
+	const passed = usePlayback(card.bins.length * STEPS, rushTiming.tick / STEPS, rushTiming.start);
+	const played = Math.floor(passed / STEPS);
+	const found = card.bins.findIndex((bin) => bin.minute === card.minute);
+	const isFound = found < played;
+	return (
+		<Frame
+			title={
+				<>
+					Things happen at{" "}
+					<Reveal isReady={isFound} count={format.clock(countTo(card, found, passed))}>
+						{format.clock(card.minute)}
+					</Reveal>
+				</>
+			}
+			lead={<Later isReady={isFound}>{`${format.number(card.count)} clips were made between ${format.clock(card.minute)} and ${format.clock(card.minute + 15)}, more than in any other quarter of an hour.`}</Later>}
+		>
+			<Bars label='Clips by time of day' readout={<Readout>{format.clock(card.bins[Math.max(0, played - 1)].minute)}</Readout>} bars={card.bins.map((bin, index) => ({ key: bin.minute, count: bin.count, accent: bin.minute === card.minute, grown: index < played, tick: bin.minute % 120 ? undefined : format.clock(bin.minute) }))} />
+		</Frame>
+	);
+}
+
+/** The clip's own clock runs the card: people appear along it in the order and rhythm they pressed clip. */
+export function Moment({ card, recap, playback }: { card: CardOf<"moment">; recap: ClippedRecap; playback: ClipPlayback }) {
+	const format = useRecapFormat();
+	const takes = card.takes.slice(0, 5);
+	const marks = momentMarks(card, takes.length);
+	const [reached, setReached] = useState(0);
+	const follow = (progress: number) => setReached((before) => Math.max(before, progress));
+	const shown = takes.filter((_, index) => reached >= marks[index]);
+	return (
+		<Frame
+			title={
+				<>
+					One moment, <Strong>{format.number(card.clippers)} people hit clip</Strong>
+				</>
+			}
+			lead={
+				<>
+					<LocalizedDate value={card.clip.createdAt} showTime timeZone={recap.timeZone} />. This is what they called it.
+				</>
+			}
+		>
+			<div className='grid items-start gap-6 md:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:grid-cols-[minmax(0,42rem)_minmax(0,1fr)] lg:gap-10'>
+				<div className={`min-w-0 ${styles.rise}`} style={step(1)}>
+					<ClipStage clip={card.clip} playback={playback} marks={marks} onProgress={follow} />
+				</div>
+				<div className='min-w-0'>
+					<ul className='min-h-[24rem]'>
+						{shown.map((take) => (
+							<li key={take.clipperName}>
+								<ClipToast person={<Person name={take.clipperName} avatars={recap.avatars} />} title={take.title} detail={`${take.clipperName}, ${take.after ? `${format.number(take.after)} seconds later` : "first"}`} />
+							</li>
+						))}
+					</ul>
+				</div>
+			</div>
+		</Frame>
+	);
+}
+
+function Marked({ title, word }: { title: string; word: string }) {
+	const at = title.toLowerCase().indexOf(word.toLowerCase());
+	if (at < 0) return title;
+	// A phone has room for about 24 letters, so a late word brings only the last few before it.
+	const skipped = at + word.length > 24 ? title.lastIndexOf(" ", at - 10) + 1 : 0;
+	return (
+		<>
+			{skipped > 0 && (
+				<>
+					<span className='max-lg:hidden'>{title.slice(0, skipped)}</span>
+					<span className='lg:hidden'>… </span>
+				</>
+			)}
+			{title.slice(skipped, at)}
+			<mark className='rounded bg-accent px-1 text-accent-foreground'>{title.slice(at, at + word.length)}</mark>
+			{title.slice(at + word.length)}
+		</>
+	);
+}
+
+/** Clip titles roll in one by one, and the counter moves the moment each of them has landed. */
+export function NoobCounter({ card }: { card: CardOf<"noob-counter"> }) {
+	const format = useRecapFormat();
+	const { start, interval, landing } = noobTiming(card.titles.length);
+	const played = usePlayback(card.titles.length, interval, start);
+	const landed = usePlayback(card.titles.length, interval, start + landing);
+	const counted = landed ? card.titles[landed - 1].nth : 0;
+	// A few titles all stay, in the middle. More than that leave past the top edge.
+	const few = card.titles.length <= 3;
+	return (
+		<div className={`m-auto grid w-full items-center gap-8 lg:grid-cols-2 lg:gap-16 ${styles.page}`}>
+			<div className='space-y-4'>
+				<p key={counted} aria-hidden='true' className={`origin-left text-8xl font-bold leading-none tracking-tight text-accent-soft-foreground tabular-nums md:text-[12rem] ${styles.bump}`}>
+					{format.number(counted)}
+				</p>
+				<h2 className={`text-balance text-4xl font-bold leading-[1.05] tracking-tight md:text-5xl ${styles.rise}`}>
+					<span className='sr-only'>{format.number(card.count)} </span>clip titles with {format.either(card.words.map((word) => `“${word}”`))} in them
+				</h2>
+				<p className={`text-lg text-muted md:text-xl ${styles.rise}`} style={step(1)}>
+					We&apos;re sure they meant the other team.
+				</p>
+			</div>
+			<ClipFeed landing={landing} className={few ? "h-60" : `h-[calc(var(--stage)*0.85)] max-lg:h-72 ${styles.feed}`} clips={card.titles.slice(0, played).map((entry) => ({ id: entry.id, title: <Marked title={entry.title} word={entry.word} />, detail: entry.clipperName }))} />
+		</div>
+	);
+}

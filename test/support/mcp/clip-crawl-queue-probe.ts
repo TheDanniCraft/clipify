@@ -56,6 +56,14 @@ async function main() {
 			await queue.completeClipCrawlJob(job, new Date(Date.now() + 600000), pool);
 			output = (await pool.query("SELECT requested_at IS NULL AS cleared,next_run_at>now() AS rescheduled FROM clip_crawl_jobs WHERE creator_id='creator-b' AND kind='recent'")).rows[0];
 		}
+		if (mode === "request-history") {
+			const unfinished = new Date(Date.now() + 300000);
+			await pool.query("UPDATE clip_crawl_jobs SET next_run_at=CASE WHEN creator_id='creator-a' THEN NULL ELSE $1::timestamptz END WHERE kind='backfill'", [unfinished]);
+			await queue.enqueueManualClipCrawl("creator-a", pool);
+			await queue.enqueueManualClipCrawl("creator-b", pool);
+			const rows = (await pool.query("SELECT creator_id,next_run_at,requested_at IS NOT NULL AS requested,next_run_at<=now() AS due FROM clip_crawl_jobs WHERE kind='backfill' ORDER BY creator_id")).rows;
+			output = { finished: { requested: rows[0].requested, due: rows[0].due }, unfinished: { requested: rows[1].requested, untouched: rows[1].next_run_at?.getTime() === unfinished.getTime() } };
+		}
 		if (mode === "request-during-run") {
 			await queue.enqueueManualClipCrawl("creator-b", pool);
 			const job = (await claim(true))!;

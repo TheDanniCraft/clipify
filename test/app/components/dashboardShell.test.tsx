@@ -312,7 +312,8 @@ it("waits for the mobile breakpoint before enabling the first menu press", () =>
 it.each([
 	["/dashboard/clips/A", "Clip"],
 	["/dashboard/clips/layout", "Portrait layout"],
-])("labels the clip workspace breadcrumb for %s", (route, label) => {
+	["/dashboard/settings/security", "Sign-in & security"],
+])("labels the breadcrumb for %s", (route, label) => {
 	path = route;
 	render(
 		<DashboardShell creatorId='owner' permissions={[...PERMISSIONS]}>
@@ -335,12 +336,22 @@ it("orders identity, guide, admin and support consistently in the footer", () =>
 });
 it("does not expose admin navigation to a creator", () => {
 	render(
-		<DashboardShell creatorId='owner' permissions={[...PERMISSIONS]}>
+		<DashboardShell creatorId='owner' permissions={[...PERMISSIONS]} showClipped>
 			{content}
 		</DashboardShell>,
 	);
 	expect(screen.queryByRole("navigation", { name: "Admin sections" })).not.toBeInTheDocument();
 	expect(screen.getByText("Badges")).toBeInTheDocument();
+	expect(screen.getByText("Clipped")).toBeInTheDocument();
+});
+it("leaves Clipped out for team members, also with full settings access", () => {
+	render(
+		<DashboardShell creatorId='owner' permissions={["creator:read", "account:read"]}>
+			{content}
+		</DashboardShell>,
+	);
+	expect(screen.getByText("Badges")).toBeInTheDocument();
+	expect(screen.queryByText("Clipped")).not.toBeInTheDocument();
 });
 
 it("recognizes Badges as a sidebar destination", () => {

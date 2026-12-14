@@ -3,6 +3,7 @@ import { useContext, useEffect, useState } from "react";
 import { Button, Card, Link, Skeleton, Table } from "@heroui/react";
 import { getCreatorClipOverview, getCreatorBroadcasts } from "@actions/creatorLibrary";
 import ClipPreview from "./clipPreview";
+import ClippedBanner from "@components/clipped/clippedBanner";
 import LocalizedDate from "@components/localizedDate";
 import { DashboardNavigationContext } from "@components/dashboardNavigation";
 import { useUserTour } from "@components/user-tour/provider";
@@ -14,7 +15,7 @@ import { IconHome, IconLayoutGrid, IconPlaylist, IconPhoto, IconDeviceDesktop, I
 const cardActionClassName = "shrink-0 gap-1 text-sm underline";
 type Overview = Awaited<ReturnType<typeof getCreatorClipOverview>>;
 type Broadcasts = Awaited<ReturnType<typeof getCreatorBroadcasts>>;
-export default function CreatorOverview({ creatorId, analyticsAllowed = false }: { creatorId: string; analyticsAllowed?: boolean }) {
+export default function CreatorOverview({ creatorId, analyticsAllowed = false, showClipped = false }: { creatorId: string; analyticsAllowed?: boolean; showClipped?: boolean }) {
 	const navigation = useContext(DashboardNavigationContext);
 	const { activeTask, nextSetupTask, startSetup } = useUserTour();
 	const [preview, setPreview] = useState<{ id: string; title: string; url: string } | null>(null);
@@ -74,6 +75,7 @@ export default function CreatorOverview({ creatorId, analyticsAllowed = false }:
 					</Card.Footer>
 				</Card>
 			) : null}
+			{showClipped ? <ClippedBanner /> : null}
 			<nav aria-label={activeTask && navigation?.mobile ? "Creator shortcuts" : "Quick access"} className='flex flex-wrap items-center gap-2 text-sm'>
 				<span className='w-full text-sm font-medium text-muted'>Quick access</span>
 				{activeTask && navigation?.mobile ? (

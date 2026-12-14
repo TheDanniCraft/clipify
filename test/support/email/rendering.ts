@@ -89,10 +89,10 @@ for (const state of [{ disabled: true, automatic: true }, { disabled: true, reas
 }
 
 test("security notices state each specific change and offer support", async () => {
-	for (const change of ["passkey-added", "passkey-removed", "email-changed"] as const) {
+	for (const change of ["passkey-added", "passkey-removed", "email-changed", "twitch-connected"] as const) {
 		const mail = await renderIdentitySecurityEmail({ type: "security", change });
 		assert.match(mail.text, /Contact support/);
-		assert.match(mail.text, change === "email-changed" ? /email address.*changed/ : change === "passkey-added" ? /passkey was added/ : /passkey was removed/);
+		assert.match(mail.text, change === "email-changed" ? /email address.*changed/ : change === "passkey-added" ? /passkey was added/ : change === "passkey-removed" ? /passkey was removed/ : /Twitch account was connected/);
 	}
 });
 

@@ -4,6 +4,12 @@ Better Auth owns `auth.user`, `auth.account`, OAuth tokens and sessions. Its
 `account.create.after` hook calls `completeTwitchSignIn(creatorId, authUserId)`.
 Returning Twitch callbacks call the same function; token refresh does not.
 
+Twitch sign-ins need a verified email. `user.validateUserInfo` rejects an unverified
+one with `email_not_verified` before Better Auth saves a user or account, and the
+login page asks the person to verify it on Twitch. A user that an earlier release
+saved with an unverified email is completed on the first sign-in after verification.
+An identity that is already verified keeps access while a new Twitch email is pending.
+
 The function gets the access token through Better Auth, checks the matching Helix
 profile and retrieves its authoritative Twitch creation date. First signup does
 not require an existing Clipify identity link to retrieve that token.

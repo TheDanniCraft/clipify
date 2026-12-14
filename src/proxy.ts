@@ -11,8 +11,8 @@ export async function proxy(request: NextRequest) {
 		const identitySession = await getAuthSession(request.headers);
 		if (identitySession) {
 			const agencyPath = request.nextUrl.pathname === "/dashboard/agency" || request.nextUrl.pathname.startsWith("/dashboard/agency/");
-			const teamPath = request.nextUrl.pathname === "/dashboard/settings/team";
-			if (agencyPath || teamPath) return NextResponse.next();
+			const personalPath = request.nextUrl.pathname === "/dashboard/settings/team" || request.nextUrl.pathname === "/dashboard/settings/security";
+			if (agencyPath || personalPath) return NextResponse.next();
 			return NextResponse.redirect(new URL("/dashboard/agency", request.url));
 		}
 		return authUser(request.nextUrl.pathname);

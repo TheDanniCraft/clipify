@@ -1,6 +1,7 @@
 import { authCodeEmail, emailDeliveryHeaders } from "@/server/notifications/email-registry";
 import { renderAccountAccessEmail } from "@/server/notifications/templates/account-access";
 import { renderBrandedEmail } from "@/server/notifications/templates/layout";
+import { isPlaceholderEmail } from "@/auth/placeholder-email";
 import { UseSend } from "usesend-js";
 import { randomUUID } from "node:crypto";
 import { renderIdentitySecurityEmail, type RenderedTransactionalEmail } from "@/server/notifications/templates/identity-security";
@@ -42,6 +43,7 @@ export class UseSendTransactionalMailAdapter {
 	readonly #client = new UseSend(requiredInfisicalSetting("USESEND_API_KEY"), requiredInfisicalSetting("USESEND_BASE_URL").replace(/\/+$/, ""));
 
 	async send(recipient: string, email: RenderedTransactionalEmail, idempotencyKey: string) {
+		if (isPlaceholderEmail(recipient)) return null;
 		const noReplySender = requiredInfisicalSetting("USESEND_TRANSACTIONAL_FROM");
 		const replyTo = process.env.USESEND_TRANSACTIONAL_REPLY_TO || "contact@clipify.us";
 		const deliveryHeaders = emailDeliveryHeaders(email.emailType ?? "account-notification", { noReplySender, replyTo });

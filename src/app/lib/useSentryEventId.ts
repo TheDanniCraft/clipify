@@ -2,6 +2,7 @@
 
 import * as Sentry from "@sentry/nextjs";
 import { useEffect, useRef, useState } from "react";
+import { isExternalDomMutationError } from "./externalDomMutation";
 
 export function useSentryEventId(error: Error) {
 	const capturedError = useRef<Error | null>(null);
@@ -10,7 +11,8 @@ export function useSentryEventId(error: Error) {
 	useEffect(() => {
 		if (capturedError.current === error) return;
 		capturedError.current = error;
-		setEventId(Sentry.captureException(error));
+		// Keep browser-tool crashes visible for trend watching without paging as an application error.
+		setEventId(isExternalDomMutationError(error) ? Sentry.captureException(error, { level: "warning", tags: { cause: "external-dom-mutation" } }) : Sentry.captureException(error));
 	}, [error]);
 
 	return eventId;

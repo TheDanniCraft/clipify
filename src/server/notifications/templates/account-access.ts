@@ -40,7 +40,7 @@ export async function renderAccountAccessEmail(input: AccountAccessInput) {
 	return {
 		...(await renderBrandedEmail({
 			subject: message.subject,
-			paragraphs: [`Hi ${input.name},`, message.explanation, ...message.paragraphs],
+			paragraphs: [input.name ? `Hi ${input.name},` : "Hi,", message.explanation, ...message.paragraphs],
 			children: createElement(EmailNotice, { type: message.type, title: message.title }, message.details),
 			action: message.action,
 		})),

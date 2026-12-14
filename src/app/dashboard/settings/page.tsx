@@ -297,7 +297,7 @@ export default function SettingsPage() {
 
 			addToast({
 				title: "Clip refresh queued",
-				description: "Your latest clips will be checked as soon as a worker is available.",
+				description: "All your Twitch clips will be checked again. This takes longer for channels with many clips.",
 				color: "success",
 			});
 
@@ -817,6 +817,8 @@ export default function SettingsPage() {
 									if (result.code === "REAUTHENTICATION_REQUIRED") {
 										exportModalOnOpenChange(false);
 										setRecentAuthAction("export");
+									} else if (result.code === "EMAIL_CONFIRMATION_REQUIRED") {
+										addToast({ title: "Confirm your email first", description: "We send the download link by email. Confirm your email in Sign-in & security.", color: "warning" });
 									} else {
 										addToast({ title: "Export request failed", description: "You can request up to three exports per day.", color: "warning" });
 									}

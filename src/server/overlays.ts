@@ -39,8 +39,34 @@ export async function requireOverlaySecretAccessInternal(overlayId: string, secr
 	return decision.overlay;
 }
 
+// Postgres SQLSTATE for "invalid input syntax" (e.g. a non-UUID value compared to a uuid column).
+const PG_INVALID_TEXT_REPRESENTATION = "22P02";
+
+function isInvalidTextRepresentationError(error: unknown): boolean {
+	let current: unknown = error;
+	for (let depth = 0; depth < 5 && current && typeof current === "object"; depth++) {
+		if ((current as { code?: unknown }).code === PG_INVALID_TEXT_REPRESENTATION) return true;
+		current = (current as { cause?: unknown }).cause;
+	}
+	return false;
+}
+
 export async function getOverlayRuntimeAccessInternal(overlayId: string, channel: OverlayRuntimeChannel, presentedSecret?: string): Promise<OverlayRuntimeDecision<Overlay>> {
-	const overlays = await db.select().from(overlaysTable).where(eq(overlaysTable.id, overlayId)).limit(1).execute();
+	const overlays = await db
+		.select()
+		.from(overlaysTable)
+		.where(eq(overlaysTable.id, overlayId))
+		.limit(1)
+		.execute()
+		.catch((error: unknown) => {
+			// Overlay ids are UUIDs; a malformed id (e.g. the "player-id" placeholder) cannot match any overlay.
+			if (isInvalidTextRepresentationError(error)) return null;
+			throw error;
+		});
+	if (overlays === null) {
+		console.warn(`Overlay runtime lookup rejected malformed overlay id: ${JSON.stringify(overlayId)}`);
+		return { allowed: false, reason: "not-found" };
+	}
 	const overlay = overlays[0] ?? null;
 	if (!overlay) return { allowed: false, reason: "not-found" };
 

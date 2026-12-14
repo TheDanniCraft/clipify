@@ -2,6 +2,8 @@ import { and, eq, inArray, like, lte } from "drizzle-orm";
 import { db } from "@/db/client";
 import { accountDeletionRequestsTable, creatorAccountsTable, creatorIdentityLinksTable, usersTable, auditEventsTable, notificationOutboxTable } from "@/db/schema";
 import { organization, user, member } from "@/db/auth-schema";
+import { hasConfirmedSignInEmail } from "@/auth/confirmed-email";
+import { isPlaceholderEmail } from "@/auth/placeholder-email";
 /** Only finalized, expired deletion requests may reach the destructive transaction. */
 export async function purgeDueDatabaseAccounts(input: { now?: Date; limit?: number } = {}, client: Pick<typeof db, "select" | "transaction"> = db) {
 	const now = input.now ?? new Date();
@@ -21,7 +23,7 @@ export async function purgeDueDatabaseAccounts(input: { now?: Date; limit?: numb
 			if (!creator) return false;
 			const [identityLink] = await tx.select().from(creatorIdentityLinksTable).where(eq(creatorIdentityLinksTable.creatorId, creator.id));
 			const [identity] = identityLink ? await tx.select().from(user).where(eq(user.id, identityLink.authUserId)).for("update") : [];
-			const recipient = identity?.email || creator.email;
+			const recipient = hasConfirmedSignInEmail(identity) ? identity.email : creator.emailUnconfirmed || isPlaceholderEmail(creator.email) ? null : creator.email;
 			// Keep a non-identifying audit tombstone; the org/request cascade is intentional.
 			await tx.insert(auditEventsTable).values({ targetType: "account_deletion_request", targetId: request.id, action: "account.deletion.purge", outcome: "success", correlationId: `account-purge:${request.id}`, metadata: { purgedAt: now.toISOString() } });
 			await tx.delete(auditEventsTable).where(and(eq(auditEventsTable.targetType, "creator"), eq(auditEventsTable.targetId, creator.id), like(auditEventsTable.action, "product:%")));

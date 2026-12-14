@@ -37,3 +37,6 @@ test("seeds a complete inventory for enabled accounts before their first overlay
 test.each(["recent", "backfill"])("repairs a missing job alongside an existing %s job without resetting its progress", (kind) => {
 	expect(probe(`seed-repair:${kind}`)).toEqual({ kinds: ["backfill", "recent"], existingPreserved: true, addedDue: true, inserted: 1, repeated: 0 });
 });
+test("a refresh reopens finished history and leaves unfinished history on its schedule", () => {
+	expect(probe("request-history")).toEqual({ finished: { requested: true, due: true }, unfinished: { requested: false, untouched: true } });
+});

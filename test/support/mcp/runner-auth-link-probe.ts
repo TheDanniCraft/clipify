@@ -122,8 +122,12 @@ async function main() {
 			}
 			return returned;
 		}
+		const creatorLinks = async () => (await fixture.pool.query("SELECT creator_id,auth_user_id FROM creator_identity_links")).rows;
+		// Linking a streaming account never onboards its creator; a returning Twitch sign-in repairs the missing link.
+		assert.deepEqual(await creatorLinks(), []);
 		const loggedIn = await roundTrip("sign-in/social", {});
 		assert.equal(loggedIn.headers.get("location"), origin + "/dashboard");
+		assert.deepEqual(await creatorLinks(), google ? [] : [{ creator_id: "42", auth_user_id: "actor" }]);
 		const loginCookie = loggedIn.headers
 			.getSetCookie()
 			.map((value) => value.split(";")[0])

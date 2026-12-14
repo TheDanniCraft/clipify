@@ -1,6 +1,7 @@
 import { createBdd } from "playwright-bdd";
 import type { Page } from "@playwright/test";
 import { defaultProgress, guideContentKey, journeys, type GuideProgress } from "../../../src/app/lib/userTour";
+import { openMobileNavigation } from "../../support/mobile-navigation";
 import { test, expect, type TourWorld } from "../support/user-tour";
 const { Given, When, Then } = createBdd(test);
 const auth = { Authorization: "Bearer clipify-playwright-auth-fixture" };
@@ -17,7 +18,7 @@ async function panel(page: Page) {
 	const launcher = page.locator('[data-tour="guide-launcher"]');
 	const checklist = page.getByRole("region", { name: "Your Clipify guide" });
 	if (await checklist.isVisible()) return;
-	if (!(await launcher.isVisible()) && (page.viewportSize()?.width ?? 1280) < 768) await page.getByRole("button", { name: "Toggle navigation", exact: true }).click();
+	if (!(await launcher.isVisible()) && (page.viewportSize()?.width ?? 1280) < 768) await openMobileNavigation(page);
 	await expect(launcher).toBeVisible();
 	if (!(await checklist.isVisible())) await launcher.click();
 	await expect(checklist).toBeVisible();

@@ -1,0 +1,1 @@
+CREATE INDEX "twitch_cache_clip_unavailable_idx" ON "twitchCache" USING btree ("fetched_at") WHERE "twitchCache"."type" = 'clip' AND "twitchCache"."key" LIKE 'clip:%' AND ("twitchCache"."value"::jsonb ->> 'unavailable') = 'true';

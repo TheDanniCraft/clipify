@@ -1,3 +1,4 @@
+import { shownEmail } from "./placeholder-email";
 import "server-only";
 
 import { validateAuth } from "@actions/auth";
@@ -13,7 +14,7 @@ export async function getDashboardNavbarUser(): Promise<DashboardNavbarUser | nu
 	if (!session) return null;
 	return {
 		id: session.user.id,
-		username: session.user.name.trim() || session.user.email,
+		username: session.user.name.trim() || shownEmail(session.user.email) || "Clipify user",
 		avatar: session.user.image ?? undefined,
 	};
 }

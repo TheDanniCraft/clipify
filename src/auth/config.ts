@@ -16,6 +16,12 @@ import { db } from "@/db/client";
 import * as schema from "@/db/auth-schema";
 import { TWITCH_ADDITIONAL_SCOPES } from "./providers/twitch";
 import { refreshTwitchAccessToken } from "./providers/twitch-refresh";
+import { admitTwitchSignIn, readTwitchAccount, type TwitchSignIn } from "./providers/twitch-sign-in";
+import { checkTwitchConnection, undoTwitchConnection } from "./providers/twitch-team-member";
+import { getConfirmedEmail } from "./confirmed-email";
+import { isPlaceholderEmail, placeholderEmail } from "./placeholder-email";
+import { refreshEmailFromTwitch } from "./providers/twitch-email-refresh";
+import { findTeamWorkspace } from "./workspace-landing";
 import { betterAuthOrganizationRoles, clipifyAccessControl } from "./organization-access";
 import { EMAIL_OTP_POLICY } from "./credential-policy";
 import { sendAuthOtp, sendTeamInvitation } from "./transactional-mail";
@@ -27,8 +33,31 @@ import { providerGrantOptions } from "@/server/mcp/grants";
 import { withResourceSeedErrorCompatibility } from "./resource-seed-adapter";
 import { toPublicResourceError } from "@/server/resources/errors";
 
+/** Preview deployments finish provider callbacks through the OAuth proxy; its older path stays routable until Better Auth removes it. */
+const LEGACY_OAUTH_PROXY_PATH = "/oauth-proxy-callback";
+
+function isOAuthCallback(path?: string) {
+	return path === LEGACY_OAUTH_PROXY_PATH || Boolean(path?.startsWith("/callback/"));
+}
+
+/** A direct or proxied Twitch callback that signs someone in, as opposed to token refreshes and explicit account linking. */
+async function isTwitchSignInCallback(account: { providerId: string }, context?: { path?: string; params?: Record<string, string | undefined> } | null) {
+	if (account.providerId !== "twitch") return false;
+	const path = context?.path;
+	const isTwitchRoute = (path === "/callback/:id" || path === "/callback/:id/oauth-proxy") && context?.params?.id === "twitch";
+	if (!isTwitchRoute && path !== "/callback/twitch" && path !== LEGACY_OAUTH_PROXY_PATH) return false;
+	return !(await getOAuthState())?.link;
+}
+
+/** What admitTwitchSignIn decided for the sign-in that is running. */
+async function currentTwitchSignIn() {
+	// Users created outside an OAuth callback, such as by an email code, have no OAuth state.
+	const state = await getOAuthState().catch(() => null);
+	return state?.serverContext?.twitchSignIn as TwitchSignIn | undefined;
+}
+
 async function recordRunnerAccount(account: { id: string; userId: string; providerId: string; scope?: string | null }, path?: string) {
-	if (!path?.startsWith("/callback/")) return false;
+	if (!isOAuthCallback(path)) return false;
 	const state = await getOAuthState();
 	if (state?.link?.userId !== account.userId || !state.runnerConnectionIntent) return false;
 	const { recordStreamingAccount } = await import("@/server/runner/provider-connections");
@@ -65,7 +94,9 @@ export const auth = betterAuth({
 			clientSecret: requiredAuthSetting("TWITCH_CLIENT_SECRET"),
 			scope: TWITCH_ADDITIONAL_SCOPES,
 			refreshAccessToken: refreshTwitchAccessToken,
-			requireEmailVerification: true,
+			// People are recognized by their Twitch ID, so Better Auth never gets an address to match on.
+			// validateUserInfo reads the real one from the profile, on the deployment that keeps the login.
+			mapProfileToUser: (profile) => ({ email: placeholderEmail(profile.sub), emailVerified: false }),
 		},
 		...(process.env.YOUTUBE_CLIENT_ID?.trim() && process.env.YOUTUBE_CLIENT_SECRET?.trim()
 			? {
@@ -74,11 +105,36 @@ export const auth = betterAuth({
 			: {}),
 	},
 	user: {
-		validateUserInfo: async ({ user, source }) => {
+		validateUserInfo: async ({ user, source }, context) => {
 			const providerId = source.oauth?.providerId;
-			if (source.action !== "sign-in" || source.method !== "oauth" || (providerId !== "twitch" && providerId !== "google")) return;
+			if (source.method === "oauth" && providerId === "twitch" && source.action !== "link-account") {
+				const state = await getOAuthState();
+				if (!state || !context) return { error: "unable_to_get_user_info", errorDescription: "The sign-in could not be completed." };
+				const decision = await admitTwitchSignIn(context.context, readTwitchAccount(source.oauth?.profile), source.action === "sign-in" && typeof user.id === "string" ? user.id : null, typeof state.invitationId === "string" ? state.invitationId : undefined);
+				if (decision && "error" in decision) return decision;
+				// This request-local state is already consumed and is never sent back to the provider.
+				if (decision) state.serverContext = { ...state.serverContext, twitchSignIn: decision };
+			}
+			let keepsAccount = false;
+			if (source.method === "oauth" && providerId === "twitch" && source.action === "link-account") {
+				const state = await getOAuthState();
+				if (!state?.link || state.runnerConnectionIntent) return;
+				const twitch = readTwitchAccount(source.oauth?.profile);
+				if (!context || !source.oauth?.profile?.sub) return { error: "unable_to_get_user_info", errorDescription: "Twitch did not answer." };
+				if (state.emailRefresh) {
+					const rejection = await refreshEmailFromTwitch(context, twitch, source.oauth.profile.sub, state.link);
+					if (rejection) return rejection;
+				} else {
+					const { rejection, joined } = await checkTwitchConnection(context, { id: String(source.oauth.profile.sub) }, state.link.userId);
+					if (rejection) return rejection;
+					if (!joined) return;
+					state.serverContext = { ...state.serverContext, joinedLogins: true };
+				}
+				keepsAccount = true;
+			}
+			if ((source.action !== "sign-in" && !keepsAccount) || source.method !== "oauth" || (providerId !== "twitch" && providerId !== "google")) return;
 			const state = await getOAuthState();
-			if (!state || state.link || typeof user.id !== "string" || typeof source.oauth?.profile?.sub !== "string") return;
+			if (!state || (state.link && !keepsAccount) || typeof user.id !== "string" || typeof source.oauth?.profile?.sub !== "string") return;
 			const [account] = await db
 				.select()
 				.from(schema.account)
@@ -102,6 +158,8 @@ export const auth = betterAuth({
 		accountLinking: {
 			enabled: true,
 			disableImplicitLinking: true,
+			// A signed-in person may connect a Twitch account whose email is not verified.
+			trustedProviders: ["twitch"],
 			allowDifferentEmails: true,
 			updateUserInfoOnLink: false,
 			// Email OTP remains available even when every social account is unlinked.
@@ -111,6 +169,11 @@ export const auth = betterAuth({
 	databaseHooks: {
 		session: {
 			create: {
+				before: async (session) => {
+					if (session.activeOrganizationId) return;
+					const activeOrganizationId = await findTeamWorkspace(session.userId);
+					if (activeOrganizationId) return { data: { ...session, activeOrganizationId } };
+				},
 				after: async (session) => {
 					recordConversionOperation("authSessionCreated");
 					trackServerProductEvent(session.userId, "auth_completed", { source: "session" });
@@ -127,9 +190,22 @@ export const auth = betterAuth({
 					const runnerConnection = await recordRunnerAccount(account, context?.path);
 					if (account.providerId === "twitch" && !runnerConnection) {
 						const { completeTwitchSignIn } = await import("@/server/creator-onboarding");
-						await completeTwitchSignIn(account.accountId, account.userId);
+						const state = isOAuthCallback(context?.path) ? await getOAuthState() : null;
+						if (context && state?.link) {
+							try {
+								await completeTwitchSignIn(account.accountId, account.userId);
+							} catch (error) {
+								await undoTwitchConnection(account, error);
+								const errorUrl = new URL(state.errorURL ?? "/dashboard/settings/security", baseURL);
+								errorUrl.searchParams.set("error", "twitch_setup_failed");
+								throw context.redirect(errorUrl.href);
+							}
+							await queueIdentityEmail(state.link.email, { type: "security", change: "twitch-connected" }, `security:${randomUUID()}`);
+							return;
+						}
+						await completeTwitchSignIn(account.accountId, account.userId, await currentTwitchSignIn());
 					}
-					if (!runnerConnection && account.providerId === "twitch" && (context?.path === "/callback/twitch" || (context?.path === "/callback/:id" && context.params?.id === "twitch"))) {
+					if (!runnerConnection && (await isTwitchSignInCallback(account, context))) {
 						const { restoreTwitchAccountAccess } = await import("@/server/notifications/twitch-account-access");
 						await restoreTwitchAccountAccess(account.userId);
 					}
@@ -137,17 +213,19 @@ export const auth = betterAuth({
 			},
 			update: {
 				before: async (account, context) => {
-					if ((account.providerId !== "twitch" && account.providerId !== "google") || !context?.path?.startsWith("/callback/")) return;
+					if ((account.providerId !== "twitch" && account.providerId !== "google") || !isOAuthCallback(context?.path)) return;
 					const state = await getOAuthState();
 					const preserved = state?.serverContext?.runnerAccountTokens;
-					if (!preserved || state?.link) return;
+					if (!preserved || (state?.link && !state.emailRefresh && !state.serverContext?.joinedLogins)) return;
 					return { data: { ...account, ...preserved } };
 				},
 				after: async (account, context) => {
 					const runnerConnection = await recordRunnerAccount(account, context?.path);
-					if (!runnerConnection && account.providerId === "twitch" && (context?.path === "/callback/twitch" || (context?.path === "/callback/:id" && context.params?.id === "twitch"))) {
+					const state = isOAuthCallback(context?.path) ? await getOAuthState() : null;
+					if (state?.link && state.serverContext?.joinedLogins) await queueIdentityEmail(state.link.email, { type: "security", change: "twitch-connected" }, `security:${randomUUID()}`);
+					if (!runnerConnection && (await isTwitchSignInCallback(account, context))) {
 						const { completeTwitchSignIn } = await import("@/server/creator-onboarding");
-						await completeTwitchSignIn(account.accountId, account.userId);
+						await completeTwitchSignIn(account.accountId, account.userId, await currentTwitchSignIn());
 						const { restoreTwitchAccountAccess } = await import("@/server/notifications/twitch-account-access");
 						await restoreTwitchAccountAccess(account.userId);
 					}
@@ -166,16 +244,23 @@ export const auth = betterAuth({
 		},
 		user: {
 			create: {
+				before: async (user) => {
+					const signIn = await currentTwitchSignIn();
+					if (signIn) return { data: { ...user, email: signIn.signInEmail, emailVerified: signIn.confirmed } };
+				},
 				after: async (user) => {
-					await queueIdentityEmail(user.email, { type: "welcome", name: user.name }, `welcome:${user.id}`);
+					const signIn = await currentTwitchSignIn();
+					const email = signIn ? signIn.contactConfirmed && signIn.contactEmail : user.email;
+					if (email) await queueIdentityEmail(email, { type: "welcome", name: user.name }, `welcome:${user.id}`);
 				},
 			},
 			update: {
 				after: async (user, context) => {
 					const { syncCreatorProfile } = await import("@/server/creator-onboarding");
 					await syncCreatorProfile(user.id);
-					const previousEmail = context?.context.session?.user.email;
-					if (previousEmail && previousEmail !== user.email) {
+					const session = context?.context.session;
+					const previousEmail = session?.user.id === user.id ? session.user.email : null;
+					if (previousEmail && previousEmail !== user.email && !isPlaceholderEmail(previousEmail) && !isPlaceholderEmail(user.email)) {
 						const key = randomUUID();
 						await Promise.all([previousEmail, user.email].map((email) => queueIdentityEmail(email, { type: "security", change: "email-changed" }, `email-change:${key}:${email === previousEmail ? "old" : "new"}`)));
 					}
@@ -203,9 +288,15 @@ export const auth = betterAuth({
 			const result = context.context.returned as { status?: boolean; id?: string } | null;
 			if (!result || (change === "passkey-removed" ? result.status !== true : !result.id)) return;
 			const session = await getSessionFromCtx(context);
-			if (session) await queueIdentityEmail(session.user.email, { type: "security", change }, `security:${randomUUID()}`);
+			const email = session && (await getConfirmedEmail(session.user.id));
+			if (email) await queueIdentityEmail(email, { type: "security", change }, `security:${randomUUID()}`);
 		}),
 		before: createAuthMiddleware(async (context) => {
+			if (context.path === "/passkey/generate-register-options" || context.path === "/passkey/verify-registration") {
+				const session = await getSessionFromCtx(context);
+				if (session && !(await getConfirmedEmail(session.user.id))) throw new APIError("FORBIDDEN", { code: "EMAIL_CONFIRMATION_REQUIRED", message: "Confirm your email before you add a passkey." });
+				return;
+			}
 			if (context.path !== "/organization/update-member-role" && context.path !== "/organization/invite-member") return;
 			const body = context.body as { organizationId?: unknown; memberId?: unknown; role?: unknown };
 			const requestedRole = typeof body.role === "string" ? body.role : Array.isArray(body.role) && body.role.every((role): role is string => typeof role === "string") ? body.role.join(",") : null;
@@ -313,7 +404,10 @@ export const auth = betterAuth({
 			requireEmailVerificationOnInvitation: true,
 			organizationHooks: {
 				afterAcceptInvitation: async ({ user, organization, invitation }) => queueIdentityEmail(user.email, { type: "organization-membership", organizationName: organization.name, status: "joined" }, `organization-joined:${invitation.id}`),
-				afterRemoveMember: async ({ user, organization, member }) => queueIdentityEmail(user.email, { type: "organization-membership", organizationName: organization.name, status: "removed" }, `organization-removed:${member.id}`),
+				afterRemoveMember: async ({ user, organization, member }) => {
+					const email = await getConfirmedEmail(user.id);
+					if (email) await queueIdentityEmail(email, { type: "organization-membership", organizationName: organization.name, status: "removed" }, `organization-removed:${member.id}`);
+				},
 			},
 		}),
 		nextCookies(),

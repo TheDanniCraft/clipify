@@ -78,7 +78,9 @@ export const usersTable = pgTable(
 	"users",
 	{
 		id: varchar("id").notNull().primaryKey(),
+		// Where account emails go. Several creators may share it; only auth.user.email signs someone in.
 		email: varchar("email").notNull(),
+		emailUnconfirmed: boolean("email_unconfirmed").notNull().default(false),
 		username: varchar("username").notNull(),
 		avatar: varchar("avatar").notNull(),
 		role: roleEnum("role").$type<Role>().notNull(),
@@ -651,6 +653,10 @@ export const twitchCacheTable = pgTable(
 		index("twitch_cache_clip_validation_idx")
 			.on(t.fetchedAt)
 			.where(sql`${t.type} = 'clip' AND ${t.key} LIKE 'clip:%' AND ${t.value}::jsonb ? 'lastValidatedAt'`),
+		// Health sampling counts unavailable clips without decoding every cached payload.
+		index("twitch_cache_clip_unavailable_idx")
+			.on(t.fetchedAt)
+			.where(sql`${t.type} = 'clip' AND ${t.key} LIKE 'clip:%' AND (${t.value}::jsonb ->> 'unavailable') = 'true'`),
 	],
 );
 

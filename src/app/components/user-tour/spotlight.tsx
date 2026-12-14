@@ -137,7 +137,9 @@ export default function Spotlight({ step, onPause, onMissing, onNext, onPrevious
 				}
 				return;
 			}
-			if (step.inDialog && (!ownsDialog || element?.closest('[data-entering="true"], [data-exiting="true"]'))) return;
+			if (step.inDialog && !ownsDialog) return;
+			// Scrolling to a target inside a sheet or dialog would cut its entrance short.
+			if (ownsDialog && element?.closest('[data-entering="true"], [data-exiting="true"]')) return;
 			suspended = false;
 			if (ownsDialog && modal) {
 				guidedModal = modal;

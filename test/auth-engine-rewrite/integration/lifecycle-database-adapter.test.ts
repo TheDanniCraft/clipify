@@ -28,6 +28,7 @@ jest.mock("@/db/schema", () => {
 		auditEventsTable: table("audit_events"),
 		billingSubscriptionsTable: table("billing_subscriptions"),
 		creatorAccountsTable: table("creator_accounts"),
+		creatorIdentityLinksTable: table("creator_identity_links"),
 		entitlementGrantsTable: table("entitlement_grants"),
 		galleriesTable: table("galleries"),
 		notificationOutboxTable: table("notification_outbox"),
@@ -69,7 +70,8 @@ const actor = {
 };
 
 function queueOwner(email = "creator@example.test", role = "owner") {
-	state.selects.push([{ role }], email ? [{ email }] : []);
+	// Without a confirmed sign-in email, the creator contact is looked up next.
+	state.selects.push([{ role }], ...(email ? [[{ email, emailVerified: true }]] : [[], []]));
 }
 
 describe("TDD-US5-004 account lifecycle database adapter", () => {
@@ -82,7 +84,7 @@ describe("TDD-US5-004 account lifecycle database adapter", () => {
 		collectComprehensiveAccountData.mockResolvedValue({ exportFormat: "clipify-account-data-v2" });
 	});
 
-	it("fails closed for missing identity, creator account, owner role, stale authentication, and email", async () => {
+	it("fails closed for missing identity, creator account, owner role and stale authentication", async () => {
 		getAuthActorContext.mockResolvedValueOnce(null);
 		await expect(requestDatabaseAccountDeletion({ choice: "immediate", now })).rejects.toThrow("AUTHENTICATION_REQUIRED");
 
@@ -97,8 +99,12 @@ describe("TDD-US5-004 account lifecycle database adapter", () => {
 		queueOwner();
 		await expect(requestDatabaseAccountDeletion({ choice: "immediate", now })).rejects.toThrow("RECENT_AUTH_REQUIRED");
 
+		// A creator who only signs in with Twitch and never confirmed an email can still delete; there is just no notice.
 		queueOwner("");
-		await expect(requestDatabaseAccountDeletion({ choice: "immediate", now })).rejects.toThrow("VERIFIED_EMAIL_REQUIRED");
+		const { db } = jest.requireMock("@/db/client") as { db: { insert: jest.Mock } };
+		db.insert.mockClear();
+		await expect(requestDatabaseAccountDeletion({ choice: "immediate", now })).resolves.toEqual(expect.objectContaining({ status: "suspended" }));
+		expect(db.insert.mock.calls.map(([table]) => table._name)).not.toContain("notification_outbox");
 	});
 
 	it("requests immediate deletion without billing and revokes runtime access atomically", async () => {

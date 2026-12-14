@@ -7,6 +7,7 @@ import * as databaseSchema from "@/db/schema";
 import { accountDeletionRequestsTable, auditEventsTable, billingSubscriptionsTable, creatorAccountsTable, entitlementGrantsTable, galleriesTable, notificationOutboxTable, overlaysTable, playlistsTable, runnersTable, usersTable } from "@/db/schema";
 import { member as authMemberTable, session as authSessionTable, user as authUserTable } from "@/db/auth-schema";
 import { getAuthActorContext, type ActorContext } from "@/auth/session";
+import { getConfirmedEmail } from "@/auth/confirmed-email";
 import { assertOwnerAndRecent, DELETION_RECOVERY_MS, type DeletionChoice, type LifecycleActor } from "./service";
 import { buildDeletionNotificationIntents, buildRecoveryNotificationIntent } from "@/server/notifications/templates/account-lifecycle";
 
@@ -19,18 +20,18 @@ type BillingMutationInput = {
 
 const NONTERMINAL_DELETION_STATUSES = ["scheduled", "suspended", "purge_eligible"] as const;
 
-async function requireOwnerActor(now: Date): Promise<{ actor: ActorContext; lifecycleActor: LifecycleActor; organizationId: string; email: string }> {
+async function requireOwnerActor(now: Date): Promise<{ actor: ActorContext; lifecycleActor: LifecycleActor; organizationId: string; email: string | null }> {
 	const actor = await getAuthActorContext();
 	if (!actor) throw new Error("AUTHENTICATION_REQUIRED");
 	const organizationId = actor.activeOrganizationId ?? (await db.select({ organizationId: creatorAccountsTable.organizationId }).from(creatorAccountsTable).where(eq(creatorAccountsTable.creatorId, actor.creatorId)).limit(1))[0]?.organizationId;
 	if (!organizationId) throw new Error("ACCOUNT_NOT_FOUND");
-	const [membership, identity] = await Promise.all([
+	const [membership, email] = await Promise.all([
 		db
 			.select({ role: authMemberTable.role })
 			.from(authMemberTable)
 			.where(and(eq(authMemberTable.organizationId, organizationId), eq(authMemberTable.userId, actor.authUserId)))
 			.limit(1),
-		db.select({ email: authUserTable.email }).from(authUserTable).where(eq(authUserTable.id, actor.authUserId)).limit(1),
+		getConfirmedEmail(actor.authUserId),
 	]);
 	const lifecycleActor: LifecycleActor = {
 		authUserId: actor.authUserId,
@@ -40,8 +41,7 @@ async function requireOwnerActor(now: Date): Promise<{ actor: ActorContext; life
 		authenticatedAt: actor.authenticatedAt,
 	};
 	assertOwnerAndRecent(lifecycleActor, now);
-	const email = identity[0]?.email;
-	if (!email) throw new Error("VERIFIED_EMAIL_REQUIRED");
+	// Without a confirmed address the deletion still works, only without notices.
 	return { actor, lifecycleActor, organizationId, email };
 }
 
@@ -65,7 +65,7 @@ export async function requestDatabaseAccountDeletion(input: { choice: DeletionCh
 	const purgeEligibleAt = new Date(suspensionAt.getTime() + DELETION_RECOVERY_MS);
 	const requestId = randomUUID();
 	const stripeSnapshot = billing ? { subscriptionId: billing.id, status: billing.status, currentPeriodEnd: billing.currentPeriodEnd?.toISOString() ?? null, cancelAtPeriodEnd: input.choice === "paid_through" ? true : billing.cancelAtPeriodEnd } : {};
-	const notificationIntents = buildDeletionNotificationIntents({ requestId, recipient: email, requestedAt: now, suspensionAt, purgeEligibleAt });
+	const notificationIntents = email ? buildDeletionNotificationIntents({ requestId, recipient: email, requestedAt: now, suspensionAt, purgeEligibleAt }) : [];
 
 	await db.transaction(async (tx) => {
 		await tx.insert(accountDeletionRequestsTable).values({
@@ -85,10 +85,10 @@ export async function requestDatabaseAccountDeletion(input: { choice: DeletionCh
 			.set({ status: suspended ? "suspended" : "suspension_scheduled", suspensionAt, purgeEligibleAt: suspended ? purgeEligibleAt : null, updatedAt: now })
 			.where(eq(creatorAccountsTable.organizationId, organizationId));
 		if (billing) await tx.update(billingSubscriptionsTable).set({ cancelAtPeriodEnd: true, updatedAt: now }).where(eq(billingSubscriptionsTable.id, billing.id));
-		await tx.insert(notificationOutboxTable).values(
-			notificationIntents
-				.filter((intent) => !suspended || intent.boundary !== "suspension")
-				.map((intent) => ({
+		const notices = notificationIntents.filter((intent) => !suspended || intent.boundary !== "suspension");
+		if (notices.length)
+			await tx.insert(notificationOutboxTable).values(
+				notices.map((intent) => ({
 					eventType: "account-lifecycle",
 					recipient: intent.recipient,
 					authorityOrganizationId: organizationId,
@@ -98,7 +98,7 @@ export async function requestDatabaseAccountDeletion(input: { choice: DeletionCh
 					scheduledAt: intent.scheduledAt,
 					dedupeKey: intent.dedupeKey,
 				})),
-		);
+			);
 		await tx.insert(auditEventsTable).values({
 			actorUserId: lifecycleActor.authUserId,
 			actorSessionId: lifecycleActor.sessionId,
@@ -144,11 +144,12 @@ export async function recoverDatabaseAccountDeletion(input: { requestId: string;
 			.returning({ id: accountDeletionRequestsTable.id });
 		if (!updated) throw new Error("LIFECYCLE_CONFLICT");
 		await tx.update(creatorAccountsTable).set({ status: "active", suspensionAt: null, purgeEligibleAt: null, updatedAt: now }).where(eq(creatorAccountsTable.organizationId, organizationId));
-		const intent = buildRecoveryNotificationIntent({ requestId: request.id, recipient: email, recoveredAt: now });
-		await tx
-			.insert(notificationOutboxTable)
-			.values({ eventType: "account-lifecycle", recipient: intent.recipient, authorityOrganizationId: organizationId, templateVersion: intent.templateVersion, locale: "en", payload: { ...intent.payload, boundary: intent.boundary }, scheduledAt: intent.scheduledAt, dedupeKey: intent.dedupeKey })
-			.onConflictDoNothing({ target: notificationOutboxTable.dedupeKey });
+		const intent = email && buildRecoveryNotificationIntent({ requestId: request.id, recipient: email, recoveredAt: now });
+		if (intent)
+			await tx
+				.insert(notificationOutboxTable)
+				.values({ eventType: "account-lifecycle", recipient: intent.recipient, authorityOrganizationId: organizationId, templateVersion: intent.templateVersion, locale: "en", payload: { ...intent.payload, boundary: intent.boundary }, scheduledAt: intent.scheduledAt, dedupeKey: intent.dedupeKey })
+				.onConflictDoNothing({ target: notificationOutboxTable.dedupeKey });
 		await tx.insert(auditEventsTable).values({ actorUserId: lifecycleActor.authUserId, actorSessionId: lifecycleActor.sessionId, accountOrganizationId: organizationId, targetType: "account_deletion_request", targetId: request.id, action: "account.deletion.recover", outcome: "success", correlationId: `account-recovery:${request.id}`, metadata: {} });
 		return { recovered: true, alreadyRecovered: false };
 	});

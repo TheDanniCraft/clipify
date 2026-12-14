@@ -8,9 +8,9 @@ export async function getCreatorClipInventory(input: { creatorId: string; query?
 	return input.cachedOnly ? readCreatorInventory(input.creatorId, input.query, true) : readCreatorInventory(input.creatorId, input.query);
 }
 
-export async function getCreatorClipPreview(input: { creatorId: string; clipId: string; refresh?: boolean }) {
-	if (!input || typeof input.creatorId !== "string" || typeof input.clipId !== "string" || input.creatorId.length > 200 || (input.refresh !== undefined && typeof input.refresh !== "boolean") || input.clipId.length > 200) return null;
-	const playbackUrl = await getTwitchClipPlaybackUrl(input.clipId, input.creatorId, { kind: "inventory", creatorId: input.creatorId, ...(input.refresh ? { refresh: true } : {}) });
+export async function getCreatorClipPreview(input: { creatorId: string; clipId: string; refresh?: boolean; light?: boolean }) {
+	if (!input || typeof input.creatorId !== "string" || typeof input.clipId !== "string" || input.creatorId.length > 200 || (input.refresh !== undefined && typeof input.refresh !== "boolean") || (input.light !== undefined && typeof input.light !== "boolean") || input.clipId.length > 200) return null;
+	const playbackUrl = await getTwitchClipPlaybackUrl(input.clipId, input.creatorId, { kind: "inventory", creatorId: input.creatorId, ...(input.refresh ? { refresh: true } : {}), ...(input.light ? { light: true } : {}) });
 	return playbackUrl ? { playbackUrl } : null;
 }
 

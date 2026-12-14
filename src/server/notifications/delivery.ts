@@ -25,7 +25,7 @@ const allocationPayload = z.object({ product: z.enum(["creator_pro", "runner"]).
 const identityPayload = z.discriminatedUnion("type", [
 	z.object({ type: z.literal("welcome"), name: z.string() }),
 	z.object({ type: z.literal("invitation"), organizationName: z.string(), invitationUrl: z.url() }),
-	z.object({ type: z.literal("security"), change: z.enum(["passkey-added", "passkey-removed", "email-changed"]).optional(), message: z.string().optional() }).refine((value) => !!value.change || !!value.message),
+	z.object({ type: z.literal("security"), change: z.enum(["passkey-added", "passkey-removed", "email-changed", "twitch-connected"]).optional(), message: z.string().optional() }).refine((value) => !!value.change || !!value.message),
 	z.object({ type: z.literal("organization-membership"), organizationName: z.string(), status: z.enum(["joined", "removed"]) }),
 	z.object({ type: z.literal("agency-access"), agencyName: z.string(), creatorName: z.string(), status: z.enum(["granted", "removed"]) }),
 ]);

@@ -185,6 +185,13 @@ describe("actions/subscription", () => {
 		expect(params.metadata.analyticsFeature).toBe(allowed ? "theme_studio" : undefined);
 		expect(params.subscription_data.metadata.analyticsFeature).toBe(allowed ? "theme_studio" : undefined);
 	});
+	it("asks for a confirmed email before anything reaches Stripe", async () => {
+		validateAuth.mockResolvedValue({ id: "user-1", email: "reported@example.com", emailUnconfirmed: true });
+		const { generateCheckout } = await loadSubscription();
+		await expect(generateCheckout(["pro" as never], "monthly")).resolves.toMatchObject({ success: false, code: "EMAIL_CONFIRMATION_REQUIRED" });
+		expect(customersCreate).not.toHaveBeenCalled();
+		expect(checkoutCreate).not.toHaveBeenCalled();
+	});
 	it("continues checkout if optional analytics identity lookup fails", async () => {
 		analyticsPrincipal.mockRejectedValue(new Error("optional authority unavailable"));
 		validateAuth.mockResolvedValue({ id: "user-1", email: "alice@example.com", stripeCustomerId: "cus_analytics" });

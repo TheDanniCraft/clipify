@@ -1,6 +1,8 @@
 import type { TwitchClip } from "@/app/lib/types";
 
 export type RecentCrawlState = {
+	/** Oldest clip time the scan in progress must reach. */
+	recentScanStart?: string;
 	recentScanEnd?: string;
 	recentRequestMarker?: string;
 	recentWindowEnd?: string;
@@ -16,7 +18,13 @@ export type RecentCrawlState = {
 	recentIdleStreak?: number;
 };
 type Page = { clips: TwitchClip[]; cursor?: string };
-const WEEK = 7 * 24 * 60 * 60 * 1000;
+const DAY = 24 * 60 * 60 * 1000;
+const WEEK = 7 * DAY;
+/** At least one week; after a pause, back to just before the last completed scan so no clips are skipped. */
+function scanStart(state: RecentCrawlState, scanEnd: number) {
+	const last = Date.parse(state.lastIncrementalSyncAt ?? "");
+	return Math.min(scanEnd - WEEK, Number.isFinite(last) ? last - DAY : Infinity);
+}
 function finishScan(state: RecentCrawlState) {
 	const seen = state.recentScanNewest ? Date.parse(state.recentScanNewest) : NaN;
 	const known = state.newestClipAt ? Date.parse(state.newestClipAt) : NaN;
@@ -26,6 +34,7 @@ function finishScan(state: RecentCrawlState) {
 	} else state.recentIdleStreak = (state.recentIdleStreak ?? 0) + 1;
 	state.recentScanNewest = undefined;
 	state.lastIncrementalSyncAt = state.recentScanEnd;
+	state.recentScanStart = undefined;
 	state.recentScanEnd = undefined;
 	state.recentWindowEnd = undefined;
 	state.recentCursor = undefined;
@@ -35,6 +44,7 @@ function finishScan(state: RecentCrawlState) {
 export async function crawlRecentClips(state: RecentCrawlState, options: { now: number; budget: number; force: boolean; fetch: (start: string, end: string, cursor?: string) => Promise<Page>; store: (clips: TwitchClip[]) => Promise<void>; shouldStop?: () => boolean }) {
 	if (options.force || !state.recentScanEnd) {
 		state.recentScanEnd = new Date(options.now).toISOString();
+		state.recentScanStart = new Date(scanStart(state, options.now)).toISOString();
 		state.recentWindowEnd = state.recentScanEnd;
 		state.recentCursor = undefined;
 		state.recentWindowPages = 0;
@@ -42,7 +52,7 @@ export async function crawlRecentClips(state: RecentCrawlState, options: { now: 
 		state.recentScanNewest = undefined;
 	}
 	const scanEnd = Date.parse(state.recentScanEnd);
-	const lowerBound = scanEnd - WEEK;
+	const lowerBound = state.recentScanStart ? Date.parse(state.recentScanStart) : scanStart(state, scanEnd);
 	let used = 0;
 	while (used < options.budget && !options.shouldStop?.()) {
 		const end = Date.parse(state.recentWindowEnd ?? state.recentScanEnd);

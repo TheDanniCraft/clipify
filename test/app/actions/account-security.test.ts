@@ -1,17 +1,21 @@
 jest.mock("@/server/primary-twitch-account", () => ({ isPrimaryTwitchAccount: jest.fn().mockResolvedValue(false) }));
+jest.mock("better-auth/api", () => ({ APIError: class APIError extends Error {} }));
 jest.mock("next/headers", () => ({ headers: async () => new Headers({ cookie: "session=test" }) }));
-jest.mock("@/auth/config", () => ({ auth: { api: { getSession: jest.fn(), listUserAccounts: jest.fn(), getAccessToken: jest.fn(), unlinkAccount: jest.fn(), sendVerificationOTP: jest.fn(), requestEmailChangeEmailOTP: jest.fn() } } }));
+jest.mock("@/auth/config", () => ({ auth: { api: { getSession: jest.fn(), listUserAccounts: jest.fn(), getAccessToken: jest.fn(), unlinkAccount: jest.fn(), sendVerificationOTP: jest.fn(), requestEmailChangeEmailOTP: jest.fn(), verifyEmailOTP: jest.fn() }, $context: Promise.resolve({}) } }));
+const mockApprove = jest.fn();
+jest.mock("@/auth/providers/twitch-email-refresh", () => ({ approveEmailRefresh: (...args: unknown[]) => mockApprove(...args) }));
 
 import { isPrimaryTwitchAccount } from "@/server/primary-twitch-account";
-import { disconnectLinkedAccount, requestCurrentEmailChangeCode, requestNewEmailChangeCode } from "@/app/actions/account-security";
-const { auth } = jest.requireMock("@/auth/config") as { auth: { api: { getSession: jest.Mock; listUserAccounts: jest.Mock; getAccessToken: jest.Mock; unlinkAccount: jest.Mock; sendVerificationOTP: jest.Mock; requestEmailChangeEmailOTP: jest.Mock } } };
+import { APIError } from "better-auth/api";
+import { confirmTwitchEmailRefresh, disconnectLinkedAccount, requestCurrentEmailChangeCode, requestNewEmailChangeCode } from "@/app/actions/account-security";
+const { auth } = jest.requireMock("@/auth/config") as { auth: { api: { getSession: jest.Mock; listUserAccounts: jest.Mock; getAccessToken: jest.Mock; unlinkAccount: jest.Mock; sendVerificationOTP: jest.Mock; requestEmailChangeEmailOTP: jest.Mock; verifyEmailOTP: jest.Mock } } };
 const nativeFetch = global.fetch;
 
 describe("account security actions", () => {
 	beforeEach(() => {
 		jest.clearAllMocks();
 		jest.mocked(isPrimaryTwitchAccount).mockResolvedValue(false);
-		auth.api.getSession.mockResolvedValue({ user: { id: "identity", email: "Current@Example.com" }, session: { createdAt: new Date() } });
+		auth.api.getSession.mockResolvedValue({ user: { id: "identity", email: "Current@Example.com", emailVerified: true }, session: { createdAt: new Date() } });
 		auth.api.listUserAccounts.mockResolvedValue([
 			{ id: "google-account", providerId: "google" },
 			{ id: "twitch-account", providerId: "twitch" },
@@ -32,6 +36,25 @@ describe("account security actions", () => {
 	it("uses the native email-change endpoint to verify the old address and deliver the new code", async () => {
 		await requestNewEmailChangeCode(" New@Example.com ", " 123456 ");
 		expect(auth.api.requestEmailChangeEmailOTP).toHaveBeenCalledWith(expect.objectContaining({ headers: expect.any(Headers), body: { newEmail: "new@example.com", otp: "123456" } }));
+	});
+	it("approves a Twitch email refresh only with the code from the current address", async () => {
+		auth.api.verifyEmailOTP.mockResolvedValueOnce({ status: true });
+		await expect(confirmTwitchEmailRefresh(" 123456 ")).resolves.toEqual({ success: true });
+		expect(auth.api.verifyEmailOTP).toHaveBeenCalledWith(expect.objectContaining({ body: { email: "current@example.com", otp: "123456" } }));
+		expect(mockApprove).toHaveBeenCalledWith({}, { id: "identity", email: "current@example.com" });
+		mockApprove.mockClear();
+		auth.api.verifyEmailOTP.mockRejectedValueOnce(new APIError("BAD_REQUEST"));
+		await expect(confirmTwitchEmailRefresh("000000")).resolves.toEqual({ success: false });
+		auth.api.verifyEmailOTP.mockRejectedValueOnce(new Error("offline"));
+		await expect(confirmTwitchEmailRefresh("000000")).rejects.toThrow("offline");
+		expect(mockApprove).not.toHaveBeenCalled();
+	});
+	it("lets a login without a confirmed email confirm one instead of changing it", async () => {
+		auth.api.getSession.mockResolvedValue({ user: { id: "identity", email: "twitch-42@unconfirmed.invalid", emailVerified: false }, session: { createdAt: new Date() } });
+		await expect(requestCurrentEmailChangeCode()).rejects.toThrow("EMAIL_CONFIRMATION_REQUIRED");
+		await expect(requestNewEmailChangeCode("new@example.com", "123456")).rejects.toThrow("EMAIL_CONFIRMATION_REQUIRED");
+		await expect(confirmTwitchEmailRefresh("123456")).rejects.toThrow("EMAIL_CONFIRMATION_REQUIRED");
+		expect(auth.api.sendVerificationOTP).not.toHaveBeenCalled();
 	});
 	it("requires a signed-in identity before requesting codes", async () => {
 		auth.api.getSession.mockResolvedValue(null);
