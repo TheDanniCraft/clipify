@@ -6,7 +6,7 @@
 export const referralProgram = {
 	commissionPercent: 20,
 	cookieDays: 30,
-	/** Creem's affiliate portal. Replace it with the program's public join link once the program is public. */
-	joinUrl: "https://affiliates.creem.io",
+	/** The program's public join page in Creem's Affiliate Hub. */
+	joinUrl: "https://affiliates.creem.io/join/clipify",
 	payoutMinimum: "€50",
 } as const;
