@@ -587,23 +587,19 @@ async function deleteEventSubSubscription(id: string): Promise<boolean> {
 	}
 }
 
-async function clearEventSubSubscriptionsByTypeAndCondition({ type, conditionMatch }: { type: string; conditionMatch: Record<string, string> }): Promise<number> {
-	const subscriptions = await listEventSubSubscriptions(type);
-
-	const targets = subscriptions.filter((sub) => {
+function matchesEventSubCondition(sub: EventSubSubscription, type: string, conditionMatch: Record<string, string>): boolean {
+	/* istanbul ignore next */
+	if (sub.type !== type) return false;
+	/* istanbul ignore next */
+	if (!sub.condition) return false;
+	for (const [key, value] of Object.entries(conditionMatch)) {
 		/* istanbul ignore next */
-		if (sub.type !== type) return false;
-		/* istanbul ignore next */
-		if (!sub.condition) return false;
-		for (const [key, value] of Object.entries(conditionMatch)) {
-			/* istanbul ignore next */
-			if (sub.condition[key] !== value) return false;
-		}
-		return true;
-	});
+		if (sub.condition[key] !== value) return false;
+	}
+	return true;
+}
 
-	if (targets.length === 0) return 0;
-
+async function deleteEventSubSubscriptions(targets: EventSubSubscription[]): Promise<number> {
 	let deleted = 0;
 	for (const target of targets) {
 		if (await deleteEventSubSubscription(target.id)) {
@@ -611,6 +607,20 @@ async function clearEventSubSubscriptionsByTypeAndCondition({ type, conditionMat
 		}
 	}
 	return deleted;
+}
+
+async function clearEventSubSubscriptionsByTypeAndCondition({ type, conditionMatch }: { type: string; conditionMatch: Record<string, string> }): Promise<number> {
+	const subscriptions = await listEventSubSubscriptions(type);
+	const targets = subscriptions.filter((sub) => matchesEventSubCondition(sub, type, conditionMatch));
+	return deleteEventSubSubscriptions(targets);
+}
+
+/** Removes an existing subscription that sends to another address, for example after moving EventSub to Payload Bay, so it can be created again at the current one. Returns whether one was removed. */
+async function removeEventSubSubscriptionsAtOtherCallback({ type, conditionMatch, callback }: { type: string; conditionMatch: Record<string, string>; callback: string | undefined }): Promise<boolean> {
+	if (!callback) return false;
+	const subscriptions = (await listEventSubSubscriptions(type)).filter((sub) => matchesEventSubCondition(sub, type, conditionMatch));
+	if (subscriptions.length === 0 || subscriptions.some((sub) => sub.transport?.callback === callback)) return false;
+	return (await deleteEventSubSubscriptions(subscriptions)) > 0;
 }
 
 let appTokenCache: { value: TwitchAppAccessTokenResponse; expiresAt: number } | undefined;
@@ -1508,31 +1518,29 @@ export async function subscribeToReward(userId: string, rewardId: string): Promi
 	}
 
 	const eventsubCallback = resolveEventSubCallbackUrl();
+	const subscription = {
+		type: "channel.channel_points_custom_reward_redemption.add",
+		version: "1",
+		condition: {
+			broadcaster_user_id: userId,
+			reward_id: rewardId,
+		},
+		transport: {
+			method: "webhook",
+			callback: eventsubCallback,
+			secret: process.env.WEBHOOK_SECRET,
+		},
+	};
+	const requestConfig = {
+		headers: {
+			Authorization: `Bearer ${token.access_token}`,
+			/* istanbul ignore next */
+			"Client-Id": process.env.TWITCH_CLIENT_ID || "",
+		},
+	};
 
 	try {
-		await axios.post(
-			url,
-			{
-				type: "channel.channel_points_custom_reward_redemption.add",
-				version: "1",
-				condition: {
-					broadcaster_user_id: userId,
-					reward_id: rewardId,
-				},
-				transport: {
-					method: "webhook",
-					callback: eventsubCallback,
-					secret: process.env.WEBHOOK_SECRET,
-				},
-			},
-			{
-				headers: {
-					Authorization: `Bearer ${token.access_token}`,
-					/* istanbul ignore next */
-					"Client-Id": process.env.TWITCH_CLIENT_ID || "",
-				},
-			},
-		);
+		await axios.post(url, subscription, requestConfig);
 	} catch (error) {
 		if (axios.isAxiosError(error) && error.response?.status === 429) {
 			const shouldAutoClear = (await isPreview()) || process.env.NODE_ENV !== "production" || process.env.TWITCH_EVENTSUB_AUTO_CLEAR === "1";
@@ -1547,29 +1555,7 @@ export async function subscribeToReward(userId: string, rewardId: string): Promi
 
 				if (deleted > 0) {
 					try {
-						await axios.post(
-							url,
-							{
-								type: "channel.channel_points_custom_reward_redemption.add",
-								version: "1",
-								condition: {
-									broadcaster_user_id: userId,
-									reward_id: rewardId,
-								},
-								transport: {
-									method: "webhook",
-									callback: eventsubCallback,
-									secret: process.env.WEBHOOK_SECRET,
-								},
-							},
-							{
-								headers: {
-									Authorization: `Bearer ${token.access_token}`,
-									/* istanbul ignore next */
-									"Client-Id": process.env.TWITCH_CLIENT_ID || "",
-								},
-							},
-						);
+						await axios.post(url, subscription, requestConfig);
 						return;
 					} catch (retryError) {
 						logTwitchError("Error subscribing to reward after clearing EventSub", retryError);
@@ -1579,6 +1565,13 @@ export async function subscribeToReward(userId: string, rewardId: string): Promi
 			}
 		}
 		if (axios.isAxiosError(error) && error.response?.status === 409) {
+			if (await removeEventSubSubscriptionsAtOtherCallback({ type: subscription.type, conditionMatch: subscription.condition, callback: eventsubCallback })) {
+				try {
+					await axios.post(url, subscription, requestConfig);
+				} catch (retryError) {
+					logTwitchError("Error subscribing to reward at the current EventSub address", retryError);
+				}
+			}
 			return;
 		}
 		logTwitchError("Error subscribing to reward", error);
@@ -1633,32 +1626,30 @@ export async function subscribeToChat(overlayId: string, overlaySecret: string) 
 	}
 
 	const eventsubCallback = resolveEventSubCallbackUrl();
+	const subscription = {
+		type: "channel.chat.message",
+		version: "1",
+		condition: {
+			broadcaster_user_id: userId,
+			/* istanbul ignore next */
+			user_id: process.env.TWITCH_USER_ID || "",
+		},
+		transport: {
+			method: "webhook",
+			callback: eventsubCallback,
+			secret: process.env.WEBHOOK_SECRET,
+		},
+	};
+	const requestConfig = {
+		headers: {
+			Authorization: `Bearer ${token.access_token}`,
+			/* istanbul ignore next */
+			"Client-Id": process.env.TWITCH_CLIENT_ID || "",
+		},
+	};
 
 	try {
-		await axios.post(
-			url,
-			{
-				type: "channel.chat.message",
-				version: "1",
-				condition: {
-					broadcaster_user_id: userId,
-					/* istanbul ignore next */
-					user_id: process.env.TWITCH_USER_ID || "",
-				},
-				transport: {
-					method: "webhook",
-					callback: eventsubCallback,
-					secret: process.env.WEBHOOK_SECRET,
-				},
-			},
-			{
-				headers: {
-					Authorization: `Bearer ${token.access_token}`,
-					/* istanbul ignore next */
-					"Client-Id": process.env.TWITCH_CLIENT_ID || "",
-				},
-			},
-		);
+		await axios.post(url, subscription, requestConfig);
 	} catch (error) {
 		if (axios.isAxiosError(error) && error.response?.status === 429) {
 			const shouldAutoClear = (await isPreview()) || process.env.NODE_ENV !== "production" || process.env.TWITCH_EVENTSUB_AUTO_CLEAR === "1";
@@ -1675,30 +1666,7 @@ export async function subscribeToChat(overlayId: string, overlaySecret: string) 
 				/* istanbul ignore next */
 				if (deleted > 0) {
 					try {
-						await axios.post(
-							url,
-							{
-								type: "channel.chat.message",
-								version: "1",
-								condition: {
-									broadcaster_user_id: userId,
-									/* istanbul ignore next */
-									user_id: process.env.TWITCH_USER_ID || "",
-								},
-								transport: {
-									method: "webhook",
-									callback: eventsubCallback,
-									secret: process.env.WEBHOOK_SECRET,
-								},
-							},
-							{
-								headers: {
-									Authorization: `Bearer ${token.access_token}`,
-									/* istanbul ignore next */
-									"Client-Id": process.env.TWITCH_CLIENT_ID || "",
-								},
-							},
-						);
+						await axios.post(url, subscription, requestConfig);
 						return;
 					} catch (retryError) {
 						logTwitchError("Error subscribing to chat after clearing EventSub", retryError);
@@ -1708,6 +1676,13 @@ export async function subscribeToChat(overlayId: string, overlaySecret: string) 
 			}
 		}
 		if (axios.isAxiosError(error) && error.response?.status === 409) {
+			if (await removeEventSubSubscriptionsAtOtherCallback({ type: subscription.type, conditionMatch: subscription.condition, callback: eventsubCallback })) {
+				try {
+					await axios.post(url, subscription, requestConfig);
+				} catch (retryError) {
+					logTwitchError("Error subscribing to chat at the current EventSub address", retryError);
+				}
+			}
 			return;
 		}
 		logTwitchError("Error subscribing to chat", error);
