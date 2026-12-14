@@ -148,6 +148,22 @@ async function loadTwitch() {
 }
 
 describe("actions/twitch external API and failure handling", () => {
+	const previewKeys = ["IS_PREVIEW", "NEXT_PUBLIC_BASE_URL", "COOLIFY_URL", "TWITCH_EVENTSUB_PREVIEW_URL"] as const;
+	const savedPreviewEnvironment = Object.fromEntries(previewKeys.map((key) => [key, process.env[key]]));
+	function usePreviewEnvironment(eventSubUrl?: string) {
+		process.env.IS_PREVIEW = "true";
+		process.env.NEXT_PUBLIC_BASE_URL = "https://preview.clipify.us";
+		delete process.env.COOLIFY_URL;
+		if (eventSubUrl) process.env.TWITCH_EVENTSUB_PREVIEW_URL = eventSubUrl;
+		else delete process.env.TWITCH_EVENTSUB_PREVIEW_URL;
+	}
+	afterEach(() => {
+		for (const key of previewKeys) {
+			if (savedPreviewEnvironment[key] === undefined) delete process.env[key];
+			else process.env[key] = savedPreviewEnvironment[key];
+		}
+	});
+
 	beforeEach(() => {
 		jest.clearAllMocks();
 		jest.restoreAllMocks();
@@ -956,7 +972,7 @@ describe("actions/twitch external API and failure handling", () => {
 
 	it("uses preview callback and logs generic subscribe-to-reward failures", async () => {
 		isPreview.mockResolvedValue(true);
-		getBaseUrl.mockResolvedValue("https://preview.clipify.us");
+		usePreviewEnvironment();
 		let eventSubPayload: Record<string, unknown> | null = null;
 		jest.spyOn(axios, "post").mockImplementation((url: string, body?: unknown) => {
 			if (url.includes("/oauth2/token")) {
@@ -975,6 +991,22 @@ describe("actions/twitch external API and failure handling", () => {
 
 		expect((eventSubPayload as { transport?: { callback?: string } } | null)?.transport?.callback).toBe("https://preview.clipify.us/eventsub");
 		expect(consoleSpy).toHaveBeenCalled();
+	});
+
+	it("subscribes previews at the shared Payload Bay route when one is configured", async () => {
+		isPreview.mockResolvedValue(true);
+		usePreviewEnvironment("https://app.payloadbay.dev/ingress/twitch-route");
+		let callback: string | undefined;
+		jest.spyOn(axios, "post").mockImplementation((url: string, body?: unknown) => {
+			if (url.includes("/oauth2/token")) return Promise.resolve({ data: { access_token: "app-token", expires_in: 3600, token_type: "bearer" } } as never);
+			if (url.includes("/eventsub/subscriptions")) callback = (body as { transport?: { callback?: string } }).transport?.callback;
+			return Promise.resolve({ data: {} } as never);
+		});
+
+		const { subscribeToReward } = await loadTwitch();
+		await subscribeToReward("owner-1", "reward-1");
+
+		expect(callback).toBe("https://app.payloadbay.dev/ingress/twitch-route");
 	});
 
 	it("handles reward subscription cleanup when listing/deleting stale subs fails", async () => {
@@ -1055,7 +1087,7 @@ describe("actions/twitch external API and failure handling", () => {
 		let oauthCalls = 0;
 		let chatSubscribeAttempts = 0;
 		isPreview.mockResolvedValue(true);
-		getBaseUrl.mockResolvedValue("https://preview.clipify.us");
+		usePreviewEnvironment();
 		jest.spyOn(axios, "post").mockImplementation((url: string, body?: unknown) => {
 			if (url.includes("/oauth2/token")) {
 				oauthCalls += 1;

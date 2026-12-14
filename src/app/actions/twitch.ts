@@ -10,7 +10,8 @@ import type { ClipCrawlOptions, ClipCrawlResult } from "@/server/clip-crawler/ty
 import { AuthenticatedUser, Game, Overlay, OverlayType, PlaybackMode, RewardStatus, TwitchApiResponse, TwitchAppAccessTokenResponse, TwitchCacheType, TwitchClip, TwitchClipResponse, TwitchReward, TwitchRewardResponse, TwitchUserResponse } from "@types";
 import { getAccessToken, getAccessTokenServer, getClipQueueByOverlayId, getModQueueByBroadcasterId, getOverlayBySecret, getOverlayPublic, getPlaylistRuntimeClipsForOwnerServer, getTwitchCache, getTwitchCacheBatch, getTwitchCacheEntry, getTwitchCacheStale, getTwitchCacheStaleBatch, setTwitchCache, setTwitchCacheBatch } from "@actions/database";
 import { getAccessTokenInternal } from "@/server/tokens";
-import { getBaseUrl, isPreview } from "@actions/utils";
+import { isPreview } from "@actions/utils";
+import { resolveEventSubCallbackUrl } from "@lib/baseUrl";
 import { isTitleBlocked } from "@/app/utils/regexFilter";
 import { dbPool } from "@/db/client";
 import { REWARD_NOT_FOUND } from "@lib/twitchErrors";
@@ -1506,12 +1507,7 @@ export async function subscribeToReward(userId: string, rewardId: string): Promi
 		return;
 	}
 
-	let eventsubCallback = process.env.TWITCH_EVENTSUB_URL;
-
-	if (await isPreview()) {
-		const baseUrl = await getBaseUrl();
-		eventsubCallback = new URL("/eventsub", baseUrl).toString();
-	}
+	const eventsubCallback = resolveEventSubCallbackUrl();
 
 	try {
 		await axios.post(
@@ -1636,12 +1632,7 @@ export async function subscribeToChat(overlayId: string, overlaySecret: string) 
 		return;
 	}
 
-	let eventsubCallback = process.env.TWITCH_EVENTSUB_URL;
-
-	if (await isPreview()) {
-		const baseUrl = await getBaseUrl();
-		eventsubCallback = new URL("/eventsub", baseUrl).toString();
-	}
+	const eventsubCallback = resolveEventSubCallbackUrl();
 
 	try {
 		await axios.post(
