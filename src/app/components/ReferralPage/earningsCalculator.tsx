@@ -8,9 +8,10 @@ import { BillingProduct } from "@types";
 import { creemProductSpec } from "@lib/creemCatalog";
 import { referralProgram } from "@lib/referralProgram";
 
-/** Subscriber counts on the slider. The last stop stands for a reach that gets custom terms. */
+/** Subscriber counts on the slider. One stop past the last count stands for a reach that gets custom terms. */
 export const referralSteps = [10, 25, 50, 100, 250, 500, 1000] as const;
 const customStep = referralSteps.length;
+const largestCount = referralSteps[referralSteps.length - 1];
 const numberFormat = new Intl.NumberFormat("en");
 
 /** Commission per year, in the product currency, for `count` subscribers on one billing cycle. */
@@ -28,48 +29,47 @@ type EarningsCalculatorProps = {
 export default function EarningsCalculator({ contactUrl }: EarningsCalculatorProps) {
 	const [step, setStep] = useState(3);
 	const isCustom = step >= customStep;
-	const count = isCustom ? referralSteps[referralSteps.length - 1] : referralSteps[step];
+	const count = isCustom ? largestCount : referralSteps[step];
 
 	return (
-		<Card variant='secondary' className='mx-auto max-w-3xl p-6 sm:p-8'>
-			<Slider minValue={0} maxValue={customStep} step={1} value={step} onChange={(value) => setStep(Array.isArray(value) ? value[0] : value)}>
-				<Label className='text-base font-semibold'>How many streamers do you bring in?</Label>
-				<Slider.Output className='tabular-nums text-muted'>{isCustom ? `More than ${numberFormat.format(count)}` : `${numberFormat.format(count)} on Pro`}</Slider.Output>
-				<Slider.Track className='mt-4'>
+		<Card className='p-6 shadow-2xl shadow-accent/10 sm:p-8'>
+			<div aria-hidden='true'>
+				<p className='text-sm text-muted'>Streamers you bring to Pro</p>
+				<p className='mt-1 text-5xl font-semibold tracking-tight tabular-nums'>{isCustom ? `${numberFormat.format(largestCount)}+` : numberFormat.format(count)}</p>
+			</div>
+			<Slider className='mt-6' minValue={0} maxValue={customStep} step={1} value={step} onChange={(value) => setStep(Array.isArray(value) ? value[0] : value)}>
+				<Label className='sr-only'>Streamers you bring to Pro</Label>
+				<Slider.Output className='sr-only'>{isCustom ? `More than ${numberFormat.format(largestCount)}` : numberFormat.format(count)}</Slider.Output>
+				<Slider.Track>
 					<Slider.Fill />
 					<Slider.Thumb />
 				</Slider.Track>
 			</Slider>
 			<div className='mt-2 flex justify-between text-xs tabular-nums text-muted' aria-hidden='true'>
 				<span>{referralSteps[0]}</span>
-				<span>{numberFormat.format(referralSteps[referralSteps.length - 1])}+</span>
+				<span>{numberFormat.format(largestCount)}+</span>
 			</div>
 
-			<div className='mt-8 border-t border-border pt-6' aria-live='polite'>
+			<div className='mt-8 rounded-2xl bg-accent/10 p-5 sm:p-6' aria-live='polite'>
 				{isCustom ? (
-					<div className='flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between'>
-						<div>
-							<p className='text-sm text-muted'>At this reach</p>
-							<p className='mt-1 text-4xl font-semibold tracking-tight'>Custom terms</p>
-							<p className='mt-2 max-w-md text-sm leading-relaxed text-muted'>If you can bring in more than {numberFormat.format(count)} streamers, let&apos;s agree on a commission that fits your reach.</p>
-						</div>
-						<Link href={contactUrl} target='_blank' rel='noopener noreferrer' className={buttonVariants({ variant: "primary", className: "gap-2 self-start sm:self-auto" })}>
+					<>
+						<p className='text-sm text-accent dark:text-violet-300'>At this reach</p>
+						<p className='mt-1 text-4xl font-semibold tracking-tight sm:text-5xl'>Custom terms</p>
+						<p className='mt-3 text-sm leading-relaxed text-muted'>Bringing in more than {numberFormat.format(largestCount)} streamers? Let&apos;s agree on a commission that fits your reach.</p>
+						<Link href={contactUrl} target='_blank' rel='noopener noreferrer' className={buttonVariants({ variant: "primary", className: "mt-5 gap-2" })}>
 							Reach out
 							<IconArrowRight size={18} aria-hidden='true' />
 						</Link>
-					</div>
+					</>
 				) : (
-					<div className='grid gap-6 sm:grid-cols-2'>
-						<div>
-							<p className='text-sm text-muted'>Per year on monthly Pro</p>
-							<p className='mt-1 text-4xl font-semibold tracking-tight tabular-nums'>{yearlyCommission("monthly", count)}</p>
-						</div>
-						<div>
-							<p className='text-sm text-muted'>Per year on yearly Pro</p>
-							<p className='mt-1 text-4xl font-semibold tracking-tight tabular-nums'>{yearlyCommission("yearly", count)}</p>
-						</div>
-						<p className='text-sm text-muted sm:col-span-2'>Every year they stay subscribed. There&apos;s no cap on how many streamers you bring in.</p>
-					</div>
+					<>
+						<p className='text-sm text-accent dark:text-violet-300'>You could earn</p>
+						<p className='mt-1 flex items-baseline gap-2'>
+							<span className='text-5xl font-semibold tracking-tight tabular-nums sm:text-6xl'>{yearlyCommission("monthly", count)}</span>
+							<span className='text-lg text-muted'>/ year</span>
+						</p>
+						<p className='mt-3 text-sm leading-relaxed text-muted'>With everyone on monthly Pro, every year they stay. On yearly Pro it&apos;s {yearlyCommission("yearly", count)}.</p>
+					</>
 				)}
 			</div>
 		</Card>

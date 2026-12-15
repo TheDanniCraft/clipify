@@ -1,27 +1,29 @@
 "use client";
 
-import { Accordion, Link } from "@heroui/react";
+import { Accordion, Card, Link } from "@heroui/react";
 import { buttonVariants } from "@heroui/styles";
-import { IconArrowRight, IconChevronDown } from "@tabler/icons-react";
+import { IconArrowRight, IconAward, IconCheck, IconChevronDown, IconDeviceGamepad2, IconHeartHandshake, IconHandClick } from "@tabler/icons-react";
 import Footer from "@components/footer";
 import BasicNavbar from "@components/LandingPage/basicNavbar";
 import faqs from "@components/ReferralPage/faqs";
-import EarningsCalculator, { yearlyCommission } from "@components/ReferralPage/earningsCalculator";
+import EarningsCalculator from "@components/ReferralPage/earningsCalculator";
 import { referralProgram } from "@lib/referralProgram";
 
 const { commissionPercent, cookieDays, joinUrl, contactUrl } = referralProgram;
 
+const facts = [`${commissionPercent}% of every payment`, `${cookieDays} day tracking`, "Paid out on the 1st and 15th", "No audience minimum"];
+
 const steps = [
-	{ title: "Join through Creem", text: "Sign up in the Creem affiliate portal. Creem handles payments for Clipify and gives you your personal link right away." },
-	{ title: "Share your link", text: "Put it in your stream panels, a chat command, your videos or anywhere you talk about your setup." },
-	{ title: "Get paid", text: `Earn ${commissionPercent}% of every payment your referrals make for Clipify Pro, ${yearlyCommission("yearly", 1)} a year for each yearly plan. Creem pays out on the 1st and 15th.` },
+	{ before: "Join through Creem and get your ", highlight: "personal link", after: " right away." },
+	{ before: "Share it in your panels, a chat command or your videos, ", highlight: "wherever you talk about your setup", after: "." },
+	{ before: "Earn ", highlight: `${commissionPercent}% of every payment`, after: " your referrals make, for as long as they stay subscribed." },
 ];
 
-const details = [
-	{ title: "Open to everyone", text: "You don't need a big audience. If you use Clipify and like it, you can recommend it." },
-	{ title: `${cookieDays} day tracking`, text: `If someone subscribes within ${cookieDays} days of clicking your link, the sale counts for you.` },
-	{ title: "Live stats", text: "See clicks, sales and earnings in the Creem affiliate portal." },
-	{ title: "Payouts by bank or crypto", text: "Creem pays out twice a month, by bank transfer or crypto." },
+const eventIdeas = [
+	{ icon: IconDeviceGamepad2, title: "Esports tournaments", text: "Highlights between matches and a recap for the finale." },
+	{ icon: IconAward, title: "Community awards", text: "Let chat vote for the clip of the year." },
+	{ icon: IconHeartHandshake, title: "Charity streams", text: "Replay the best moments while the total climbs." },
+	{ icon: IconHandClick, title: "Your idea", text: "Tell us what your event needs and we'll build it with you." },
 ];
 
 export default function ReferralProgramPage() {
@@ -30,98 +32,104 @@ export default function ReferralProgramPage() {
 			<main id='referral-program'>
 				<div className='bg-background text-foreground'>
 					<BasicNavbar classNames={{ wrapper: "max-w-7xl" }} />
-					<section className='mx-auto max-w-7xl px-6 pb-12 pt-12 sm:px-8 sm:pt-20' aria-labelledby='hero-heading'>
-						<div className='mx-auto max-w-3xl text-center'>
+					<section className='mx-auto grid max-w-7xl items-center gap-12 px-6 pb-16 pt-12 sm:px-8 sm:pt-20 lg:grid-cols-[1.1fr_0.9fr] lg:gap-16 lg:pb-24' aria-labelledby='hero-heading'>
+						<div>
 							<p className='mb-5 text-sm font-medium text-accent dark:text-violet-300'>Clipify referral program</p>
-							<h1 id='hero-heading' className='text-[clamp(2.5rem,6vw,5rem)] font-semibold leading-[1.04] tracking-tight'>
+							<h1 id='hero-heading' className='text-[clamp(2.5rem,5.5vw,4.5rem)] font-semibold leading-[1.04] tracking-tight'>
 								Recommend Clipify.
 								<br />
 								<span className='text-accent dark:text-violet-300'>Earn on every payment.</span>
 							</h1>
-							<p className='mx-auto mt-6 max-w-xl text-lg leading-relaxed text-muted'>Share Clipify with other streamers and get {commissionPercent}% of every payment they make for Clipify Pro, for as long as they stay subscribed. No cap.</p>
-							<div className='mt-7 flex flex-wrap justify-center gap-3'>
+							<p className='mt-6 max-w-lg text-lg leading-relaxed text-muted'>Share Clipify with other streamers and get a cut of what they pay for Pro, for as long as they stay subscribed. No cap on how many you bring in.</p>
+							<div className='mt-7 flex flex-wrap gap-3'>
 								<Link href={joinUrl} target='_blank' rel='noopener noreferrer' className={buttonVariants({ variant: "primary", size: "lg", className: "gap-2" })}>
 									Join the program
 									<IconArrowRight size={18} aria-hidden='true' />
 								</Link>
-								<Link href='#how-it-works' className={buttonVariants({ variant: "secondary", size: "lg" })}>
-									See how it works
+								<Link href='#partners' className={buttonVariants({ variant: "secondary", size: "lg" })}>
+									Partner with us
 								</Link>
 							</div>
-							<p className='mt-4 text-sm text-muted'>Free to join. Paid out twice a month.</p>
+							<ul className='mt-8 grid max-w-lg grid-cols-1 gap-x-6 gap-y-2 text-sm text-muted sm:grid-cols-2'>
+								{facts.map((fact) => (
+									<li key={fact} className='flex items-center gap-2'>
+										<IconCheck size={16} className='shrink-0 text-accent dark:text-violet-300' aria-hidden='true' />
+										{fact}
+									</li>
+								))}
+							</ul>
 						</div>
-
-						<div className='mt-14'>
-							<EarningsCalculator contactUrl={contactUrl} />
-						</div>
+						<EarningsCalculator contactUrl={contactUrl} />
 					</section>
 				</div>
 
 				<div className='bg-background'>
-					<section id='how-it-works' aria-labelledby='how-heading' className='mx-auto max-w-7xl scroll-mt-20 border-t border-border px-6 py-14 sm:px-8 sm:py-20'>
-						<div className='grid gap-8 lg:grid-cols-[1fr_2fr] lg:gap-16'>
-							<h2 id='how-heading' className='max-w-xs text-3xl font-semibold tracking-tight'>
+					<section aria-labelledby='how-heading' className='mx-auto max-w-7xl border-t border-border px-6 py-16 sm:px-8 sm:py-24'>
+						<div className='mb-10 max-w-xl'>
+							<p className='mb-3 text-sm text-accent dark:text-violet-300'>How it works</p>
+							<h2 id='how-heading' className='text-3xl font-semibold tracking-tight sm:text-4xl'>
 								From your link to your payout.
 							</h2>
-							<ol className='grid gap-8 sm:grid-cols-3'>
-								{steps.map((step, i) => (
-									<li key={step.title}>
-										<p className='mb-4 text-sm tabular-nums text-accent dark:text-violet-300'>0{i + 1}</p>
-										<h3 className='font-semibold'>{step.title}</h3>
-										<p className='mt-2 text-sm leading-relaxed text-muted'>{step.text}</p>
-									</li>
-								))}
-							</ol>
 						</div>
+						<ol className='grid gap-4 md:grid-cols-3'>
+							{steps.map((step, i) => (
+								<li key={step.highlight}>
+									<Card className='h-full p-6 sm:p-8'>
+										<p className='text-sm tabular-nums text-muted'>Step {i + 1}</p>
+										<p className='mt-6 text-xl font-medium leading-snug tracking-tight'>
+											{step.before}
+											<span className='text-accent dark:text-violet-300'>{step.highlight}</span>
+											{step.after}
+										</p>
+									</Card>
+								</li>
+							))}
+						</ol>
 					</section>
 
-					<section aria-labelledby='details-heading' className='border-y border-border'>
-						<div className='mx-auto max-w-7xl px-6 py-16 sm:px-8 sm:py-24'>
-							<div className='mb-10 max-w-xl'>
-								<p className='mb-3 text-sm text-accent dark:text-violet-300'>The details</p>
-								<h2 id='details-heading' className='text-3xl font-semibold tracking-tight sm:text-4xl'>
-									Simple terms.
-									<br />
-									No audience minimum.
-								</h2>
-							</div>
-							<div className='grid gap-8 sm:grid-cols-2 lg:grid-cols-4'>
-								{details.map((item) => (
-									<div key={item.title} className='border-t border-border pt-6'>
-										<h3 className='font-semibold'>{item.title}</h3>
-										<p className='mt-2 text-sm leading-relaxed text-muted'>{item.text}</p>
-									</div>
-								))}
-							</div>
-						</div>
-					</section>
-
-					<section aria-labelledby='bigger-heading' className='mx-auto grid max-w-7xl gap-12 px-6 py-16 sm:px-8 sm:py-24 lg:grid-cols-2 lg:gap-16'>
-						<div>
-							<p className='mb-3 text-sm text-accent dark:text-violet-300'>Bigger reach</p>
-							<h2 id='bigger-heading' className='text-3xl font-semibold tracking-tight sm:text-4xl'>
-								Bringing a big audience?
-								<br />
-								Let&apos;s talk terms.
+					<section id='partners' aria-labelledby='partners-heading' className='mx-auto max-w-7xl scroll-mt-20 border-t border-border px-6 py-16 sm:px-8 sm:py-24'>
+						<div className='mb-10 max-w-2xl'>
+							<p className='mb-3 text-sm text-accent dark:text-violet-300'>Beyond the link</p>
+							<h2 id='partners-heading' className='text-3xl font-semibold tracking-tight sm:text-4xl'>
+								Thinking bigger? Let&apos;s work together.
 							</h2>
-							<p className='mt-5 text-lg leading-relaxed text-muted'>If you run a network, a community or a channel that reaches a lot of streamers, we can agree on custom affiliate terms with a higher commission.</p>
-							<Link href={contactUrl} target='_blank' rel='noopener noreferrer' className='mt-6 gap-2 font-medium'>
-								Ask about custom terms
-								<IconArrowRight size={18} aria-hidden='true' />
-							</Link>
 						</div>
-						<div className='border-t border-border pt-12 lg:border-l lg:border-t-0 lg:pl-16 lg:pt-0'>
-							<p className='mb-3 text-sm text-accent dark:text-violet-300'>Partnerships</p>
-							<h2 id='partner-heading' className='text-3xl font-semibold tracking-tight sm:text-4xl'>
-								Running an event?
-								<br />
-								Let&apos;s build something.
-							</h2>
-							<p className='mt-5 text-lg leading-relaxed text-muted'>Esports tournaments, community awards, charity streams: we build Clipify features right into your event, like custom clip voting or a highlight show for the finale.</p>
-							<Link href={contactUrl} target='_blank' rel='noopener noreferrer' className='mt-6 gap-2 font-medium'>
-								Work with us
-								<IconArrowRight size={18} aria-hidden='true' />
-							</Link>
+						<div className='grid gap-4 lg:grid-cols-[0.8fr_1.2fr]'>
+							<Card className='flex flex-col p-6 sm:p-8'>
+								<p className='text-sm text-muted'>For networks and big communities</p>
+								<h3 className='mt-3 text-2xl font-semibold tracking-tight'>Custom affiliate terms</h3>
+								<p className='mt-3 leading-relaxed text-muted'>If you reach a lot of streamers, we&apos;ll agree on a higher commission that fits your audience.</p>
+								<div className='my-8 flex flex-1 flex-col justify-center rounded-2xl bg-accent/10 p-6'>
+									<p className='text-5xl font-semibold tracking-tight text-accent tabular-nums dark:text-violet-300'>1,000+</p>
+									<p className='mt-2 text-sm text-muted'>streamers you can reach? Your rate, your terms.</p>
+								</div>
+								<Link href={contactUrl} target='_blank' rel='noopener noreferrer' className={buttonVariants({ variant: "secondary", className: "gap-2 self-start" })}>
+									Ask about custom terms
+									<IconArrowRight size={18} aria-hidden='true' />
+								</Link>
+							</Card>
+							<Card className='p-6 sm:p-8'>
+								<p className='text-sm text-muted'>For events</p>
+								<h3 className='mt-3 text-2xl font-semibold tracking-tight'>We build Clipify into your event</h3>
+								<p className='mt-3 leading-relaxed text-muted'>Custom clip voting, a highlight show for the finale or something nobody has done yet.</p>
+								<ul className='mt-6 grid gap-x-6 gap-y-5 sm:grid-cols-2'>
+									{eventIdeas.map((idea) => (
+										<li key={idea.title} className='flex gap-3'>
+											<span className='flex size-9 shrink-0 items-center justify-center rounded-xl bg-accent/10 text-accent dark:text-violet-300'>
+												<idea.icon size={18} aria-hidden='true' />
+											</span>
+											<div>
+												<p className='font-medium'>{idea.title}</p>
+												<p className='mt-1 text-sm leading-relaxed text-muted'>{idea.text}</p>
+											</div>
+										</li>
+									))}
+								</ul>
+								<Link href={contactUrl} target='_blank' rel='noopener noreferrer' className={buttonVariants({ variant: "primary", className: "mt-8 gap-2 self-start" })}>
+									Pitch your event
+									<IconArrowRight size={18} aria-hidden='true' />
+								</Link>
+							</Card>
 						</div>
 					</section>
 
