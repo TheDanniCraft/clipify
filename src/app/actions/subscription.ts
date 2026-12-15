@@ -24,7 +24,7 @@ import type { DeletionChoice } from "@/server/account-lifecycle/service";
 import { ACCOUNT_DATA_EXPORT_TTL_MS, createAccountDataExportToken } from "@/auth/account-data-export-token";
 import { sendAccountDataExport } from "@/auth/transactional-mail";
 import { withSensitiveActionResult } from "@/auth/recent-auth";
-import { cancelCreemSubscription, createCreemCheckout, getCreemPortalLink } from "@/server/creem/client";
+import { cancelCreemSubscription, createCreemCheckout, getCreemPortalLink, resumeCreemSubscription } from "@/server/creem/client";
 import { resolveCreemDisplayPrices, resolveCreemProduct } from "@/server/creem/catalog";
 import { usesCreemCheckout } from "@/server/billing-migration/settings";
 import { isMigratingStripeSubscription } from "@/server/billing-migration/service";
@@ -187,7 +187,9 @@ export async function getBillingOverview(): Promise<BillingOverview> {
 	// During the migration overlap a user can hold a cancelling Stripe row and a Creem row; the Creem row is the one that continues.
 	const activeRows = rows.filter(({ subscription, item }) => item?.productKey === BillingProduct.Pro && ["active", "trialing", "past_due", "unpaid"].includes(subscription.status)).sort((left, right) => (left.subscription.provider === right.subscription.provider ? 0 : left.subscription.provider === "creem" ? -1 : 1));
 	const subscription = activeRows[0]?.subscription;
-	const products: BillingOverview["products"] = activeRows.flatMap(({ item, subscription: rowSubscription }) =>
+	// One entry per product: the ending Stripe row would otherwise make the Creem subscription look cancelled.
+	const currentRows = activeRows.filter(({ item }, index) => activeRows.findIndex((row) => row.item?.productKey === item?.productKey) === index);
+	const products: BillingOverview["products"] = currentRows.flatMap(({ item, subscription: rowSubscription }) =>
 		item ? [{ key: item.productKey, label: BILLING_PRODUCT_INFO[item.productKey]?.label ?? item.productKey, active: true, billingInterval: item.billingInterval === "year" ? ("yearly" as const) : ("monthly" as const), unitAmount: item.unitAmount, currency: item.currency.toUpperCase(), currentPeriodEnd: rowSubscription.currentPeriodEnd?.toISOString() ?? null, cancelAtPeriodEnd: Boolean(rowSubscription.cancelAtPeriodEnd), source: "billing" as const, grantSource: null }] : [],
 	);
 	const entitlements = await resolveUserEntitlements(authUser);
@@ -243,9 +245,9 @@ export async function scheduleProductCancellation(product: BillingProduct, cance
 	// Turning Stripe renewal back on would undo a finished move to Creem.
 	if (!cancel && match.subscription.provider === "stripe" && (await isMigratingStripeSubscription(match.subscription.id))) return { success: false, error: "This subscription moved to the new payment provider.", code: "MIGRATED" as const };
 	if (match.subscription.provider === "creem") {
-		if (!cancel) return { success: false, error: "Resume your subscription in the billing portal.", code: "MANAGE_IN_PORTAL" as const };
-		if (usesE2EBillingAdapter()) await db.update(billingSubscriptionsTable).set({ cancelAtPeriodEnd: true, updatedAt: new Date() }).where(eq(billingSubscriptionsTable.id, match.subscription.id));
-		else await cancelCreemSubscription(match.subscription.id, "scheduled");
+		if (usesE2EBillingAdapter()) await db.update(billingSubscriptionsTable).set({ cancelAtPeriodEnd: cancel, updatedAt: new Date() }).where(eq(billingSubscriptionsTable.id, match.subscription.id));
+		else if (cancel) await cancelCreemSubscription(match.subscription.id, "scheduled");
+		else await resumeCreemSubscription(match.subscription.id);
 		return { success: true };
 	}
 	if (usesE2EBillingAdapter()) {

@@ -64,6 +64,11 @@ export async function cancelCreemSubscription(subscriptionId: string, mode: "imm
 	return getCreem().subscriptions.cancel({ id: subscriptionId, cancelSubscriptionRequestEntity: { mode, ...(mode === "scheduled" ? { onExecute: "cancel" as const } : {}) } });
 }
 
+/** Turns renewal back on for a subscription that is set to cancel. */
+export async function resumeCreemSubscription(subscriptionId: string) {
+	return getCreem().subscriptions.resume({ id: subscriptionId });
+}
+
 export async function getCreemPortalLink(customerId: string) {
 	const links = await getCreem().customers.generateBillingLinks({ customerId });
 	return links.customerPortalLink;

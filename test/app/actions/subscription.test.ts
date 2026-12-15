@@ -49,6 +49,7 @@ const creemRows = jest.fn((): unknown[] => []);
 const selectBuilder: Record<string, unknown> = {};
 for (const method of ["from", "innerJoin", "leftJoin", "where", "orderBy"]) selectBuilder[method] = () => selectBuilder;
 selectBuilder.limit = () => Promise.resolve(creemRows());
+selectBuilder.execute = () => Promise.resolve(creemRows());
 selectBuilder.then = (resolve: (value: unknown) => unknown, reject: (reason: unknown) => unknown) => Promise.resolve(creemRows()).then(resolve, reject);
 const db = {
 	update: jest.fn(() => updateBuilder),
@@ -56,10 +57,10 @@ const db = {
 };
 const usesCreemCheckout = jest.fn().mockResolvedValue(false);
 const isMigratingStripeSubscription = jest.fn().mockResolvedValue(false);
-const creemClient = { cancelCreemSubscription: jest.fn(), createCreemCheckout: jest.fn(), getCreemPortalLink: jest.fn() };
+const creemClient = { cancelCreemSubscription: jest.fn(), resumeCreemSubscription: jest.fn(), createCreemCheckout: jest.fn(), getCreemPortalLink: jest.fn() };
 jest.mock("@/server/billing-migration/settings", () => ({ usesCreemCheckout: (...args: unknown[]) => usesCreemCheckout(...args) }));
 jest.mock("@/server/billing-migration/service", () => ({ isMigratingStripeSubscription: (...args: unknown[]) => isMigratingStripeSubscription(...args) }));
-jest.mock("@/server/creem/client", () => ({ cancelCreemSubscription: (...args: unknown[]) => creemClient.cancelCreemSubscription(...args), createCreemCheckout: (...args: unknown[]) => creemClient.createCreemCheckout(...args), getCreemPortalLink: (...args: unknown[]) => creemClient.getCreemPortalLink(...args) }));
+jest.mock("@/server/creem/client", () => ({ cancelCreemSubscription: (...args: unknown[]) => creemClient.cancelCreemSubscription(...args), resumeCreemSubscription: (...args: unknown[]) => creemClient.resumeCreemSubscription(...args), createCreemCheckout: (...args: unknown[]) => creemClient.createCreemCheckout(...args), getCreemPortalLink: (...args: unknown[]) => creemClient.getCreemPortalLink(...args) }));
 jest.mock("@/server/creem/catalog", () => ({ resolveCreemDisplayPrices: jest.fn(), resolveCreemProduct: jest.fn() }));
 
 jest.mock("stripe", () => ({
@@ -309,6 +310,37 @@ describe("actions/subscription", () => {
 			expect(promotionCodesList).not.toHaveBeenCalled();
 			expect(checkoutCreate).toHaveBeenCalledWith(expect.objectContaining({ allow_promotion_codes: true }));
 		}
+	});
+
+	describe("during the overlap after moving to Creem", () => {
+		const periodEnd = new Date("2027-02-07T00:00:00.000Z");
+		const row = (provider: "stripe" | "creem", cancelAtPeriodEnd: boolean) => ({
+			subscription: { id: `sub_${provider}`, provider, status: "active", cancelAtPeriodEnd, currentPeriodEnd: periodEnd },
+			item: { productKey: "pro", billingInterval: "month", unitAmount: 299, currency: "eur" },
+		});
+
+		beforeEach(() => {
+			creemRows.mockReturnValue([row("stripe", true), row("creem", false)]);
+			creemClient.cancelCreemSubscription.mockReset();
+			creemClient.resumeCreemSubscription.mockReset();
+		});
+		afterEach(() => creemRows.mockReset().mockReturnValue([]));
+
+		it("shows Pro once, as the continuing Creem subscription", async () => {
+			const { getBillingOverview } = await loadSubscription();
+			const overview = await getBillingOverview();
+			expect(overview.provider).toBe("creem");
+			expect(overview.products).toEqual([expect.objectContaining({ key: "pro", cancelAtPeriodEnd: false })]);
+		});
+
+		it("cancels and resumes the Creem subscription, never the old Stripe one", async () => {
+			const { scheduleProductCancellation } = await loadSubscription();
+			await expect(scheduleProductCancellation("pro" as never, true)).resolves.toEqual({ success: true });
+			expect(creemClient.cancelCreemSubscription).toHaveBeenCalledWith("sub_creem", "scheduled");
+			await expect(scheduleProductCancellation("pro" as never, false)).resolves.toEqual({ success: true });
+			expect(creemClient.resumeCreemSubscription).toHaveBeenCalledWith("sub_creem");
+			expect(subscriptionsUpdate).not.toHaveBeenCalled();
+		});
 	});
 
 	describe("Creem checkout for a new subscriber", () => {

@@ -269,8 +269,18 @@ export default function BillingPanel({ user }: { user: AuthenticatedUser }) {
 								else if (link && typeof link === "object") addToast({ title: "Could not open checkout", description: link.error, color: "danger" });
 								return;
 							}
-							for (const product of actualRemovals) await scheduleProductCancellation(product.key, true);
-							for (const product of reactivations) await scheduleProductCancellation(product.key, false);
+							try {
+								for (const { key, cancel } of [...actualRemovals.map(({ key }) => ({ key, cancel: true })), ...reactivations.map(({ key }) => ({ key, cancel: false }))]) {
+									const result = await scheduleProductCancellation(key, cancel);
+									if (!result.success) {
+										addToast({ title: "Could not save changes", description: result.error, color: "danger" });
+										return;
+									}
+								}
+							} catch {
+								addToast({ title: "Could not save changes", description: "Your subscription wasn't changed. Please try again.", color: "danger" });
+								return;
+							}
 							setOverview((previous) => (previous ? { ...previous, cancelAtPeriodEnd: false, products: previous.products.map((product) => (actualRemovals.some((option) => option.key === product.key) ? { ...product, cancelAtPeriodEnd: true } : reactivations.some((option) => option.key === product.key) ? { ...product, cancelAtPeriodEnd: false } : product)) } : previous));
 							setSelectedProducts((previous) => {
 								const next = new Map(previous);
