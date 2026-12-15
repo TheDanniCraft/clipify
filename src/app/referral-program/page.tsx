@@ -6,21 +6,15 @@ import { IconArrowRight, IconChevronDown } from "@tabler/icons-react";
 import Footer from "@components/footer";
 import BasicNavbar from "@components/LandingPage/basicNavbar";
 import faqs from "@components/ReferralPage/faqs";
-import { BillingProduct } from "@types";
-import { creemProductSpec } from "@lib/creemCatalog";
+import EarningsCalculator, { yearlyCommission } from "@components/ReferralPage/earningsCalculator";
 import { referralProgram } from "@lib/referralProgram";
 
-const { commissionPercent, cookieDays, joinUrl } = referralProgram;
-
-function formatCommission(cycle: "monthly" | "yearly", multiplier = 1) {
-	const spec = creemProductSpec(BillingProduct.Pro, cycle);
-	return new Intl.NumberFormat("en", { style: "currency", currency: spec.currency }).format((spec.price * commissionPercent * multiplier) / 100 / 100);
-}
+const { commissionPercent, cookieDays, joinUrl, contactUrl } = referralProgram;
 
 const steps = [
 	{ title: "Join through Creem", text: "Sign up in the Creem affiliate portal. Creem handles payments for Clipify and gives you your personal link right away." },
 	{ title: "Share your link", text: "Put it in your stream panels, a chat command, your videos or anywhere you talk about your setup." },
-	{ title: "Get paid", text: `Earn ${commissionPercent}% of every payment your referrals make for Clipify Pro. Creem pays out on the 1st and 15th.` },
+	{ title: "Get paid", text: `Earn ${commissionPercent}% of every payment your referrals make for Clipify Pro, ${yearlyCommission("yearly", 1)} a year for each yearly plan. Creem pays out on the 1st and 15th.` },
 ];
 
 const details = [
@@ -31,17 +25,6 @@ const details = [
 ];
 
 export default function ReferralProgramPage() {
-	const monthly = formatCommission("monthly");
-	const yearly = formatCommission("yearly");
-	const tenMonthly = formatCommission("monthly", 10 * 12);
-
-	const stats = [
-		{ label: "Per monthly subscriber", value: monthly, note: "every month" },
-		{ label: "Per yearly subscriber", value: yearly, note: "every year" },
-		{ label: "Commission", value: `${commissionPercent}%`, note: "on every payment" },
-		{ label: "Tracking", value: `${cookieDays} days`, note: "after the first click" },
-	];
-
 	return (
 		<>
 			<main id='referral-program'>
@@ -55,9 +38,7 @@ export default function ReferralProgramPage() {
 								<br />
 								<span className='text-accent dark:text-violet-300'>Earn on every payment.</span>
 							</h1>
-							<p className='mx-auto mt-6 max-w-xl text-lg leading-relaxed text-muted'>
-								Share Clipify with other streamers and get {commissionPercent}% of what they pay for Clipify Pro. That&apos;s {monthly} every month per subscriber, or {yearly} for every yearly plan.
-							</p>
+							<p className='mx-auto mt-6 max-w-xl text-lg leading-relaxed text-muted'>Share Clipify with other streamers and get {commissionPercent}% of every payment they make for Clipify Pro, for as long as they stay subscribed. No cap.</p>
 							<div className='mt-7 flex flex-wrap justify-center gap-3'>
 								<Link href={joinUrl} target='_blank' rel='noopener noreferrer' className={buttonVariants({ variant: "primary", size: "lg", className: "gap-2" })}>
 									Join the program
@@ -70,18 +51,9 @@ export default function ReferralProgramPage() {
 							<p className='mt-4 text-sm text-muted'>Free to join. Paid out twice a month.</p>
 						</div>
 
-						<dl className='mx-auto mt-14 grid max-w-5xl grid-cols-2 gap-px overflow-hidden rounded-2xl border border-border bg-border lg:grid-cols-4'>
-							{stats.map((stat) => (
-								<div key={stat.label} className='bg-background p-5 sm:p-6'>
-									<dt className='text-sm text-muted'>{stat.label}</dt>
-									<dd className='mt-2 text-3xl font-semibold tracking-tight tabular-nums'>{stat.value}</dd>
-									<dd className='mt-1 text-sm text-muted'>{stat.note}</dd>
-								</div>
-							))}
-						</dl>
-						<p className='mx-auto mt-6 max-w-5xl text-sm text-muted'>
-							Bring in 10 streamers on monthly Pro and that&apos;s about <span className='font-medium text-foreground'>{tenMonthly}</span> a year for you.
-						</p>
+						<div className='mt-14'>
+							<EarningsCalculator contactUrl={contactUrl} />
+						</div>
 					</section>
 				</div>
 
@@ -124,7 +96,36 @@ export default function ReferralProgramPage() {
 						</div>
 					</section>
 
-					<section id='faq' aria-labelledby='faq-heading' className='scroll-mt-20'>
+					<section aria-labelledby='bigger-heading' className='mx-auto grid max-w-7xl gap-12 px-6 py-16 sm:px-8 sm:py-24 lg:grid-cols-2 lg:gap-16'>
+						<div>
+							<p className='mb-3 text-sm text-accent dark:text-violet-300'>Bigger reach</p>
+							<h2 id='bigger-heading' className='text-3xl font-semibold tracking-tight sm:text-4xl'>
+								Bringing a big audience?
+								<br />
+								Let&apos;s talk terms.
+							</h2>
+							<p className='mt-5 text-lg leading-relaxed text-muted'>If you run a network, a community or a channel that reaches a lot of streamers, we can agree on custom affiliate terms with a higher commission.</p>
+							<Link href={contactUrl} target='_blank' rel='noopener noreferrer' className='mt-6 gap-2 font-medium'>
+								Ask about custom terms
+								<IconArrowRight size={18} aria-hidden='true' />
+							</Link>
+						</div>
+						<div className='border-t border-border pt-12 lg:border-l lg:border-t-0 lg:pl-16 lg:pt-0'>
+							<p className='mb-3 text-sm text-accent dark:text-violet-300'>Partnerships</p>
+							<h2 id='partner-heading' className='text-3xl font-semibold tracking-tight sm:text-4xl'>
+								Running an event?
+								<br />
+								Let&apos;s build something.
+							</h2>
+							<p className='mt-5 text-lg leading-relaxed text-muted'>Esports tournaments, community awards, charity streams: we build Clipify features right into your event, like custom clip voting or a highlight show for the finale.</p>
+							<Link href={contactUrl} target='_blank' rel='noopener noreferrer' className='mt-6 gap-2 font-medium'>
+								Work with us
+								<IconArrowRight size={18} aria-hidden='true' />
+							</Link>
+						</div>
+					</section>
+
+					<section id='faq' aria-labelledby='faq-heading' className='scroll-mt-20 border-t border-border'>
 						<div className='mx-auto grid max-w-7xl gap-8 px-6 py-16 sm:px-8 sm:py-24 lg:grid-cols-[0.7fr_1fr] lg:gap-20'>
 							<div>
 								<p className='mb-3 text-xs font-semibold uppercase tracking-[0.16em] text-accent dark:text-violet-300'>Before you join</p>

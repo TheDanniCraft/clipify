@@ -9,4 +9,6 @@ export const referralProgram = {
 	/** The program's public join page in Creem's Affiliate Hub. */
 	joinUrl: "https://affiliates.creem.io/join/clipify",
 	payoutMinimum: "€50",
+	/** Where affiliates with a big reach and event partners get in touch. */
+	contactUrl: "https://help.clipify.us/hc/clipify/articles/1756597294-collaborations",
 } as const;
