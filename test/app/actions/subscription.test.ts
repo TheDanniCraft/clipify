@@ -311,6 +311,50 @@ describe("actions/subscription", () => {
 		}
 	});
 
+	describe("Creem checkout for a new subscriber", () => {
+		const creemError = (statusCode: number) => Object.assign(new Error("Creem rejected the checkout"), { statusCode });
+
+		beforeEach(() => {
+			usesCreemCheckout.mockResolvedValueOnce(true);
+			creemClient.createCreemCheckout.mockReset().mockResolvedValue({ id: "ch_1", checkoutUrl: "https://creem.test/ch_1" });
+			cookies.mockResolvedValue({ get: () => ({ value: " summer25 " }) });
+		});
+
+		async function checkout(cycle: "monthly" | "yearly") {
+			const { generatePaymentLink } = await loadSubscription();
+			const { resolveCreemProduct } = await import("@/server/creem/catalog");
+			jest.mocked(resolveCreemProduct).mockImplementation(async (_product, billingCycle) => ({ productId: `prod_${billingCycle}` }) as never);
+			return generatePaymentLink(cycle, "/dashboard/settings", "pricing_page");
+		}
+
+		it.each(["monthly", "yearly"] as const)("opens the %s plan for the signed-in user with the saved offer", async (cycle) => {
+			await expect(checkout(cycle)).resolves.toBe("https://creem.test/ch_1");
+			expect(creemClient.createCreemCheckout).toHaveBeenCalledTimes(1);
+			expect(creemClient.createCreemCheckout).toHaveBeenCalledWith(expect.objectContaining({ productId: `prod_${cycle}`, email: "alice@example.com", discountCode: "SUMMER25", successUrl: "https://clipify.us/dashboard/settings", metadata: expect.objectContaining({ userId: "user-1", billingCycle: cycle }) }));
+			expect(checkoutCreate).not.toHaveBeenCalled();
+		});
+
+		it.each([400, 404])("continues at the normal price when Creem rejects the offer with %s", async (statusCode) => {
+			creemClient.createCreemCheckout.mockRejectedValueOnce(creemError(statusCode));
+			await expect(checkout("monthly")).resolves.toBe("https://creem.test/ch_1");
+			expect(creemClient.createCreemCheckout).toHaveBeenCalledTimes(2);
+			expect(creemClient.createCreemCheckout.mock.calls[1][0]).not.toHaveProperty("discountCode");
+		});
+
+		it("does not retry when Creem itself is down", async () => {
+			creemClient.createCreemCheckout.mockRejectedValueOnce(creemError(503));
+			await expect(checkout("monthly")).rejects.toThrow("Creem rejected the checkout");
+			expect(creemClient.createCreemCheckout).toHaveBeenCalledTimes(1);
+		});
+
+		it("does not retry a rejected checkout that had no offer", async () => {
+			cookies.mockResolvedValue({ get: () => undefined });
+			creemClient.createCreemCheckout.mockRejectedValueOnce(creemError(400));
+			await expect(checkout("monthly")).rejects.toThrow("Creem rejected the checkout");
+			expect(creemClient.createCreemCheckout).toHaveBeenCalledTimes(1);
+		});
+	});
+
 	it("retries checkout without promo discount when code is not redeemable", async () => {
 		validateAuth.mockResolvedValue({
 			id: "user-1",

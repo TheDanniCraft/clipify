@@ -475,13 +475,19 @@ async function generateCreemCheckout(authUser: { id: string; email: string }, cy
 	const requestId = `checkout_${authUser.id}_${Date.now()}`;
 	if (usesE2EBillingAdapter()) return successUrl.toString();
 	const product = await resolveCreemProduct(BillingProduct.Pro, cycle);
-	const checkout = await createCreemCheckout({
+	const input = {
 		productId: product.productId,
 		requestId,
 		email: authUser.email,
 		successUrl: successUrl.toString(),
 		metadata: { userId: authUser.id, source: source ?? "upgrade_modal", billingCycle: cycle, products: BillingProduct.Pro, ...(analyticsFeature ? { analyticsFeature } : {}) },
-		...(offerCode && /^[A-Z0-9]+$/.test(offerCode) ? { discountCode: offerCode } : {}),
+	};
+	const discountCode = offerCode && /^[A-Z0-9]+$/.test(offerCode) ? offerCode : undefined;
+	const checkout = await createCreemCheckout({ ...input, ...(discountCode ? { discountCode } : {}) }).catch((error: unknown) => {
+		// Creem rejects the whole checkout when a code is unknown (404), expired or for the other plan (400). A stale offer must not stop a purchase.
+		const status = (error as { statusCode?: number } | null)?.statusCode;
+		if (!discountCode || (status !== 400 && status !== 404)) throw error;
+		return createCreemCheckout(input);
 	});
 	await recordProductOutcome({ outcome: "checkout_created", creatorId: authUser.id, key: checkout.id, metadata: { cycle, source: source ?? "upgrade_modal", ...(analyticsFeature ? { feature: analyticsFeature } : {}) } });
 	return checkout.checkoutUrl ?? null;
