@@ -10,6 +10,13 @@ export type WebhookClaim = { status: "claimed"; processingStartedAt: Date } | { 
 
 const WEBHOOK_PROCESSING_LEASE_MS = 5 * 60 * 1000;
 
+/**
+ * How old a signed Stripe or Creem webhook may be. Payload Bay accepts an event at once and holds it for up to a day
+ * while no deployment is reachable, and it keeps the original signature, so the providers' 5 minute default would reject
+ * every event that waited. Replays stay harmless because each event ID is processed only once.
+ */
+export const WEBHOOK_SIGNATURE_TOLERANCE_SECONDS = 3 * 24 * 60 * 60;
+
 /** Stripe and Creem event IDs share a format, so Creem events are stored under their own prefix. */
 function storedEventId(provider: BillingProvider, id: string) {
 	return provider === "stripe" ? id : `${provider}:${id}`;

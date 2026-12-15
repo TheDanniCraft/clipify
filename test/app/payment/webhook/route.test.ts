@@ -80,6 +80,21 @@ describe("app/payment/webhook route", () => {
 		expect(response.status).toBe(400);
 	});
 
+	it("accepts a signed event that Payload Bay delivers hours later, and rejects one older than three days", async () => {
+		const { default: Stripe } = await import("stripe");
+		const webhooks = new Stripe("sk_test_signature_window").webhooks;
+		const payload = JSON.stringify({ id: "evt_late", object: "event", type: "customer.created", data: { object: {} } });
+		const signedAt = (ageSeconds: number) => webhooks.generateTestHeaderString({ payload, secret: "whsec_test", timestamp: Math.floor(Date.now() / 1000) - ageSeconds });
+		getStripe.mockResolvedValue({ webhooks });
+		const { POST } = await loadRoute();
+
+		headersMock.mockResolvedValue({ get: () => signedAt(6 * 60 * 60) });
+		expect((await POST(new Request("http://localhost/payment/webhook", { method: "POST", body: payload }))).status).toBe(200);
+
+		headersMock.mockResolvedValue({ get: () => signedAt(4 * 24 * 60 * 60) });
+		expect((await POST(new Request("http://localhost/payment/webhook", { method: "POST", body: payload }))).status).toBe(400);
+	});
+
 	it("ignores unhandled events without recording them", async () => {
 		getStripe.mockResolvedValue({ webhooks: { constructEvent: jest.fn(() => ({ id: "evt_1", type: "customer.created", data: { object: {} } })) } });
 		const { POST } = await loadRoute();

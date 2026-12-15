@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { verifyWebhookSignature, parseWebhookEventEntity } from "creem/webhooks";
 
 import { recordConversionOperation } from "@/server/conversion-health";
-import { claimBillingWebhookEvent, failBillingWebhookEvent, finishBillingWebhookEvent } from "@/server/billing-webhook-claim";
+import { claimBillingWebhookEvent, failBillingWebhookEvent, finishBillingWebhookEvent, WEBHOOK_SIGNATURE_TOLERANCE_SECONDS } from "@/server/billing-webhook-claim";
 import { HANDLED_CREEM_EVENTS, processCreemEvent } from "@/server/creem/webhook";
 import { captureUnexpectedError } from "@lib/sentryServer";
 
@@ -15,7 +15,7 @@ export async function POST(req: Request) {
 	if (!secret) return NextResponse.json({ error: "Creem webhook is not configured" }, { status: 503 });
 
 	try {
-		await verifyWebhookSignature(body, req.headers, secret);
+		await verifyWebhookSignature(body, req.headers, { secret, toleranceInSeconds: WEBHOOK_SIGNATURE_TOLERANCE_SECONDS });
 	} catch (error) {
 		const message = error instanceof Error ? error.message : "Invalid signature";
 		console.error(`Creem webhook signature verification failed: ${message}`);
