@@ -364,6 +364,28 @@ it("recognizes Badges as a sidebar destination", () => {
 	expect(screen.getAllByText("Badges")).toHaveLength(2);
 });
 
+it("keeps Billing active and names the page while moving a subscription", () => {
+	path = "/dashboard/settings/migration";
+	render(
+		<DashboardShell creatorId='owner' permissions={[...PERMISSIONS]}>
+			{content}
+		</DashboardShell>,
+	);
+	expect(screen.getByText("Move subscription")).toBeInTheDocument();
+	expect(document.querySelector('[data-href="/dashboard/settings?tab=billing"]')).toHaveAttribute("aria-current", "page");
+	expect(document.querySelectorAll('[data-href^="/dashboard/settings"][aria-current="page"]')).toHaveLength(1);
+});
+
+it("marks the open settings section as the current destination", () => {
+	path = "/dashboard/settings";
+	render(
+		<DashboardShell creatorId='owner' permissions={[...PERMISSIONS]}>
+			{content}
+		</DashboardShell>,
+	);
+	expect(document.querySelectorAll('[data-href^="/dashboard/settings"][aria-current="page"]')).toHaveLength(1);
+});
+
 it("keeps agency-only home and search within granted navigation", () => {
 	jest.useFakeTimers();
 	path = "/dashboard/agency";

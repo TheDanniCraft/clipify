@@ -9,11 +9,12 @@ async function main() {
 	const mode = process.argv[2];
 	process.env.IS_PREVIEW = mode === "preview" ? "true" : "false";
 	process.env.NEXT_PUBLIC_BASE_URL = "https://preview.example.invalid";
-	const expectedCallback = mode === "preview" ? "https://preview.example.invalid/eventsub" : process.env.TWITCH_EVENTSUB_URL;
+	// Every environment uses its configured address; without one it falls back to the app's own /eventsub.
+	const expectedCallback = mode === "fallback-callback" ? "https://preview.example.invalid/eventsub" : process.env.TWITCH_EVENTSUB_URL;
 	if (mode === "missing-client") delete process.env.TWITCH_CLIENT_ID;
 	if (mode === "missing-secret") delete process.env.TWITCH_CLIENT_SECRET;
 	if (mode === "missing-webhook") delete process.env.WEBHOOK_SECRET;
-	if (mode === "missing-callback") delete process.env.TWITCH_EVENTSUB_URL;
+	if (mode === "fallback-callback") delete process.env.TWITCH_EVENTSUB_URL;
 	if (mode === "bad-callback") process.env.TWITCH_EVENTSUB_URL = "http://fixture.example.invalid/eventsub";
 	if (mode === "bad-webhook") process.env.WEBHOOK_SECRET = "short";
 

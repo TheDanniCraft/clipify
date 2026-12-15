@@ -8,6 +8,7 @@ export const emailRegistry = {
 	renewal: { category: "personal", receivingReason: accountReason },
 	"welcome-back": { category: "personal", receivingReason: accountReason },
 	"payment-ended": { category: "account", receivingReason: accountReason },
+	"billing-migration": { category: "personal", receivingReason: "You are receiving this email because you have a Clipify.us Pro subscription." },
 	"sign-in-code": { category: "service", receivingReason: "You are receiving this email because you requested a Clipify.us sign-in code." },
 	"email-verification": { category: "service", receivingReason: "You are receiving this email because you requested a Clipify.us email verification code." },
 	invitation: { category: "service", receivingReason: "You are receiving this email because you were invited to a team on Clipify.us." },

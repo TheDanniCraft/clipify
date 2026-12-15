@@ -62,7 +62,7 @@ function NavigationFrame({ children, creatorId, permissions, open, setOpen, isAd
 	const allowed = [...(!permissions.length ? [{ title: "Agency", href: "/dashboard/agency", permission: null, icon: IconBuildingCommunity }] : []), ...destinations].filter((item) => (item.title === "Settings" ? settingsItems.length > 0 : item.title === "Tools" ? toolItems.length > 0 : item.permission === null || permissions.includes(item.permission)));
 	const searchable = [...new Map([...settingsItems, ...toolItems, ...allowed].map((item) => [item.href, item])).values()];
 	const resources = allowed.filter((item) => ["Overlays", "Playlists", "Galleries", "Runner", "Clip layouts"].includes(item.title));
-	const currentChild = activeGroup === "settings" && path === "/dashboard/settings" ? settingsItems.find((item) => item.href === settingsSections.find((candidate) => candidate.key === section)?.href) : activeGroup === "tools" ? toolItems[params.get("tool") === "gallery" ? 1 : 0] : undefined;
+	const currentChild = activeGroup === "settings" && path === "/dashboard/settings" ? settingsItems.find((item) => item.href === settingsSections.find((candidate) => candidate.key === section)?.href) : activeGroup === "settings" && path.startsWith("/dashboard/settings/migration") ? settingsItems.find((item) => item.href === settingsSections.find((candidate) => candidate.key === "billing")?.href) : activeGroup === "tools" ? toolItems[params.get("tool") === "gallery" ? 1 : 0] : undefined;
 	let active = path;
 	if (path.startsWith("/dashboard/overlay/")) active = "/dashboard/overlays";
 	if (path.startsWith("/dashboard/playlist/")) active = "/dashboard/playlists";
@@ -264,7 +264,10 @@ function NavigationFrame({ children, creatorId, permissions, open, setOpen, isAd
 							title: current.title,
 							detail: Boolean(currentChild) || path !== current.href,
 							detailLabel:
-								currentChild?.title ?? (path === "/dashboard/agency/allocations" ? "Allocations" : path === "/dashboard/clips/layout" ? "Portrait layout" : path.startsWith("/dashboard/clips/") ? "Clip" : undefined) ?? (current.href === "/dashboard/settings" ? (path.startsWith("/dashboard/settings/team") ? "Team" : path.startsWith("/dashboard/settings/agencies") ? "Agency access" : path.startsWith("/dashboard/settings/security") ? "Sign-in & security" : "Account recovery") : undefined),
+								(path.startsWith("/dashboard/settings/migration") ? "Move subscription" : undefined) ??
+								currentChild?.title ??
+								(path === "/dashboard/agency/allocations" ? "Allocations" : path === "/dashboard/clips/layout" ? "Portrait layout" : path.startsWith("/dashboard/clips/") ? "Clip" : undefined) ??
+								(current.href === "/dashboard/settings" ? (path.startsWith("/dashboard/settings/team") ? "Team" : path.startsWith("/dashboard/settings/agencies") ? "Agency access" : path.startsWith("/dashboard/settings/security") ? "Sign-in & security" : "Account recovery") : undefined),
 						}
 					: undefined,
 				registerSearch: (node) => {

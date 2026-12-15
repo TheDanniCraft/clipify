@@ -45,9 +45,23 @@ updateBuilder.set.mockImplementation(() => updateBuilder);
 updateBuilder.where.mockImplementation(() => updateBuilder);
 updateBuilder.returning.mockImplementation(() => updateBuilder);
 
+const creemRows = jest.fn((): unknown[] => []);
+const selectBuilder: Record<string, unknown> = {};
+for (const method of ["from", "innerJoin", "leftJoin", "where", "orderBy"]) selectBuilder[method] = () => selectBuilder;
+selectBuilder.limit = () => Promise.resolve(creemRows());
+selectBuilder.execute = () => Promise.resolve(creemRows());
+selectBuilder.then = (resolve: (value: unknown) => unknown, reject: (reason: unknown) => unknown) => Promise.resolve(creemRows()).then(resolve, reject);
 const db = {
 	update: jest.fn(() => updateBuilder),
+	select: jest.fn(() => selectBuilder),
 };
+const usesCreemCheckout = jest.fn().mockResolvedValue(false);
+const isMigratingStripeSubscription = jest.fn().mockResolvedValue(false);
+const creemClient = { cancelCreemSubscription: jest.fn(), resumeCreemSubscription: jest.fn(), createCreemCheckout: jest.fn(), getCreemPortalLink: jest.fn() };
+jest.mock("@/server/billing-migration/settings", () => ({ usesCreemCheckout: (...args: unknown[]) => usesCreemCheckout(...args) }));
+jest.mock("@/server/billing-migration/service", () => ({ isMigratingStripeSubscription: (...args: unknown[]) => isMigratingStripeSubscription(...args) }));
+jest.mock("@/server/creem/client", () => ({ cancelCreemSubscription: (...args: unknown[]) => creemClient.cancelCreemSubscription(...args), resumeCreemSubscription: (...args: unknown[]) => creemClient.resumeCreemSubscription(...args), createCreemCheckout: (...args: unknown[]) => creemClient.createCreemCheckout(...args), getCreemPortalLink: (...args: unknown[]) => creemClient.getCreemPortalLink(...args) }));
+jest.mock("@/server/creem/catalog", () => ({ resolveCreemDisplayPrices: jest.fn(), resolveCreemProduct: jest.fn() }));
 
 jest.mock("stripe", () => ({
 	__esModule: true,
@@ -180,7 +194,7 @@ describe("actions/subscription", () => {
 		validateAuth.mockResolvedValue({ id: "user-1", email: "alice@example.com", stripeCustomerId: "cus_analytics" });
 		checkoutCreate.mockResolvedValue({ id: "cs_feature", url: "https://checkout.stripe.test/feature" });
 		const { generateCheckout } = await loadSubscription();
-		await generateCheckout(["pro" as never], "monthly", undefined, undefined, "upgrade_modal", { analyticsFeature: "theme_studio" });
+		await generateCheckout(["pro" as never], "monthly", undefined, "upgrade_modal", { analyticsFeature: "theme_studio" });
 		const params = checkoutCreate.mock.calls[0][0];
 		expect(params.metadata.analyticsFeature).toBe(allowed ? "theme_studio" : undefined);
 		expect(params.subscription_data.metadata.analyticsFeature).toBe(allowed ? "theme_studio" : undefined);
@@ -197,7 +211,7 @@ describe("actions/subscription", () => {
 		validateAuth.mockResolvedValue({ id: "user-1", email: "alice@example.com", stripeCustomerId: "cus_analytics" });
 		checkoutCreate.mockResolvedValue({ id: "cs_feature", url: "https://checkout.stripe.test/feature" });
 		const { generateCheckout } = await loadSubscription();
-		await expect(generateCheckout(["pro" as never], "monthly", undefined, undefined, "upgrade_modal", { analyticsFeature: "theme_studio" })).resolves.toBe("https://checkout.stripe.test/feature");
+		await expect(generateCheckout(["pro" as never], "monthly", undefined, "upgrade_modal", { analyticsFeature: "theme_studio" })).resolves.toBe("https://checkout.stripe.test/feature");
 		expect(checkoutCreate.mock.calls[0][0].metadata).not.toHaveProperty("analyticsFeature");
 	});
 
@@ -206,7 +220,7 @@ describe("actions/subscription", () => {
 		checkoutCreate.mockResolvedValue({ id: "cs_fixture", url: "https://checkout.stripe.test/session-1" });
 
 		const { generatePaymentLink } = await loadSubscription();
-		const result = await generatePaymentLink("monthly", "/dashboard/settings", undefined, "upgrade_modal");
+		const result = await generatePaymentLink("monthly", "/dashboard/settings", "upgrade_modal");
 
 		expect(customersCreate).toHaveBeenCalledWith(
 			expect.objectContaining({
@@ -248,7 +262,7 @@ describe("actions/subscription", () => {
 		validateAuth.mockResolvedValue({ id: "user-1", email: "alice@example.com", stripeCustomerId: "cus_123" });
 		checkoutCreate.mockResolvedValue({ id: "cs_fixture", url: "https://checkout.stripe.test/session-1" });
 		const { generateCheckout } = await loadSubscription();
-		await generateCheckout(["pro" as never], "yearly", undefined, undefined, undefined, { successUrl: "https://evil.example/success", cancelUrl: "//evil.example/cancel" });
+		await generateCheckout(["pro" as never], "yearly", undefined, undefined, { successUrl: "https://evil.example/success", cancelUrl: "//evil.example/cancel" });
 		expect(checkoutCreate).toHaveBeenCalledWith(expect.objectContaining({ success_url: "https://clipify.us/dashboard/settings", cancel_url: "https://clipify.us/dashboard/settings?checkout=cancelled" }));
 	});
 
@@ -262,7 +276,7 @@ describe("actions/subscription", () => {
 		checkoutCreate.mockResolvedValue({ url: "https://checkout.stripe.test/reverse-trial-upgrade" });
 
 		const { generatePaymentLink } = await loadSubscription();
-		await expect(generatePaymentLink("yearly", "/dashboard/settings", undefined, "pricing_page")).resolves.toBe("https://checkout.stripe.test/reverse-trial-upgrade");
+		await expect(generatePaymentLink("yearly", "/dashboard/settings", "pricing_page")).resolves.toBe("https://checkout.stripe.test/reverse-trial-upgrade");
 
 		expect(checkoutCreate).toHaveBeenCalledWith(expect.objectContaining({ mode: "subscription", customer: "cus_reverse_trial" }));
 	});
@@ -276,7 +290,7 @@ describe("actions/subscription", () => {
 		});
 
 		const { generatePaymentLink } = await loadSubscription();
-		await expect(generatePaymentLink("monthly", "/dashboard/settings", undefined, "pricing_page")).rejects.toThrow("You already own every selected product");
+		await expect(generatePaymentLink("monthly", "/dashboard/settings", "pricing_page")).rejects.toThrow("You already own every selected product");
 		expect(checkoutCreate).not.toHaveBeenCalled();
 		expect(customersCreate).not.toHaveBeenCalled();
 	});
@@ -296,6 +310,81 @@ describe("actions/subscription", () => {
 			expect(promotionCodesList).not.toHaveBeenCalled();
 			expect(checkoutCreate).toHaveBeenCalledWith(expect.objectContaining({ allow_promotion_codes: true }));
 		}
+	});
+
+	describe("during the overlap after moving to Creem", () => {
+		const periodEnd = new Date("2027-02-07T00:00:00.000Z");
+		const row = (provider: "stripe" | "creem", cancelAtPeriodEnd: boolean) => ({
+			subscription: { id: `sub_${provider}`, provider, status: "active", cancelAtPeriodEnd, currentPeriodEnd: periodEnd },
+			item: { productKey: "pro", billingInterval: "month", unitAmount: 299, currency: "eur" },
+		});
+
+		beforeEach(() => {
+			creemRows.mockReturnValue([row("stripe", true), row("creem", false)]);
+			creemClient.cancelCreemSubscription.mockReset();
+			creemClient.resumeCreemSubscription.mockReset();
+		});
+		afterEach(() => creemRows.mockReset().mockReturnValue([]));
+
+		it("shows Pro once, as the continuing Creem subscription", async () => {
+			const { getBillingOverview } = await loadSubscription();
+			const overview = await getBillingOverview();
+			expect(overview.provider).toBe("creem");
+			expect(overview.products).toEqual([expect.objectContaining({ key: "pro", cancelAtPeriodEnd: false })]);
+		});
+
+		it("cancels and resumes the Creem subscription, never the old Stripe one", async () => {
+			const { scheduleProductCancellation } = await loadSubscription();
+			await expect(scheduleProductCancellation("pro" as never, true)).resolves.toEqual({ success: true });
+			expect(creemClient.cancelCreemSubscription).toHaveBeenCalledWith("sub_creem", "scheduled");
+			await expect(scheduleProductCancellation("pro" as never, false)).resolves.toEqual({ success: true });
+			expect(creemClient.resumeCreemSubscription).toHaveBeenCalledWith("sub_creem");
+			expect(subscriptionsUpdate).not.toHaveBeenCalled();
+		});
+	});
+
+	describe("Creem checkout for a new subscriber", () => {
+		const creemError = (statusCode: number) => Object.assign(new Error("Creem rejected the checkout"), { statusCode });
+
+		beforeEach(() => {
+			usesCreemCheckout.mockResolvedValueOnce(true);
+			creemClient.createCreemCheckout.mockReset().mockResolvedValue({ id: "ch_1", checkoutUrl: "https://creem.test/ch_1" });
+			cookies.mockResolvedValue({ get: () => ({ value: " summer25 " }) });
+		});
+
+		async function checkout(cycle: "monthly" | "yearly") {
+			const { generatePaymentLink } = await loadSubscription();
+			const { resolveCreemProduct } = await import("@/server/creem/catalog");
+			jest.mocked(resolveCreemProduct).mockImplementation(async (_product, billingCycle) => ({ productId: `prod_${billingCycle}` }) as never);
+			return generatePaymentLink(cycle, "/dashboard/settings", "pricing_page");
+		}
+
+		it.each(["monthly", "yearly"] as const)("opens the %s plan for the signed-in user with the saved offer", async (cycle) => {
+			await expect(checkout(cycle)).resolves.toBe("https://creem.test/ch_1");
+			expect(creemClient.createCreemCheckout).toHaveBeenCalledTimes(1);
+			expect(creemClient.createCreemCheckout).toHaveBeenCalledWith(expect.objectContaining({ productId: `prod_${cycle}`, email: "alice@example.com", discountCode: "SUMMER25", successUrl: "https://clipify.us/dashboard/settings", metadata: expect.objectContaining({ userId: "user-1", billingCycle: cycle }) }));
+			expect(checkoutCreate).not.toHaveBeenCalled();
+		});
+
+		it.each([400, 404])("continues at the normal price when Creem rejects the offer with %s", async (statusCode) => {
+			creemClient.createCreemCheckout.mockRejectedValueOnce(creemError(statusCode));
+			await expect(checkout("monthly")).resolves.toBe("https://creem.test/ch_1");
+			expect(creemClient.createCreemCheckout).toHaveBeenCalledTimes(2);
+			expect(creemClient.createCreemCheckout.mock.calls[1][0]).not.toHaveProperty("discountCode");
+		});
+
+		it("does not retry when Creem itself is down", async () => {
+			creemClient.createCreemCheckout.mockRejectedValueOnce(creemError(503));
+			await expect(checkout("monthly")).rejects.toThrow("Creem rejected the checkout");
+			expect(creemClient.createCreemCheckout).toHaveBeenCalledTimes(1);
+		});
+
+		it("does not retry a rejected checkout that had no offer", async () => {
+			cookies.mockResolvedValue({ get: () => undefined });
+			creemClient.createCreemCheckout.mockRejectedValueOnce(creemError(400));
+			await expect(checkout("monthly")).rejects.toThrow("Creem rejected the checkout");
+			expect(creemClient.createCreemCheckout).toHaveBeenCalledTimes(1);
+		});
 	});
 
 	it("retries checkout without promo discount when code is not redeemable", async () => {
@@ -411,7 +500,7 @@ describe("actions/subscription", () => {
 			subscriptionsRetrieve.mockResolvedValue({ customer: "cus_owner", status: "past_due", latest_invoice: { status: "open", amount_remaining: 200, customer: "cus_owner", hosted_invoice_url: url } });
 			const { getPaymentRecoveryLink } = await loadSubscription();
 			await expect(getPaymentRecoveryLink()).resolves.toEqual({ url });
-			expect(findOverdueProSubscription).toHaveBeenCalledWith("user-1", "cus_owner");
+			expect(findOverdueProSubscription).toHaveBeenCalledWith("user-1");
 			expect(portalCreate).not.toHaveBeenCalled();
 		});
 

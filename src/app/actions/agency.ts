@@ -23,6 +23,8 @@ function errorCode(error: unknown) {
 }
 
 export async function provisionAgencyFormAction(formData: FormData) {
+	// Agency billing runs on Stripe, which is being retired. New agencies get Creem billing once it exists.
+	if (process.env.AGENCY_STRIPE_BILLING_ENABLED !== "true") redirect("/admin/agencies?error=agency_billing_paused");
 	let invitationId = "";
 	let emailSent = false;
 	try {

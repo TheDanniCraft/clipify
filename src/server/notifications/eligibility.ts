@@ -7,6 +7,7 @@ import { isPlaceholderEmail } from "@/auth/placeholder-email";
 import { db } from "@/db/client";
 import { accountDeletionRequestsTable, agencyLicenseAllocationsTable, entitlementGrantsTable, billingSubscriptionsTable, usersTable } from "@/db/schema";
 import type { DeliveryRecord } from "./delivery";
+import { billingMigrationNoticeApplies } from "./billing-migration-events";
 
 async function accountNoticeApplies(record: DeliveryRecord): Promise<boolean> {
 	const [user] = await db
@@ -179,6 +180,7 @@ const eligibilityChecks: Record<string, (record: DeliveryRecord, now: Date) => P
 	entitlement: entitlementNoticeApplies,
 	"account-lifecycle": lifecycleNoticeApplies,
 	"agency-allocation": agencyNoticeApplies,
+	"billing-migration": billingMigrationNoticeApplies,
 };
 /** The creator a notice is about, for notices that are sent to the creator's contact address. */
 async function noticeCreator(record: DeliveryRecord): Promise<string | null> {

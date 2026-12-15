@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 
-export type AuditActionClass = "invitation" | "membership" | "role" | "agency-link" | "allocation" | "sensitive-integration" | "account-deletion";
+export type AuditActionClass = "invitation" | "membership" | "role" | "agency-link" | "allocation" | "sensitive-integration" | "account-deletion" | "billing-migration";
 export type AuditOutcome = "success" | "denied" | "error";
 
 export interface AuditEvent {

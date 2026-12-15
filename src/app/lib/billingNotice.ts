@@ -12,3 +12,6 @@ export function getTrialEndingNotice(endsAt: string | Date | null | undefined, n
 	const remaining = end.getTime() - now;
 	return remaining > 0 && remaining <= 48 * 60 * 60 * 1000 ? { kind: "trial", endsAt: end.toISOString() } : null;
 }
+
+/** Shown to Stripe subscribers until they move to Creem. Not dismissable: the old subscription stops renewing at the cutoff. */
+export type MigrationNotice = { kind: "migrate"; cutoffAt: string | null; bonusDays: number; legacyPrice: boolean; daysLeft: number | null };

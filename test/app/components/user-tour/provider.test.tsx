@@ -411,3 +411,12 @@ it.each([true, false])("exposes the Home setup action only with overlay editing 
 	);
 	expect(screen.getByText(setupAvailable ? "Setup available" : "Setup hidden")).toBeVisible();
 });
+it("keeps the open panel in place while its launcher moves between sidebar hosts", async () => {
+	const sidebar = document.getElementById("dashboard-utilities")!;
+	sidebar.removeAttribute("data-dashboard-utilities-ready");
+	mount();
+	const panel = screen.getByRole("region", { name: "Your Clipify guide" });
+	await act(async () => sidebar.setAttribute("data-dashboard-utilities-ready", "true"));
+	await waitFor(() => expect(sidebar).toContainElement(screen.getByRole("button", { name: /Get started.*0%/ })));
+	expect(screen.getByRole("region", { name: "Your Clipify guide" })).toBe(panel);
+});

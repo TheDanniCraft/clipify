@@ -10,6 +10,7 @@ import AgencyProvisionForm from "./agency-provision-form";
 export const dynamic = "force-dynamic";
 
 function label(value: string) {
+	if (value === "agency_billing_paused") return "Agency billing is paused while payments move from Stripe to Creem.";
 	return value
 		.split("_")
 		.map((part) => `${part.charAt(0).toUpperCase()}${part.slice(1)}`)
@@ -20,6 +21,7 @@ export default async function AdminAgenciesPage({ searchParams }: { searchParams
 	const user = await validateAdminAuth(true);
 	if (!user) redirect("/dashboard");
 	const [agencies, params] = await Promise.all([getAdminAgenciesAction(), searchParams]);
+	const provisioningPaused = process.env.AGENCY_STRIPE_BILLING_ENABLED !== "true";
 	const invitationHref = params.invitationId ? `/accept-invitation?invitationId=${encodeURIComponent(params.invitationId)}` : null;
 
 	return (
@@ -59,7 +61,15 @@ export default async function AdminAgenciesPage({ searchParams }: { searchParams
 							<CardDescription>Create the organization and owner invitation after commercial terms and an initial creator-seat quantity are agreed.</CardDescription>
 						</div>
 					</CardHeader>
-					<CardContent>
+					<CardContent className='flex flex-col gap-4'>
+						{provisioningPaused ? (
+							<AlertRoot status='warning'>
+								<AlertContent>
+									<AlertTitle>Provisioning is paused</AlertTitle>
+									<AlertDescription>Agency billing runs on Stripe, which is being retired. New agencies can be provisioned once agency billing is available on Creem.</AlertDescription>
+								</AlertContent>
+							</AlertRoot>
+						) : null}
 						<AgencyProvisionForm />
 					</CardContent>
 				</CardRoot>

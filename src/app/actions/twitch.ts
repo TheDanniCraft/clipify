@@ -11,7 +11,7 @@ import { AuthenticatedUser, Game, Overlay, OverlayType, PlaybackMode, RewardStat
 import { getAccessToken, getAccessTokenServer, getClipQueueByOverlayId, getModQueueByBroadcasterId, getOverlayBySecret, getOverlayPublic, getPlaylistRuntimeClipsForOwnerServer, getTwitchCache, getTwitchCacheBatch, getTwitchCacheEntry, getTwitchCacheStale, getTwitchCacheStaleBatch, setTwitchCache, setTwitchCacheBatch } from "@actions/database";
 import { getAccessTokenInternal } from "@/server/tokens";
 import { isPreview } from "@actions/utils";
-import { resolveEventSubCallbackUrl, resolveEventSubPreviousCallbackUrls } from "@lib/baseUrl";
+import { resolveEventSubCallbackUrl } from "@lib/baseUrl";
 import { isTitleBlocked } from "@/app/utils/regexFilter";
 import { dbPool } from "@/db/client";
 import { REWARD_NOT_FOUND } from "@lib/twitchErrors";
@@ -613,17 +613,6 @@ async function clearEventSubSubscriptionsByTypeAndCondition({ type, conditionMat
 	const subscriptions = await listEventSubSubscriptions(type);
 	const targets = subscriptions.filter((sub) => matchesEventSubCondition(sub, type, conditionMatch));
 	return deleteEventSubSubscriptions(targets);
-}
-
-/** Removes an existing subscription that still sends to one of this deployment's earlier addresses (TWITCH_EVENTSUB_PREVIOUS_URLS), for example after moving EventSub to Payload Bay, so it can be created again at the current one. Subscriptions at any other address belong to another deployment of the shared Twitch app and stay. Returns whether one was removed. */
-async function removeEventSubSubscriptionsAtOtherCallback({ type, conditionMatch, callback }: { type: string; conditionMatch: Record<string, string>; callback: string | undefined }): Promise<boolean> {
-	const previousCallbacks = new Set(resolveEventSubPreviousCallbackUrls());
-	if (!callback || previousCallbacks.size === 0) return false;
-	const subscriptions = (await listEventSubSubscriptions(type)).filter((sub) => matchesEventSubCondition(sub, type, conditionMatch));
-	if (subscriptions.some((sub) => sub.transport?.callback === callback)) return false;
-	const movable = subscriptions.filter((sub) => sub.transport?.callback && previousCallbacks.has(sub.transport.callback));
-	if (movable.length === 0) return false;
-	return (await deleteEventSubSubscriptions(movable)) > 0;
 }
 
 let appTokenCache: { value: TwitchAppAccessTokenResponse; expiresAt: number } | undefined;
@@ -1567,16 +1556,8 @@ export async function subscribeToReward(userId: string, rewardId: string): Promi
 				}
 			}
 		}
-		if (axios.isAxiosError(error) && error.response?.status === 409) {
-			if (await removeEventSubSubscriptionsAtOtherCallback({ type: subscription.type, conditionMatch: subscription.condition, callback: eventsubCallback })) {
-				try {
-					await axios.post(url, subscription, requestConfig);
-				} catch (retryError) {
-					logTwitchError("Error subscribing to reward at the current EventSub address", retryError);
-				}
-			}
-			return;
-		}
+		// The subscription already exists at this address.
+		if (axios.isAxiosError(error) && error.response?.status === 409) return;
 		logTwitchError("Error subscribing to reward", error);
 	}
 }
@@ -1678,16 +1659,8 @@ export async function subscribeToChat(overlayId: string, overlaySecret: string) 
 				}
 			}
 		}
-		if (axios.isAxiosError(error) && error.response?.status === 409) {
-			if (await removeEventSubSubscriptionsAtOtherCallback({ type: subscription.type, conditionMatch: subscription.condition, callback: eventsubCallback })) {
-				try {
-					await axios.post(url, subscription, requestConfig);
-				} catch (retryError) {
-					logTwitchError("Error subscribing to chat at the current EventSub address", retryError);
-				}
-			}
-			return;
-		}
+		// The subscription already exists at this address.
+		if (axios.isAxiosError(error) && error.response?.status === 409) return;
 		logTwitchError("Error subscribing to chat", error);
 	}
 }

@@ -496,13 +496,6 @@ export enum RatingValueEnum {
 	EXCELLENT = "excellent",
 }
 
-export type NumokStripeMetadata = {
-	numok_tracking_code: string;
-	numok_sid?: string;
-	numok_sid2?: string;
-	numok_sid3?: string;
-};
-
 export type CampaignOffer = {
 	id: string;
 	name: string;
@@ -552,14 +545,6 @@ export type RewardRedemptionEvent = {
 	reward: { id: string; title?: string; [k: string]: unknown };
 	[key: string]: unknown;
 };
-
-declare global {
-	interface Window {
-		numok: {
-			getStripeMetadata(): NumokStripeMetadata;
-		};
-	}
-}
 
 declare global {
 	interface Window {

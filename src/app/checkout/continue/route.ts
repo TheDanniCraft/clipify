@@ -19,7 +19,7 @@ export async function GET() {
 
 	recordConversionOperation("checkoutRequested");
 	try {
-		const checkoutUrl = await generateCheckout(intent.products, "yearly", undefined, undefined, intent.source, {
+		const checkoutUrl = await generateCheckout(intent.products, "yearly", undefined, intent.source, {
 			idempotencyKey: `checkout-intent:${user.id}:${intent.nonce}`,
 			successUrl: new URL("/checkout/success", baseUrl).toString(),
 			cancelUrl: new URL("/pricing?checkout=cancelled", baseUrl).toString(),

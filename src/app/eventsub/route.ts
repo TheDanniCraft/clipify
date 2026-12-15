@@ -11,6 +11,18 @@ import { handleCommand } from "@actions/commands";
 
 import { captureUnexpectedError } from "@lib/sentryServer";
 import { operationalCount } from "@lib/operationalHealth";
+import { consumeAppRateLimit } from "@/server/rate-limit";
+
+/** Twitch's replay window: older messages and repeated message IDs within it are not handled again. */
+const MESSAGE_WINDOW_SECONDS = 10 * 60;
+
+/** Twitch resends a message under the same ID when it gets no answer in time, and Payload Bay delivers at least once, so a notification is handled only the first time its ID arrives. */
+async function isRepeatedOrStale(messageId: string, timestamp: string) {
+	const sentAt = Date.parse(timestamp);
+	if (!Number.isFinite(sentAt) || Date.now() - sentAt > MESSAGE_WINDOW_SECONDS * 1000) return true;
+	const first = await consumeAppRateLimit({ key: "twitch-eventsub-message", points: 1, duration: MESSAGE_WINDOW_SECONDS, identifier: messageId });
+	return !first.success;
+}
 function parseEventSub<T = Record<string, unknown>>(body: string): EventSubNotification<T> {
 	return JSON.parse(body) as EventSubNotification<T>;
 }
@@ -148,6 +160,10 @@ export async function POST(request: NextRequest) {
 
 	switch (messageType) {
 		case "notification": {
+			if (await isRepeatedOrStale(messageId, timestamp)) {
+				operationalCount("clipify.eventsub.duplicates", 1);
+				return new Response(null, { status: 204 });
+			}
 			try {
 				const notifResponse = await handleNotification(body);
 				if (notifResponse) return notifResponse;
