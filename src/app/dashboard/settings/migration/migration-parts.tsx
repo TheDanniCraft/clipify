@@ -41,21 +41,21 @@ export function Benefit({ icon, title, children }: { icon: ReactNode; title: Rea
 
 export type Step = { key: string; title: string; description: ReactNode; when?: ReactNode; state: "done" | "current" | "upcoming" };
 
-/** Numbered steps: side by side on wide screens, stacked on phones. */
+/** Numbered steps, one per row. */
 export function Steps({ steps, label }: { steps: Step[]; label: string }) {
 	return (
-		<ol aria-label={label} className='grid gap-3 md:grid-flow-col md:auto-cols-fr'>
+		<ol aria-label={label} className='flex flex-col gap-3'>
 			{steps.map((step, index) => (
-				<li key={step.key} aria-current={step.state === "current" ? "step" : undefined} className={`flex gap-3 rounded-2xl border p-4 md:flex-col ${step.state === "current" ? "border-accent/50 bg-accent/5" : "border-border"}`}>
+				<li key={step.key} aria-current={step.state === "current" ? "step" : undefined} className={`flex items-start gap-4 rounded-2xl border p-4 ${step.state === "current" ? "border-accent/50 bg-accent/5" : "border-border"}`}>
 					<span className={`flex size-8 shrink-0 items-center justify-center rounded-full text-sm font-semibold ${step.state === "done" ? "bg-success text-success-foreground" : step.state === "current" ? "bg-accent text-accent-foreground" : "bg-surface-secondary text-muted"}`}>{step.state === "done" ? <IconCheck aria-hidden='true' size={16} stroke={3} /> : index + 1}</span>
-					<div className='min-w-0'>
-						<p className={`text-xs font-medium uppercase tracking-wide tabular-nums ${step.state === "current" ? "text-accent" : "text-muted"}`}>{step.when ?? (step.state === "done" ? "Done" : "Next")}</p>
-						<p className='mt-0.5 font-medium'>
+					<div className='min-w-0 flex-1'>
+						<p className='font-medium'>
 							{step.title}
 							<span className='sr-only'>{step.state === "done" ? " (done)" : step.state === "current" ? " (in progress)" : " (upcoming)"}</span>
 						</p>
-						<p className='mt-1 text-sm text-muted'>{step.description}</p>
+						<p className='mt-0.5 text-sm text-muted'>{step.description}</p>
 					</div>
+					<p className={`shrink-0 text-sm font-medium tabular-nums ${step.state === "current" ? "text-accent" : "text-muted"}`}>{step.when ?? (step.state === "done" ? "Done" : "Next")}</p>
 				</li>
 			))}
 		</ol>
