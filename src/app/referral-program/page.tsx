@@ -1,10 +1,8 @@
 "use client";
 
-import Link from "next/link";
-import { Accordion, Chip } from "@heroui/react";
+import { Accordion, Link } from "@heroui/react";
 import { buttonVariants } from "@heroui/styles";
-import { IconArrowRight, IconChartBar, IconChevronDown, IconClock, IconCoin, IconLink, IconRepeat, IconReportMoney, IconUsers } from "@tabler/icons-react";
-import FeatureCard from "@components/featureCard";
+import { IconArrowRight, IconChevronDown } from "@tabler/icons-react";
 import Footer from "@components/footer";
 import BasicNavbar from "@components/LandingPage/basicNavbar";
 import faqs from "@components/ReferralPage/faqs";
@@ -14,145 +12,159 @@ import { referralProgram } from "@lib/referralProgram";
 
 const { commissionPercent, cookieDays, joinUrl } = referralProgram;
 
-function commission(cycle: "monthly" | "yearly") {
+function formatCommission(cycle: "monthly" | "yearly", multiplier = 1) {
 	const spec = creemProductSpec(BillingProduct.Pro, cycle);
-	return new Intl.NumberFormat("en", { style: "currency", currency: spec.currency }).format((spec.price * commissionPercent) / 100 / 100);
+	return new Intl.NumberFormat("en", { style: "currency", currency: spec.currency }).format((spec.price * commissionPercent * multiplier) / 100 / 100);
 }
 
+const steps = [
+	{ title: "Join through Creem", text: "Sign up in the Creem affiliate portal. Creem handles payments for Clipify and gives you your personal link right away." },
+	{ title: "Share your link", text: "Put it in your stream panels, a chat command, your videos or anywhere you talk about your setup." },
+	{ title: "Get paid", text: `Earn ${commissionPercent}% of every payment your referrals make for Clipify Pro. Creem pays out on the 1st and 15th.` },
+];
+
+const details = [
+	{ title: "Open to everyone", text: "You don't need a big audience. If you use Clipify and like it, you can recommend it." },
+	{ title: `${cookieDays} day tracking`, text: `If someone subscribes within ${cookieDays} days of clicking your link, the sale counts for you.` },
+	{ title: "Live stats", text: "See clicks, sales and earnings in the Creem affiliate portal." },
+	{ title: "Payouts by bank or crypto", text: "Creem pays out twice a month, by bank transfer or crypto." },
+];
+
 export default function ReferralProgramPage() {
-	const monthly = commission("monthly");
-	const yearly = commission("yearly");
+	const monthly = formatCommission("monthly");
+	const yearly = formatCommission("yearly");
+	const tenMonthly = formatCommission("monthly", 10 * 12);
+
+	const stats = [
+		{ label: "Per monthly subscriber", value: monthly, note: "every month" },
+		{ label: "Per yearly subscriber", value: yearly, note: "every year" },
+		{ label: "Commission", value: `${commissionPercent}%`, note: "on every payment" },
+		{ label: "Tracking", value: `${cookieDays} days`, note: "after the first click" },
+	];
+
 	return (
 		<>
-			<div className='relative flex min-h-dvh flex-col overflow-hidden bg-gradient-to-br from-brand-800 to-brand-400'>
-				<BasicNavbar />
-				<div className='pointer-events-none absolute inset-[-20%] bg-hero-vignette opacity-30 mix-blend-multiply blur-3xl' />
-				<main className='container mx-auto flex flex-1 flex-col justify-center overflow-hidden px-8 py-16'>
-					<section className='z-20 grid grid-cols-1 items-center gap-10 lg:grid-cols-[1.1fr_0.9fr]'>
-						<div className='flex flex-col items-start gap-6'>
-							<Chip variant='soft' className='bg-white/15 text-white'>
-								Clipify referral program
-							</Chip>
-							<h1 className='bg-hero-section-title bg-clip-text text-left text-[clamp(40px,10vw,44px)] font-bold leading-[1.1] tracking-tighter text-transparent sm:text-[64px]'>
-								Recommend Clipify,
+			<main id='referral-program'>
+				<div className='bg-background text-foreground'>
+					<BasicNavbar classNames={{ wrapper: "max-w-7xl" }} />
+					<section className='mx-auto max-w-7xl px-6 pb-12 pt-12 sm:px-8 sm:pt-20' aria-labelledby='hero-heading'>
+						<div className='mx-auto max-w-3xl text-center'>
+							<p className='mb-5 text-sm font-medium text-accent dark:text-violet-300'>Clipify referral program</p>
+							<h1 id='hero-heading' className='text-[clamp(2.5rem,6vw,5rem)] font-semibold leading-[1.04] tracking-tight'>
+								Recommend Clipify.
 								<br />
-								earn on every payment.
+								<span className='text-accent dark:text-violet-300'>Earn on every payment.</span>
 							</h1>
-							<p className='max-w-xl text-white/70 sm:text-[18px] sm:leading-7'>
+							<p className='mx-auto mt-6 max-w-xl text-lg leading-relaxed text-muted'>
 								Share Clipify with other streamers and get {commissionPercent}% of what they pay for Clipify Pro. That&apos;s {monthly} every month per subscriber, or {yearly} for every yearly plan.
 							</p>
-							<div className='flex flex-wrap items-center gap-3 text-xs text-white/90'>
-								<span className='rounded-full border border-white/20 bg-white/10 px-3 py-1'>{commissionPercent}% commission</span>
-								<span className='rounded-full border border-white/20 bg-white/10 px-3 py-1'>{cookieDays} day cookie</span>
-								<span className='rounded-full border border-white/20 bg-white/10 px-3 py-1'>Paid out twice a month</span>
-							</div>
-							<div className='flex flex-col items-start gap-3 sm:flex-row sm:items-center'>
-								<Link href={joinUrl} target='_blank' rel='noopener noreferrer' className={buttonVariants({ variant: "primary", size: "lg" })}>
+							<div className='mt-7 flex flex-wrap justify-center gap-3'>
+								<Link href={joinUrl} target='_blank' rel='noopener noreferrer' className={buttonVariants({ variant: "primary", size: "lg", className: "gap-2" })}>
 									Join the program
+									<IconArrowRight size={18} aria-hidden='true' />
 								</Link>
-								<Link href='#details' className={buttonVariants({ variant: "secondary", size: "lg", className: "bg-white/10 text-white hover:bg-white/20" })}>
-									See details
-									<IconArrowRight aria-hidden='true' size={18} />
+								<Link href='#how-it-works' className={buttonVariants({ variant: "secondary", size: "lg" })}>
+									See how it works
 								</Link>
 							</div>
+							<p className='mt-4 text-sm text-muted'>Free to join. Paid out twice a month.</p>
 						</div>
 
-						<div className='relative'>
-							<div className='absolute -inset-4 rounded-2xl bg-brand-400/25 blur-2xl' />
-							<div className='relative rounded-2xl border border-white/10 bg-white/10 p-6 backdrop-blur'>
-								<div className='flex items-center justify-between'>
-									<p className='text-xs uppercase tracking-wider text-white/70'>What you earn</p>
-									<IconCoin aria-hidden='true' className='text-white/70' size={18} />
+						<dl className='mx-auto mt-14 grid max-w-5xl grid-cols-2 gap-px overflow-hidden rounded-2xl border border-border bg-border lg:grid-cols-4'>
+							{stats.map((stat) => (
+								<div key={stat.label} className='bg-background p-5 sm:p-6'>
+									<dt className='text-sm text-muted'>{stat.label}</dt>
+									<dd className='mt-2 text-3xl font-semibold tracking-tight tabular-nums'>{stat.value}</dd>
+									<dd className='mt-1 text-sm text-muted'>{stat.note}</dd>
 								</div>
-								<div className='mt-4 grid grid-cols-2 gap-4'>
-									<div className='rounded-xl border border-white/10 bg-white/10 p-4'>
-										<p className='text-xs text-white/70'>Per monthly subscriber</p>
-										<p className='text-2xl font-bold text-white'>{monthly}</p>
-										<p className='text-xs text-white/60'>every month</p>
+							))}
+						</dl>
+						<p className='mx-auto mt-6 max-w-5xl text-sm text-muted'>
+							Bring in 10 streamers on monthly Pro and that&apos;s about <span className='font-medium text-foreground'>{tenMonthly}</span> a year for you.
+						</p>
+					</section>
+				</div>
+
+				<div className='bg-background'>
+					<section id='how-it-works' aria-labelledby='how-heading' className='mx-auto max-w-7xl scroll-mt-20 border-t border-border px-6 py-14 sm:px-8 sm:py-20'>
+						<div className='grid gap-8 lg:grid-cols-[1fr_2fr] lg:gap-16'>
+							<h2 id='how-heading' className='max-w-xs text-3xl font-semibold tracking-tight'>
+								From your link to your payout.
+							</h2>
+							<ol className='grid gap-8 sm:grid-cols-3'>
+								{steps.map((step, i) => (
+									<li key={step.title}>
+										<p className='mb-4 text-sm tabular-nums text-accent dark:text-violet-300'>0{i + 1}</p>
+										<h3 className='font-semibold'>{step.title}</h3>
+										<p className='mt-2 text-sm leading-relaxed text-muted'>{step.text}</p>
+									</li>
+								))}
+							</ol>
+						</div>
+					</section>
+
+					<section aria-labelledby='details-heading' className='border-y border-border'>
+						<div className='mx-auto max-w-7xl px-6 py-16 sm:px-8 sm:py-24'>
+							<div className='mb-10 max-w-xl'>
+								<p className='mb-3 text-sm text-accent dark:text-violet-300'>The details</p>
+								<h2 id='details-heading' className='text-3xl font-semibold tracking-tight sm:text-4xl'>
+									Simple terms.
+									<br />
+									No audience minimum.
+								</h2>
+							</div>
+							<div className='grid gap-8 sm:grid-cols-2 lg:grid-cols-4'>
+								{details.map((item) => (
+									<div key={item.title} className='border-t border-border pt-6'>
+										<h3 className='font-semibold'>{item.title}</h3>
+										<p className='mt-2 text-sm leading-relaxed text-muted'>{item.text}</p>
 									</div>
-									<div className='rounded-xl border border-white/10 bg-white/10 p-4'>
-										<p className='text-xs text-white/70'>Per yearly subscriber</p>
-										<p className='text-2xl font-bold text-white'>{yearly}</p>
-										<p className='text-xs text-white/60'>every year</p>
-									</div>
-									<div className='rounded-xl border border-white/10 bg-white/10 p-4'>
-										<p className='text-xs text-white/70'>Commission</p>
-										<p className='text-2xl font-bold text-white'>{commissionPercent}%</p>
-									</div>
-									<div className='rounded-xl border border-white/10 bg-white/10 p-4'>
-										<p className='text-xs text-white/70'>Cookie</p>
-										<p className='text-2xl font-bold text-white'>{cookieDays} days</p>
-									</div>
-								</div>
-								<div className='mt-6 flex items-center gap-3 rounded-xl border border-white/10 bg-white/10 p-4'>
-									<div className='flex size-9 items-center justify-center rounded-full bg-white/15'>
-										<IconUsers aria-hidden='true' size={18} className='text-white/80' />
-									</div>
-									<div>
-										<p className='text-sm font-semibold text-white'>10 streamers on Pro</p>
-										<p className='text-xs text-white/60'>That&apos;s about {new Intl.NumberFormat("en", { style: "currency", currency: "EUR" }).format((creemProductSpec(BillingProduct.Pro, "monthly").price * commissionPercent * 10 * 12) / 100 / 100)} a year for you, from monthly plans alone.</p>
-									</div>
-								</div>
+								))}
 							</div>
 						</div>
 					</section>
-				</main>
-			</div>
 
-			<div id='details' className='w-full bg-background px-4 py-24'>
-				<div className='mx-auto max-w-6xl'>
-					<div className='mb-16 text-center'>
-						<Chip color='accent' className='mb-4'>
-							How it works
-						</Chip>
-						<h2 className='mb-4 text-4xl font-bold'>Share Clipify, get paid for every subscriber</h2>
-						<p className='mx-auto max-w-2xl text-lg text-muted'>Join through Creem, our payment provider, and get your personal link right away. Creem tracks your referrals and pays you out.</p>
-					</div>
-					<div className='mb-16 grid grid-cols-1 gap-8 md:grid-cols-2 lg:grid-cols-3'>
-						<FeatureCard title='Open to everyone' description="You don't need a big audience. If you use Clipify and like it, you can recommend it." icon={IconUsers} />
-						<FeatureCard title='One personal link' description='Share it in your stream panels, chat commands, videos or anywhere else you talk about your setup.' icon={IconLink} />
-						<FeatureCard title={`${cookieDays} day tracking`} description={`If someone subscribes within ${cookieDays} days of clicking your link, the sale counts for you.`} icon={IconClock} />
-						<FeatureCard title='Earn on every payment' description={`You get ${commissionPercent}% of each payment your referrals make for Clipify Pro.`} icon={IconRepeat} />
-						<FeatureCard title='Live stats' description='See clicks, sales and earnings in the Creem affiliate portal.' icon={IconChartBar} />
-						<FeatureCard title='Payouts twice a month' description='Creem pays out on the 1st and 15th, by bank transfer or crypto.' icon={IconReportMoney} />
-					</div>
-					<div className='flex flex-col items-center text-center'>
-						<h3 className='mb-3 text-2xl font-bold'>Ready to start?</h3>
-						<p className='mb-6 max-w-xl text-muted'>Sign up once, get your link and start earning on every Clipify Pro subscription you bring in.</p>
-						<Link href={joinUrl} target='_blank' rel='noopener noreferrer' className={buttonVariants({ variant: "primary", size: "lg" })}>
+					<section id='faq' aria-labelledby='faq-heading' className='scroll-mt-20'>
+						<div className='mx-auto grid max-w-7xl gap-8 px-6 py-16 sm:px-8 sm:py-24 lg:grid-cols-[0.7fr_1fr] lg:gap-20'>
+							<div>
+								<p className='mb-3 text-xs font-semibold uppercase tracking-[0.16em] text-accent dark:text-violet-300'>Before you join</p>
+								<h2 id='faq-heading' className='text-3xl font-bold tracking-tight sm:text-4xl'>
+									Questions about the program.
+								</h2>
+								<p className='mt-4 text-sm leading-relaxed text-foreground/75'>Payouts, tracking and your stats are handled in the Creem affiliate portal.</p>
+							</div>
+							<Accordion allowsMultipleExpanded variant='default'>
+								{faqs.map((item, i) => (
+									<Accordion.Item key={item.title} id={String(i)}>
+										<Accordion.Heading>
+											<Accordion.Trigger className='py-5 text-base'>
+												<span>{item.title}</span>
+												<Accordion.Indicator>
+													<IconChevronDown size={20} />
+												</Accordion.Indicator>
+											</Accordion.Trigger>
+										</Accordion.Heading>
+										<Accordion.Panel>
+											<Accordion.Body className='pb-6 text-sm leading-relaxed text-foreground/75'>{item.content}</Accordion.Body>
+										</Accordion.Panel>
+									</Accordion.Item>
+								))}
+							</Accordion>
+						</div>
+					</section>
+
+					<section aria-labelledby='start-heading' className='mx-auto max-w-7xl border-t border-border px-6 py-16 text-center sm:px-8 sm:py-24'>
+						<h2 id='start-heading' className='text-3xl font-bold tracking-tight sm:text-4xl'>
+							Ready to start?
+						</h2>
+						<p className='mx-auto mb-7 mt-4 max-w-lg text-base leading-relaxed text-muted'>Sign up once, get your link and earn on every Clipify Pro subscription you bring in.</p>
+						<Link href={joinUrl} target='_blank' rel='noopener noreferrer' className={buttonVariants({ variant: "primary", size: "lg", className: "gap-2" })}>
 							Join the program
+							<IconArrowRight size={18} aria-hidden='true' />
 						</Link>
-					</div>
+					</section>
 				</div>
-			</div>
-
-			<div id='faq' className='w-full bg-background px-4 pb-24'>
-				<div className='mx-auto max-w-6xl'>
-					<div className='mb-16 text-center'>
-						<Chip color='accent' className='mb-4'>
-							FAQs
-						</Chip>
-						<h2 className='mb-4 text-4xl font-bold'>Frequently asked questions</h2>
-					</div>
-					<Accordion allowsMultipleExpanded variant='default'>
-						{faqs.map((item, index) => (
-							<Accordion.Item key={item.title} id={String(index)}>
-								<Accordion.Heading>
-									<Accordion.Trigger className='px-6 py-5 text-base md:py-6'>
-										<span>{item.title}</span>
-										<Accordion.Indicator>
-											<IconChevronDown width={24} />
-										</Accordion.Indicator>
-									</Accordion.Trigger>
-								</Accordion.Heading>
-								<Accordion.Panel>
-									<Accordion.Body className='px-6 pb-6 text-base leading-relaxed'>{item.content}</Accordion.Body>
-								</Accordion.Panel>
-							</Accordion.Item>
-						))}
-					</Accordion>
-				</div>
-			</div>
+			</main>
 			<Footer />
 		</>
 	);
