@@ -65,13 +65,14 @@ function signBody(secret: string, messageId: string, timestamp: string, body: st
 	return `sha256=${digest}`;
 }
 
-function createSignedRequest(secret: string, messageType: string, body: string, { messageId = crypto.randomUUID(), timestamp = new Date().toISOString() }: { messageId?: string; timestamp?: string } = {}) {
+function createSignedRequest(secret: string, messageType: string, body: string, { messageId = crypto.randomUUID(), timestamp = new Date().toISOString(), subscriptionType }: { messageId?: string; timestamp?: string; subscriptionType?: string } = {}) {
 	const signature = signBody(secret, messageId, timestamp, body);
 	const headers = new Headers({
 		"Twitch-Eventsub-Message-Id": messageId,
 		"Twitch-Eventsub-Message-Timestamp": timestamp,
 		"Twitch-Eventsub-Message-Signature": signature,
 		"Twitch-Eventsub-Message-Type": messageType,
+		...(subscriptionType ? { "Twitch-Eventsub-Subscription-Type": subscriptionType } : {}),
 	});
 	return new Request("http://localhost/eventsub", { method: "POST", headers, body });
 }
@@ -133,11 +134,28 @@ describe("app/eventsub route", () => {
 		const body = JSON.stringify({ subscription: { type: "channel.chat.message" }, event: { message: { text: "!help", fragments: [{ type: "text", text: "!help" }] } } });
 		const timestamp = new Date(Date.now() - 11 * 60 * 1000).toISOString();
 
-		const res = await POST(createSignedRequest("secret", "notification", body, { timestamp }) as never);
+		const res = await POST(createSignedRequest("secret", "notification", body, { timestamp, subscriptionType: "channel.chat.message" }) as never);
 		await runAfterCallbacks();
 
 		expect(res.status).toBe(204);
 		expect(handleCommand).not.toHaveBeenCalled();
+	});
+
+	it("still handles a channel point redemption that Payload Bay delivers hours later, but not after three days", async () => {
+		const { POST } = await loadRoute("secret");
+		getOverlayByRewardId.mockResolvedValue({ id: "overlay-1", ownerId: "owner-1", rewardId: "reward-1" });
+		handleClip.mockResolvedValue({ id: "clip-late", title: "Late clip" });
+		const subscriptionType = "channel.channel_points_custom_reward_redemption.add";
+		const body = JSON.stringify({ subscription: { type: subscriptionType }, event: { id: "redemption-late", broadcaster_user_id: "owner-1", user_name: "viewer", user_input: "https://clips.twitch.tv/clip", reward: { id: "reward-1" } } });
+
+		const hoursLate = new Date(Date.now() - 6 * 60 * 60 * 1000).toISOString();
+		expect((await POST(createSignedRequest("secret", "notification", body, { timestamp: hoursLate, subscriptionType }) as never)).status).toBe(204);
+		expect(addToClipQueue).toHaveBeenCalledWith("overlay-1", "clip-late");
+
+		addToClipQueue.mockClear();
+		const daysLate = new Date(Date.now() - 4 * 24 * 60 * 60 * 1000).toISOString();
+		expect((await POST(createSignedRequest("secret", "notification", body, { timestamp: daysLate, subscriptionType }) as never)).status).toBe(204);
+		expect(addToClipQueue).not.toHaveBeenCalled();
 	});
 
 	it("returns 403 when signature parsing throws internally", async () => {

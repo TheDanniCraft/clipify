@@ -17,7 +17,7 @@ import { syncStripeSubscription } from "@/server/billing";
 import { syncAgencyStripeSubscription } from "@/server/agencies/billing-sync";
 import { captureUnexpectedError } from "@lib/sentryServer";
 import { eq } from "drizzle-orm";
-import { claimBillingWebhookEvent, failBillingWebhookEvent, finishBillingWebhookEvent } from "@/server/billing-webhook-claim";
+import { claimBillingWebhookEvent, failBillingWebhookEvent, finishBillingWebhookEvent, WEBHOOK_SIGNATURE_TOLERANCE_SECONDS } from "@/server/billing-webhook-claim";
 
 const webhookSecret = process.env.STRIPE_WEBHOOK_KEY || "";
 async function getCanonicalSubscription(stripe: Stripe, subscription: string | Stripe.Subscription | null) {
@@ -90,7 +90,7 @@ export async function POST(req: Request) {
 
 	let event: Stripe.Event;
 	try {
-		event = stripe.webhooks.constructEvent(body, signature, webhookSecret);
+		event = stripe.webhooks.constructEvent(body, signature, webhookSecret, WEBHOOK_SIGNATURE_TOLERANCE_SECONDS);
 	} catch (error) {
 		const message = error instanceof Error ? error.message : "Unknown signature error";
 		console.error(`Stripe webhook signature verification failed: ${message}`);

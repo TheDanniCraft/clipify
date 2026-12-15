@@ -13,14 +13,17 @@ import { captureUnexpectedError } from "@lib/sentryServer";
 import { operationalCount } from "@lib/operationalHealth";
 import { consumeAppRateLimit } from "@/server/rate-limit";
 
-/** Twitch's replay window: older messages and repeated message IDs within it are not handled again. */
-const MESSAGE_WINDOW_SECONDS = 10 * 60;
+/** Chat commands only make sense live, so older ones are dropped. This is also Twitch's own replay window. */
+const CHAT_MESSAGE_WINDOW_SECONDS = 10 * 60;
+/** Payload Bay holds a message for up to a day while no deployment is reachable. A redemption the viewer paid points for is still handled when it arrives that late. */
+const LATE_DELIVERY_WINDOW_SECONDS = 3 * 24 * 60 * 60;
 
 /** Twitch resends a message under the same ID when it gets no answer in time, and Payload Bay delivers at least once, so a notification is handled only the first time its ID arrives. */
-async function isRepeatedOrStale(messageId: string, timestamp: string) {
+async function isRepeatedOrStale(messageId: string, timestamp: string, subscriptionType: string | null) {
+	const window = subscriptionType === "channel.channel_points_custom_reward_redemption.add" ? LATE_DELIVERY_WINDOW_SECONDS : CHAT_MESSAGE_WINDOW_SECONDS;
 	const sentAt = Date.parse(timestamp);
-	if (!Number.isFinite(sentAt) || Date.now() - sentAt > MESSAGE_WINDOW_SECONDS * 1000) return true;
-	const first = await consumeAppRateLimit({ key: "twitch-eventsub-message", points: 1, duration: MESSAGE_WINDOW_SECONDS, identifier: messageId });
+	if (!Number.isFinite(sentAt) || Date.now() - sentAt > window * 1000) return true;
+	const first = await consumeAppRateLimit({ key: "twitch-eventsub-message", points: 1, duration: window, identifier: messageId });
 	return !first.success;
 }
 function parseEventSub<T = Record<string, unknown>>(body: string): EventSubNotification<T> {
@@ -160,7 +163,7 @@ export async function POST(request: NextRequest) {
 
 	switch (messageType) {
 		case "notification": {
-			if (await isRepeatedOrStale(messageId, timestamp)) {
+			if (await isRepeatedOrStale(messageId, timestamp, request.headers.get("Twitch-Eventsub-Subscription-Type"))) {
 				operationalCount("clipify.eventsub.duplicates", 1);
 				return new Response(null, { status: 204 });
 			}

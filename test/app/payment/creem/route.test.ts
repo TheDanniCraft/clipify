@@ -5,12 +5,12 @@ const claim = jest.fn();
 const finish = jest.fn();
 const fail = jest.fn();
 const processCreemEvent = jest.fn();
-jest.mock("@/server/billing-webhook-claim", () => ({ claimBillingWebhookEvent: (...args: unknown[]) => claim(...args), finishBillingWebhookEvent: (...args: unknown[]) => finish(...args), failBillingWebhookEvent: (...args: unknown[]) => fail(...args) }));
+jest.mock("@/server/billing-webhook-claim", () => ({ WEBHOOK_SIGNATURE_TOLERANCE_SECONDS: 3 * 24 * 60 * 60, claimBillingWebhookEvent: (...args: unknown[]) => claim(...args), finishBillingWebhookEvent: (...args: unknown[]) => finish(...args), failBillingWebhookEvent: (...args: unknown[]) => fail(...args) }));
 jest.mock("@/server/creem/webhook", () => ({ HANDLED_CREEM_EVENTS: new Set(["subscription.trialing", "checkout.completed"]), processCreemEvent: (...args: unknown[]) => processCreemEvent(...args) }));
 jest.mock("@/server/conversion-health", () => ({ recordConversionOperation: jest.fn() }));
 jest.mock("@lib/sentryServer", () => ({ captureUnexpectedError: jest.fn() }));
 
-const SECRET = "whsec_creem_test";
+const SECRET = "whsec_Y3JlZW1fdGVzdF9zZWNyZXQ=";
 
 function subscriptionEvent(id = "evt_1", eventType = "subscription.trialing") {
 	return JSON.stringify({
@@ -36,6 +36,16 @@ function subscriptionEvent(id = "evt_1", eventType = "subscription.trialing") {
 
 function signed(body: string, secret = SECRET) {
 	return new Request("http://localhost/payment/creem/webhook", { method: "POST", body, headers: { "creem-signature": createHmac("sha256", secret).update(body).digest("hex") } });
+}
+
+/** Signs in the Standard Webhooks format, which carries a timestamp that is checked against the tolerance. */
+function signedStandard(body: string, ageSeconds: number) {
+	const id = "msg_1";
+	const timestamp = Math.floor(Date.now() / 1000) - ageSeconds;
+	const signature = createHmac("sha256", Buffer.from(SECRET.slice("whsec_".length), "base64"))
+		.update(`${id}.${timestamp}.${body}`)
+		.digest("base64");
+	return new Request("http://localhost/payment/creem/webhook", { method: "POST", body, headers: { "webhook-id": id, "webhook-timestamp": String(timestamp), "webhook-signature": `v1,${signature}` } });
 }
 
 async function loadRoute() {
@@ -100,6 +110,20 @@ describe("Creem webhook route", () => {
 		const body = JSON.stringify({ id: "evt_2", eventType: "something.new", created_at: 1, object: {} });
 		const response = await POST(signed(body));
 		expect(response.status).toBe(200);
+		expect(claim).not.toHaveBeenCalled();
+	});
+
+	it("accepts a signed event that Payload Bay delivers hours later", async () => {
+		const { POST } = await loadRoute();
+		const response = await POST(signedStandard(subscriptionEvent(), 6 * 60 * 60));
+		expect(response.status).toBe(200);
+		expect(processCreemEvent).toHaveBeenCalled();
+	});
+
+	it("still rejects a signed event older than three days", async () => {
+		const { POST } = await loadRoute();
+		const response = await POST(signedStandard(subscriptionEvent(), 4 * 24 * 60 * 60));
+		expect(response.status).toBe(400);
 		expect(claim).not.toHaveBeenCalled();
 	});
 });
