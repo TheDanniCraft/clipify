@@ -182,7 +182,7 @@ export async function runWorkflowCatalogue(input: { fixture: Awaited<ReturnType<
 			if (variant === "empty_complete") return { creators, before };
 			const created = await structured("create_overlay", { creatorId: "fixture-creator", retryKey: "first-overlay" });
 			const after = await structured("get_capabilities", { creatorId: "fixture-creator" });
-			const link = await structured("get_overlay_link", { creatorId: "fixture-creator", overlayId: created.overlay?.id });
+			const link = await structured("get_overlay_link", { creatorId: "fixture-creator", overlayId: created.id });
 			return { creators, before, created, after, link: { hasUrl: typeof link.url === "string" || typeof link.embed?.url === "string" || JSON.stringify(link).includes("/overlay/"), error: link.error } };
 		} finally {
 			globalThis.fetch = originalFetch;

@@ -73,8 +73,8 @@ async function readResult(operation: () => Promise<Record<string, unknown>>, pri
 	if ((name === "list_overlays" || name === "list_playlists") && Array.isArray(result.items) && result.items.length === 0 && !selectors?.cursor) {
 		result = { ...result, guidance: emptyResourceGuidance(name) };
 	}
-	const createdOverlay = name === "create_overlay" ? (result.overlay as { id?: unknown } | undefined) : undefined;
-	if (typeof createdOverlay?.id === "string") result = { ...result, guidance: createdOverlayGuidance(createdOverlay.id, getMcpConfiguration().origin) };
+	// create_overlay returns the new overlay itself; point the AI to its OBS link next.
+	if (name === "create_overlay" && typeof result.id === "string") result = { ...result, guidance: createdOverlayGuidance(result.id, getMcpConfiguration().origin) };
 	if (name === "search_clips" && selectors?.creatorId && Array.isArray(result.items)) {
 		try {
 			const status = await getClipCrawlerStatus(principal, { creatorId: selectors.creatorId });
