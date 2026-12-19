@@ -49,7 +49,7 @@ export default async function Login({ searchParams }: { searchParams: Promise<{ 
 						<Logo size={32} />
 						Clipify
 					</Link>
-					<h1 className='text-3xl font-semibold tracking-tight'>{oauthAuthorization ? "Connect Clipify to your AI app" : checkoutIntent ? "Your Pro plan is selected" : "Sign in to Clipify"}</h1>
+					<h1 className='text-3xl font-semibold tracking-tight text-balance'>{oauthAuthorization ? "Connect Clipify to your AI app" : checkoutIntent ? "Your Pro plan is selected" : "Sign in to Clipify"}</h1>
 					<p className='mt-3 leading-relaxed text-muted'>{oauthAuthorization ? "Clipify is for Twitch streamers. Sign in with the Twitch account you stream on, and your AI app can turn your channel’s clips into an OBS overlay." : checkoutIntent ? "Sign in with Twitch to continue to checkout. Your billing selection is saved." : "Use your Twitch account. New here? We’ll create your Clipify account when you connect."}</p>
 					{oauthAuthorization ? <p className='mt-3 text-sm leading-relaxed text-muted'>Clipify doesn’t edit videos or use clips from YouTube, TikTok or uploaded files.</p> : null}
 					{error === "account_not_linked" ? <EmailInUseNote href={ru ? `/login/editor?returnUrl=${encodeURIComponent(ru)}` : "/login/editor"} /> : null}
