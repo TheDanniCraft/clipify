@@ -1,6 +1,12 @@
 /** Static suggestions contain no account data or credentials and never execute tools. */
 export const MCP_EXAMPLE_PROMPTS = [
 	{
+		name: "first-overlay",
+		title: "Set up my first overlay",
+		example: "Set up my first Clipify overlay.",
+		workflow: "Follow setup.nextSteps from get_capabilities. If the Twitch channel has no clips yet, explain that and stop. Otherwise, with the user's agreement, call create_overlay, then get_overlay_link if this connection may read overlay links. Tell the user to add the link to OBS as a Browser Source (1920 by 1080) and to keep it private. Without link permission, send them to the overlay in the Clipify dashboard instead.",
+	},
+	{
 		name: "refresh-clips",
 		title: "Refresh my Twitch clips",
 		example: "Refresh my clips and tell me how far the crawler has progressed.",

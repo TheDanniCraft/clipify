@@ -7,7 +7,8 @@ import { IconX } from "@tabler/icons-react";
 import { driver } from "driver.js";
 import { tourModalSelector, tourPopoverSelector, type GuideStep } from "@lib/userTour";
 
-export type SpotlightProps = { step: GuideStep; onPause: () => void; onMissing: () => void; onNext: () => void; onPrevious?: () => void; onConfirm?: () => void };
+export type GuidePauseReason = "closed" | "escape" | "interaction" | "consent_banner";
+export type SpotlightProps = { step: GuideStep; onPause: (reason: GuidePauseReason) => void; onMissing: () => void; onNext: () => void; onPrevious?: () => void; onConfirm?: () => void };
 export default function Spotlight({ step, onPause, onMissing, onNext, onPrevious, onConfirm }: SpotlightProps) {
 	const [popoverHost, setPopoverHost] = useState<HTMLElement | null>(null);
 	const driverRef = useRef<ReturnType<typeof driver> | null>(null);
@@ -72,7 +73,7 @@ export default function Spotlight({ step, onPause, onMissing, onNext, onPrevious
 				spotlight.refresh();
 			},
 			onDestroyed: () => {
-				if (!disposed && !suspended) onPause();
+				if (!disposed && !suspended) onPause("closed");
 			},
 		});
 		driverRef.current = spotlight;
@@ -81,7 +82,7 @@ export default function Spotlight({ step, onPause, onMissing, onNext, onPrevious
 		const show = () => {
 			if (disposed) return;
 			if (document.querySelector("#consent-banner-title")) {
-				onPause();
+				onPause("consent_banner");
 				return;
 			}
 			const element = target();
@@ -166,7 +167,7 @@ export default function Spotlight({ step, onPause, onMissing, onNext, onPrevious
 						showButtons: [],
 						nextBtnText: step.nextLabel ?? "Continue",
 						closeBtnLabel: "Pause guide",
-						onCloseClick: onPause,
+						onCloseClick: () => onPause("closed"),
 						onNextClick: onConfirm ?? onNext,
 						onPopoverRender: ({ wrapper, closeButton }) => {
 							if (guidedModal) {
@@ -188,7 +189,7 @@ export default function Spotlight({ step, onPause, onMissing, onNext, onPrevious
 			const control = target();
 			if (suspended) return;
 			if (step.pauseOnInteract && control && event.composedPath().includes(control)) {
-				onPause();
+				onPause("interaction");
 				return;
 			}
 			if (step.action && !step.reveals && !step.dialogClosed && !advanced && target()?.getAttribute("role") !== "tab" && event.target instanceof Node && target()?.contains(event.target)) {
@@ -216,7 +217,7 @@ export default function Spotlight({ step, onPause, onMissing, onNext, onPrevious
 			if (event.key !== "Escape" || document.querySelector(`${tourModalSelector}, #consent-banner-title`)) return;
 			event.preventDefault();
 			event.stopPropagation();
-			onPause();
+			onPause("escape");
 		};
 		document.addEventListener("keydown", keydown, true);
 
@@ -268,7 +269,7 @@ export default function Spotlight({ step, onPause, onMissing, onNext, onPrevious
 	return popoverHost && !step.preserveFocus
 		? createPortal(
 				<>
-					<Button isIconOnly size='sm' variant='ghost' aria-label='Pause guide' className='absolute right-2 top-2' onPress={onPause}>
+					<Button isIconOnly size='sm' variant='ghost' aria-label='Pause guide' className='absolute right-2 top-2' onPress={() => onPause("closed")}>
 						<IconX size={16} />
 					</Button>
 					{(onPrevious || (step.next && !step.action) || onConfirm) && (

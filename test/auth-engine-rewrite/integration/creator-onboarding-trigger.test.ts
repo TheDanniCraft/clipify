@@ -120,6 +120,11 @@ describe("Better Auth hooks own Clipify creator setup", () => {
 		const id = randomUUID();
 		probe(id);
 		expect((await expectComplete(id)).member_number).toBe(1);
+		// A sign-up without an AI app's authorization request is a website sign-up.
+		expect((await fixture.pool.query("SELECT action,metadata->>'signupSource' AS source FROM audit_events WHERE target_id=$1 AND action LIKE 'product:%' ORDER BY action", [id])).rows).toEqual([
+			{ action: "product:creator_created", source: "web" },
+			{ action: "product:trial_granted", source: "web" },
+		]);
 		expect(probe(id, "entitlements")).toMatchObject({ proAccess: true, reverseTrialActive: true, isBillingPro: false });
 		expect((await fixture.pool.query("SELECT kind,next_run_at<=now() AS due FROM clip_crawl_jobs WHERE creator_id=$1 ORDER BY kind", [id])).rows).toEqual([
 			{ kind: "backfill", due: true },

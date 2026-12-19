@@ -38,7 +38,7 @@ test("OAuth cancellation retries from a short tab-local reference without losing
 	await Promise.all([page.waitForEvent("load"), page.getByRole("button", { name: "Reject optional", exact: true }).click()]);
 	await Promise.all([page.waitForEvent("load"), page.getByRole("button", { name: "Login with Twitch", exact: true }).click()]);
 	await expect(page).toHaveURL(/\/login\?oauthRetry=[\da-f-]{36}&error=access_denied$/);
-	await expect(page.getByRole("heading", { name: "Connect your account", exact: true })).toBeVisible();
+	await expect(page.getByRole("heading", { name: "Connect Clipify to your AI app", exact: true })).toBeVisible();
 	await page.getByRole("button", { name: "Login with Twitch", exact: true }).click();
 	await expect.poll(() => attempts.length).toBe(2);
 	for (const attempt of attempts) {

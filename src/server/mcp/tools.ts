@@ -1,5 +1,6 @@
 import { trackMcpToolResult } from "./journey";
-import { emptyResourceGuidance, clipGuidance } from "./entry-guidance";
+import { emptyResourceGuidance, clipGuidance, createdOverlayGuidance } from "./entry-guidance";
+import { getMcpConfiguration } from "./config";
 import { getClipCrawlerStatus } from "@/server/resources/clip-cache";
 import { registerMcpPrompts } from "./prompts";
 import { focusedTools } from "./focused-tools";
@@ -72,6 +73,8 @@ async function readResult(operation: () => Promise<Record<string, unknown>>, pri
 	if ((name === "list_overlays" || name === "list_playlists") && Array.isArray(result.items) && result.items.length === 0 && !selectors?.cursor) {
 		result = { ...result, guidance: emptyResourceGuidance(name) };
 	}
+	const createdOverlay = name === "create_overlay" ? (result.overlay as { id?: unknown } | undefined) : undefined;
+	if (typeof createdOverlay?.id === "string") result = { ...result, guidance: createdOverlayGuidance(createdOverlay.id, getMcpConfiguration().origin) };
 	if (name === "search_clips" && selectors?.creatorId && Array.isArray(result.items)) {
 		try {
 			const status = await getClipCrawlerStatus(principal, { creatorId: selectors.creatorId });
@@ -106,11 +109,21 @@ export function registerMcpTools(server: McpServer, principal: TrustedCreatorPri
 	const tools = [
 		...workflowTools(principal),
 		...focusedTools(principal),
-		{ name: "list_creators", description: "Lists the Twitch creators this connection is approved to access, with each creator's ID, name and stored Twitch avatarUrl (a default Twitch avatar counts as stored; null when unavailable). Every other Clipify tool needs one of these creator IDs, so use this first.", schema: toolInputSchemas.list_creators, run: (input: unknown) => listCreators(principal, toolInputSchemas.list_creators.parse(input)) },
-		{ name: "get_capabilities", description: "Returns a creator's current plan limits, usage and the operations this connection is allowed to perform. Use it before creating resources, or to explain why an action was denied for plan or permission reasons.", schema: toolInputSchemas.get_capabilities, run: (input: unknown) => getCapabilities(principal, toolInputSchemas.get_capabilities.parse(input).creatorId) },
+		{
+			name: "list_creators",
+			description: "Lists the Twitch creators this connection is approved to access, with each creator's ID, name and stored Twitch avatarUrl (a default Twitch avatar counts as stored; null when unavailable). Clipify works only with Twitch channel clips. Every other Clipify tool needs one of these creator IDs, so use this first, then call get_capabilities for the chosen creator.",
+			schema: toolInputSchemas.list_creators,
+			run: (input: unknown) => listCreators(principal, toolInputSchemas.list_creators.parse(input)),
+		},
+		{
+			name: "get_capabilities",
+			description: "Returns a creator's current plan limits, usage and the operations this connection is allowed to perform. Its setup.nextSteps name the next step towards a clip overlay playing in OBS, such as create_overlay or get_overlay_link, and explain when the Twitch channel has no clips yet. Use it before creating resources, or to explain why an action was denied for plan or permission reasons.",
+			schema: toolInputSchemas.get_capabilities,
+			run: (input: unknown) => getCapabilities(principal, toolInputSchemas.get_capabilities.parse(input).creatorId),
+		},
 		{ name: "list_overlays", description: "Lists a creator's overlays with their saved configuration and configurationRevision. Private OBS browser-source links are not included.", schema: toolInputSchemas.list_overlays, run: (input: unknown) => listOverlays(principal, input) },
 		{ name: "get_overlay", description: "Returns one overlay's full saved configuration and configurationRevision. The private OBS browser-source link is not included.", schema: toolInputSchemas.get_overlay, run: (input: unknown) => getOverlay(principal, input) },
-		{ name: "create_overlay", description: "Creates a new overlay for a creator, within the number of overlays the creator's plan allows. Returns the new overlay and its configurationRevision.", schema: toolInputSchemas.create_overlay, run: (input: unknown) => createOverlayForPrincipal(principal, input) },
+		{ name: "create_overlay", description: "Creates a new overlay for a creator, within the number of overlays the creator's plan allows. Returns the new overlay, its configurationRevision and guidance for adding it to OBS with get_overlay_link.", schema: toolInputSchemas.create_overlay, run: (input: unknown) => createOverlayForPrincipal(principal, input) },
 		{ name: "list_playlists", description: "Lists a creator's playlists with their names and configurationRevision.", schema: toolInputSchemas.list_playlists, run: (input: unknown) => listPlaylists(principal, input) },
 		{ name: "get_playlist", description: "Returns a playlist's name, configurationRevision and its clips in order. Each clip includes its stored title, duration, attribution and real Twitch thumbnailUrl (null when unavailable); older entries may have incomplete metadata.", schema: toolInputSchemas.get_playlist, run: (input: unknown) => getPlaylist(principal, input) },
 		{ name: "delete_overlay", description: "Deletes an overlay. Requires the overlay delete permission and the overlay's current revision.", schema: toolInputSchemas.delete_overlay, run: (input: unknown) => deleteOverlay(principal, input) },

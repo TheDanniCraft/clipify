@@ -67,6 +67,18 @@ describe("native MCP login continuation", () => {
 		expect(loginClient).toHaveBeenCalledWith({ returnUrl: "", oauthAuthorization: true });
 		expect(redirect).not.toHaveBeenCalled();
 	});
+	it("tells people arriving from an AI app that Clipify is for Twitch streamers before they sign in", async () => {
+		getAuthSession.mockResolvedValue(null);
+		validateAuth.mockResolvedValue(null);
+		const LoginPage = (await import("@/app/login/page")).default;
+		const html = renderToStaticMarkup(await LoginPage({ searchParams: Promise.resolve(oauthParameters) }));
+		expect(html).toContain("Connect Clipify to your AI app");
+		expect(html).toContain("Clipify is for Twitch streamers.");
+		expect(html).toContain("Clipify doesn’t edit videos or use clips from YouTube, TikTok or uploaded files.");
+		readCheckoutIntent.mockResolvedValue(null);
+		const ordinary = renderToStaticMarkup(await LoginPage({ searchParams: Promise.resolve({}) }));
+		expect(ordinary).not.toContain("Clipify is for Twitch streamers.");
+	});
 	it.each([undefined, "/dashboard", "//external.example"])("retains checkout priority for ordinary destination %s", async (returnUrl) => {
 		getAuthSession.mockResolvedValue({ session: { id: "session-1" } });
 		validateAuth.mockResolvedValue({ id: "creator-1" });
