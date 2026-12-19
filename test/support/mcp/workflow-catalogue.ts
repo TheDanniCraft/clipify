@@ -94,7 +94,7 @@ export async function runWorkflowCatalogue(input: { fixture: Awaited<ReturnType<
 	];
 	// Discovery must use the persisted crawler collection, independently of Twitch responses.
 	const cachedClips = variant === "cached_large" ? Array.from({ length: 1200 }, (_, n) => ({ ...clips[0], id: `LargeClip${n}` })) : variant === "provider_partial" ? Array.from({ length: 5 }, (_, n) => ({ ...clips[0], id: `PageClip${n}` })) : variant === "provider_foreign" ? [{ ...clips[0], broadcaster_id: "foreign-creator" }] : variant === "provider_malformed" ? [{ id: "Broken" }] : clips;
-	if (["search_clips", "preview_playlist_import", "commit_playlist_import", "get_clip_crawler_status", "refresh_clips"].includes(name)) {
+	if (["search_clips", "preview_playlist_import", "commit_playlist_import", "get_clip_crawler_status", "refresh_clips", "first_overlay_journey"].includes(name)) {
 		for (const clip of cachedClips) await fixture.pool.query("INSERT INTO \"twitchCache\"(type,key,value) VALUES('clip',$1,$2)", [`clip:fixture-creator:${clip.id}`, JSON.stringify(clip)]);
 		await fixture.pool.query("INSERT INTO \"twitchCache\"(type,key,value) VALUES('clip','clip-sync:fixture-creator',$1),('game','27471',$2)", [
 			JSON.stringify({ lastIncrementalSyncAt: variant === "history_before_recent" ? undefined : new Date().toISOString(), backfillComplete: !["provider_partial", "history_incomplete", "backfill_resume"].includes(variant), ...(["history_incomplete", "backfill_resume"].includes(variant) ? { backfillWindowEnd: "2020-01-01T00:00:00.000Z", backfillCursor: "history-cursor", backfillWindowPages: 2, firstFetchAt: "2026-01-01T00:00:00.000Z" } : {}) }),
