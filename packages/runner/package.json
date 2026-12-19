@@ -11,19 +11,19 @@
 	},
 	"dependencies": {
 		"@napi-rs/keyring": "^2.1.2",
-		"@puppeteer/browsers": "^3.3.1",
+		"@puppeteer/browsers": "^3.3.2",
 		"@internationalized/date": "3.12.4",
 		"puppeteer-core": "^25.19.0",
 		"puppeteer-stream": "^3.0.23"
 	},
 	"devDependencies": {
-		"@yao-pkg/pkg": "6.26.1",
+		"@yao-pkg/pkg": "6.26.3",
 		"esbuild": "^0.28.2",
 		"resedit": "^3.1.1",
-		"@swc/core": "^1.16.22",
+		"@swc/core": "^1.16.30",
 		"@swc/jest": "^0.2.39",
 		"@types/jest": "^30.0.0",
-		"@types/node": "^26.6.11",
+		"@types/node": "^26.6.12",
 		"jest": "^30.5.2",
 		"typescript": "^6.0.3"
 	},
@@ -35,12 +35,12 @@
 	"patchedDependencies": {
 		"puppeteer-stream@3.0.23": "patches/puppeteer-stream.patch",
 		"puppeteer-core@24.43.1": "patches/puppeteer-core-24.patch",
-		"@yao-pkg/pkg@6.26.1": "patches/yao-pkg-qemu.patch"
+		"@yao-pkg/pkg@6.26.3": "patches/yao-pkg-qemu.patch"
 	},
 	"overrides": {
-		"@puppeteer/browsers": "^3.3.1",
-		"undici": "^8.14.0",
+		"@puppeteer/browsers": "^3.3.2",
+		"undici": "^8.14.1",
 		"zod": "4.6.7",
-		"tar": "8.1.0"
+		"tar": "8.1.7"
 	}
 }

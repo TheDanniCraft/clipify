@@ -49,13 +49,13 @@
 		"fonts:prepare": "bun scripts/prepare-fonts.mjs"
 	},
 	"dependencies": {
-		"@tabler/icons-react": "3.55.0",
+		"@tabler/icons-react": "3.57.0",
 		"react": "19.3.1",
 		"react-dom": "19.3.1",
-		"remotion": "4.0.548"
+		"remotion": "4.0.549"
 	},
 	"devDependencies": {
-		"@remotion/cli": "4.0.548",
+		"@remotion/cli": "4.0.549",
 		"@types/react": "19.3.3",
 		"typescript": "6.0.3"
 	}
