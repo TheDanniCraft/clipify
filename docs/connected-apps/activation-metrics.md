@@ -15,7 +15,8 @@ be measured separately.
 - Conversion health exports three new fields beside the existing totals:
   `conversion_connectedAppSignups30d`, `conversion_connectedAppMature7dCreators` and
   `conversion_connectedAppActivatedWithin7d`. The web segment is the existing total
-  minus these.
+  minus these. The Grafana overview (v8) shows them in the "AI app sign-ups and
+  first-week activation" panel next to the all-sign-up activation panel.
 
 ## What should move
 
