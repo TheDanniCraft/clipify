@@ -361,7 +361,7 @@ export default function Footer() {
 					<div className='flex flex-wrap justify-between gap-2 pt-8'>
 						<div>
 							<div className='flex items-center justify-center gap-3 md:justify-start'>
-								<Link href='https://status.thedannicraft.de/status/clipify' className='text-foreground/75'>
+								<Link href='https://status.clipify.us' className='text-foreground/75'>
 									<span className='inline-flex items-center gap-2 text-xs font-medium'>
 										<span aria-hidden className='h-2 w-2 rounded-full' style={{ backgroundColor: statusColor }} />
 										<span>{statusText}</span>
