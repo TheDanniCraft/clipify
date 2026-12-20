@@ -17,6 +17,7 @@ import { trackEvent } from "@lib/analytics";
 import { isRatelimitError } from "@actions/rateLimit";
 import type { CommunityTeaserPayload } from "@lib/community-types";
 import { footerNavigation } from "@lib/footerNavigation";
+import { SERVICE_STATUS_PAGE_URL, SERVICE_STATUS_SUMMARY_URL, serviceStatusBadge, UNKNOWN_SERVICE_STATUS, type ServiceStatusSummary } from "@lib/serviceStatus";
 import { OPEN_CONSENT_PREFERENCES_EVENT } from "@lib/consent/events";
 
 const isE2ETestMode = process.env.E2E_TEST_MODE === "true";
@@ -70,32 +71,17 @@ export default function Footer() {
 	useEffect(() => {
 		if (isE2ETestMode) return;
 		axios
-			.get("https://api.status.thedannicraft.de/clipify", {})
+			.get<ServiceStatusSummary>(SERVICE_STATUS_SUMMARY_URL, {})
 			.then((response) => {
-				switch (response.data.status) {
-					case "DOWN":
-						setStatusColor("var(--danger)");
-						setStatusText("Major outage");
-						break;
-					case "UP":
-						setStatusColor("var(--success)");
-						setStatusText("All systems operational");
-						break;
-					case "PARTIAL":
-						setStatusColor("var(--warning)");
-						setStatusText("Partial outage");
-						break;
-					case "MAINTENANCE":
-						setStatusColor("#006FEE");
-						setStatusText("Under maintenance");
-						break;
-				}
+				const badge = serviceStatusBadge(response.data);
+				setStatusColor(badge.color);
+				setStatusText(badge.text);
 			})
 			.catch((error) => {
 				console.error("Error fetching service status:", error);
 
-				setStatusColor("#ffffff");
-				setStatusText("Service status unknown");
+				setStatusColor(UNKNOWN_SERVICE_STATUS.color);
+				setStatusText(UNKNOWN_SERVICE_STATUS.text);
 			});
 	}, []);
 
@@ -361,7 +347,7 @@ export default function Footer() {
 					<div className='flex flex-wrap justify-between gap-2 pt-8'>
 						<div>
 							<div className='flex items-center justify-center gap-3 md:justify-start'>
-								<Link href='https://status.clipify.us' className='text-foreground/75'>
+								<Link href={SERVICE_STATUS_PAGE_URL} className='text-foreground/75'>
 									<span className='inline-flex items-center gap-2 text-xs font-medium'>
 										<span aria-hidden className='h-2 w-2 rounded-full' style={{ backgroundColor: statusColor }} />
 										<span>{statusText}</span>
