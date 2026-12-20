@@ -143,7 +143,7 @@ There are {{MCP_PROMPT_COUNT}} static suggestions. They contain no account data 
 
 - [Sign in](https://clipify.us/login), [Features](https://clipify.us/features) and [Pricing](https://clipify.us/pricing).
 - [Clip exports](https://clipify.us/features#exports), [Galleries](https://clipify.us/gallery), [Community](https://clipify.us/community) and [Demo](https://clipify.us/#demo).
-- [Help Center](https://help.clipify.us) and [Service status](https://status.thedannicraft.de/status/clipify).
+- [Help Center](https://help.clipify.us) and [Service status](https://status.clipify.us).
 - [Changelog](https://clipify.us/changelog) records released changes. [Roadmap](https://clipify.us/roadmap) describes planned work.
 - [Referral program](https://clipify.us/referral-program) pays a commission for referred Clipify Pro subscribers; it runs on Creem.
 - [Privacy](https://clipify.us/legal/privacy), [Cookies](https://clipify.us/legal/cookies), [Terms](https://clipify.us/legal/terms) and [Privacy requests](https://clipify.us/legal/privacy-requests).
