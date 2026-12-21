@@ -14,7 +14,7 @@ export const footerNavigation = {
 		{ name: "FAQs", href: "/#faq" },
 		{ name: "Community", href: "/community" },
 		{ name: "Setup guide", href: "https://help.clipify.us/hc/clipify/articles/1769328012-getting-started-with-clipify" },
-		{ name: "Service Status", href: "https://status.thedannicraft.de/status/clipify" },
+		{ name: "Service Status", href: "https://status.clipify.us" },
 	],
 	aboutUs: [
 		{ name: "Changelog", href: "/changelog" },
