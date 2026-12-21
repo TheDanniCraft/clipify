@@ -49,10 +49,9 @@ export async function isLocalDatabasePrimary(now = Date.now()): Promise<boolean>
 /**
  * Background jobs run only next to the writable database. The decision is made on every tick,
  * so after a Patroni switchover the new primary starts working and the old one stops by itself.
- * DISABLE_BACKGROUND_JOBS stays an operator override.
+ * DISABLE_BACKGROUND_JOBS keeps working where it always did: it stops the schedulers from starting at all.
  */
 export async function shouldRunBackgroundJob(component: string): Promise<boolean> {
-	if (process.env.DISABLE_BACKGROUND_JOBS === "true") return false;
 	const primary = await isLocalDatabasePrimary();
 	const paused = !primary;
 	if (paused && globalThis.__haBackgroundJobsPaused !== true) {

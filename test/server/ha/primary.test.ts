@@ -98,11 +98,11 @@ describe("isLocalDatabasePrimary", () => {
 });
 
 describe("shouldRunBackgroundJob", () => {
-	test("the background job override skips the database question", async () => {
+	test("only the database decides; the startup override is not consulted per tick", async () => {
 		process.env.DISABLE_BACKGROUND_JOBS = "true";
+		query.mockResolvedValue(recovery(false));
 		const { shouldRunBackgroundJob } = await load();
-		await expect(shouldRunBackgroundJob("entitlements-scheduler")).resolves.toBe(false);
-		expect(query).not.toHaveBeenCalled();
+		await expect(shouldRunBackgroundJob("entitlements-scheduler")).resolves.toBe(true);
 	});
 
 	test("jobs run on the primary without noise", async () => {
