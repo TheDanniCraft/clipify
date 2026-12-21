@@ -92,7 +92,7 @@
 		"marked": ">=18.4.0",
 		"mediabunny": "^1.66.5",
 		"minimatch": "^11.0.10",
-		"motion": "^14.14.0",
+		"motion": "^15.0.2",
 		"next": "16.5.0",
 		"next-themes": "^0.4.6",
 		"next-ws": "^3.0.0",
