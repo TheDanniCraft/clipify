@@ -13,6 +13,7 @@ import { allocateMemberNumber } from "./memberNumbers";
 import { ensureReverseTrialGrantForUser } from "@/app/lib/entitlements";
 import { getBetterAuthProviderAccessToken } from "./provider-credentials";
 import { syncProductUpdatesContact } from "@/app/actions/newsletter";
+import { resolveSignupSource, type SignupSource } from "./signup-source";
 
 type TwitchProfile = { name?: string; image?: string };
 /** The address Twitch reported, used only while the person has not confirmed one themselves. */
@@ -27,7 +28,7 @@ function contactFor(login: { email: string; emailVerified: boolean }, saved?: { 
 	return contact;
 }
 
-export async function initializeCreator(creatorId: string, twitchCreatedAt: Date, authUserId: string, twitchProfile: TwitchProfile = {}, reported?: TwitchContact) {
+export async function initializeCreator(creatorId: string, twitchCreatedAt: Date, authUserId: string, twitchProfile: TwitchProfile = {}, reported?: TwitchContact, signupSource: SignupSource = { signupSource: "web" }) {
 	await db.transaction(async (tx) => {
 		// Serialize callbacks for this identity, including retries after auth committed.
 		const [savedIdentity] = await tx.select().from(authUsers).where(eq(authUsers.id, authUserId)).for("update");
@@ -174,8 +175,9 @@ export async function initializeCreator(creatorId: string, twitchCreatedAt: Date
 				.onConflictDoNothing();
 
 			const trial = await ensureReverseTrialGrantForUser(user, tx);
-			if (trial.created) await recordProductOutcome({ outcome: "trial_granted", creatorId, key: "reverse-trial" }, tx);
-			await recordProductOutcome({ outcome: "creator_created", creatorId, key: "signup" }, tx);
+			// The source splits activation between website sign-ups and AI-app sign-ups.
+			if (trial.created) await recordProductOutcome({ outcome: "trial_granted", creatorId, key: "reverse-trial", metadata: signupSource }, tx);
+			await recordProductOutcome({ outcome: "creator_created", creatorId, key: "signup", metadata: signupSource }, tx);
 		}
 
 		await tx
@@ -235,7 +237,8 @@ export async function syncCreatorProfile(authUserId: string) {
 }
 
 /** Runs during Twitch sign-in. A failed first sign-in can finish on the next one. */
-export async function completeTwitchSignIn(creatorId: string, authUserId: string, reported?: TwitchContact) {
+/** authorizationQuery is the provider-verified request of a sign-in that started inside an AI app. */
+export async function completeTwitchSignIn(creatorId: string, authUserId: string, reported?: TwitchContact, authorizationQuery?: string) {
 	const token = await getBetterAuthProviderAccessToken(creatorId, authUserId);
 
 	if (!token?.accessToken) {
@@ -261,7 +264,7 @@ export async function completeTwitchSignIn(creatorId: string, authUserId: string
 		throw new Error("ONBOARDING_TWITCH_CREATED_AT_INVALID");
 	}
 
-	await initializeCreator(creatorId, twitchCreatedAt, authUserId, { name: profile?.display_name, image: profile?.profile_image_url }, reported);
+	await initializeCreator(creatorId, twitchCreatedAt, authUserId, { name: profile?.display_name, image: profile?.profile_image_url }, reported, await resolveSignupSource(authorizationQuery));
 
 	// First clips should not wait for the next scheduler tick; the committed jobs remain the fallback.
 	if (process.env.DISABLE_BACKGROUND_JOBS !== "true") {

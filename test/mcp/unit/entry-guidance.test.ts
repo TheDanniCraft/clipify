@@ -55,3 +55,27 @@ test("cached clips lead to first overlay setup even while more history imports",
 test("unavailable status does not send an empty account to create an overlay blindly", () => {
 	expect(firstOverlayGuidance(null, { allowed: true })).toMatchObject({ tool: "get_clip_crawler_status", reason: "status_unavailable" });
 });
+
+import { creatorListGuidance, createdOverlayGuidance, obsSetupGuidance } from "@/server/mcp/entry-guidance";
+
+test("listing creators points to the next setup step, or explains a missing Twitch creator", () => {
+	expect(creatorListGuidance(1)).toMatchObject({ nextStep: { tool: "get_capabilities" } });
+	expect(creatorListGuidance(0)).toMatchObject({ reason: "no_creators", nextStep: { tool: null }, message: expect.stringContaining("Twitch") });
+});
+
+test("a new overlay leads to its OBS link and dashboard preview", () => {
+	const guidance = createdOverlayGuidance("overlay-1", "https://clipify.us");
+	expect(guidance).toMatchObject({ nextStep: { tool: "get_overlay_link" }, dashboardUrl: "https://clipify.us/dashboard/overlay/overlay-1" });
+	expect(guidance.message).toMatch(/Browser Source/);
+	expect(guidance.message).toMatch(/1920.*1080/);
+});
+
+test("an overlay that has never played leads to OBS setup, or the dashboard without link permission", () => {
+	expect(obsSetupGuidance(true)).toMatchObject({ tool: "get_overlay_link", message: expect.stringContaining("list_overlays") });
+	expect(obsSetupGuidance(false)).toMatchObject({ tool: null, reason: "ACCESS_DENIED", message: expect.stringContaining("dashboard") });
+});
+
+test("a connection without overlay creation never names one specific AI app", () => {
+	const ready = { ...base, isSyncComplete: true, cachedClipCount: 4, lastIncrementalSyncAt: "2026-12-01T00:00:00Z" };
+	expect(firstOverlayGuidance(ready, { allowed: false, reason: "ACCESS_DENIED" }).message).not.toMatch(/ChatGPT/);
+});

@@ -41,11 +41,34 @@ export function firstOverlayGuidance(collection: Collection | null, createOverla
 		return { tool: guidance.nextStep.tool, reason: guidance.reason, requiredScope, message: guidance.message };
 	}
 	const inventory = `${collection.cachedClipCount} Twitch clips are available${state === "ready" ? "." : " so far; the full import is not complete yet."}`;
-	const message = createOverlay.allowed ? "Offer to create the first overlay if the user wants one, then point them to the existing dashboard setup to preview playback and add it to their stream." : fallback + (createOverlay.reason === "ACCESS_DENIED" ? " This ChatGPT connection cannot create overlays; the dashboard setup does not require changing its permissions." : "");
+	const message = createOverlay.allowed ? "Offer to create the first overlay if the user wants one, then point them to the existing dashboard setup to preview playback and add it to their stream." : fallback + (createOverlay.reason === "ACCESS_DENIED" ? " This connection cannot create overlays; the dashboard setup does not require changing its permissions." : "");
 	return { tool: createOverlay.allowed ? "create_overlay" : null, reason: createOverlay.reason ?? null, requiredScope, message: `${inventory} ${message}` };
 }
 
 export function emptyResourceGuidance(tool: "list_overlays" | "list_playlists") {
 	const overlay = tool === "list_overlays";
 	return { reason: overlay ? "no_overlays" : "no_playlists", message: overlay ? "No overlay yet. Use get_capabilities for this creator to check clip import progress and find the next step for their first overlay." : "No playlists yet. A playlist is optional for the first Featured Clips overlay. Use get_capabilities for the first overlay, or search_clips if the user specifically wants to build a playlist.", nextStep: { tool: "get_capabilities" }, dashboardPath: "/dashboard" };
+}
+
+const obsSteps = "In OBS, add a Browser Source, paste the link, and set the width to 1920 and the height to 1080. Clips start playing on their own.";
+
+/** Discovery ends with a concrete next step instead of a bare list. */
+export function creatorListGuidance(creatorCount: number) {
+	if (!creatorCount) return { reason: "no_creators", message: "This connection has no Twitch creator. Clipify works with a Twitch channel's clips, so the user needs to reconnect Clipify while signed in with the Twitch account they stream on, or ask the channel owner for access.", nextStep: { tool: null } };
+	return { message: "Call get_capabilities for the creator the user means. Its setup.nextSteps name the next step towards a clip overlay playing in OBS.", nextStep: { tool: "get_capabilities" } };
+}
+
+/** A created overlay is only useful once it plays in the streaming software. */
+export function createdOverlayGuidance(overlayId: string, origin: string) {
+	return {
+		message: `The overlay plays the creator's Twitch clips as soon as it is added to their streaming software. Next, call get_overlay_link and give the user its private link. ${obsSteps} They can preview and adjust the overlay at dashboardUrl.`,
+		nextStep: { tool: "get_overlay_link", overlayId },
+		dashboardUrl: new URL(`/dashboard/overlay/${encodeURIComponent(overlayId)}`, origin).href,
+	};
+}
+
+/** An overlay exists but has never played: the remaining step is adding it to OBS. */
+export function obsSetupGuidance(canReadLink: boolean) {
+	if (!canReadLink) return { tool: null, reason: "ACCESS_DENIED", message: "No overlay has played yet. Open the Clipify dashboard, choose the overlay and copy its OBS link there; this connection cannot read private overlay links." };
+	return { tool: "get_overlay_link", reason: null, message: `No overlay has played yet. Use list_overlays for the overlay ID, then call get_overlay_link and give the user its private link. ${obsSteps}` };
 }

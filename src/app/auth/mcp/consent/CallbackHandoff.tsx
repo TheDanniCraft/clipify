@@ -20,6 +20,7 @@ export function CallbackHandoff({ clientName, callbackUrl, authorized }: { clien
 				{authorized ? <IconCircleCheck size={48} className='text-accent' aria-hidden='true' /> : <IconCircleX size={48} className='text-muted' aria-hidden='true' />}
 				<h1 className='text-2xl font-semibold'>{authorized ? "Authorization successful" : "Authorization declined"}</h1>
 				<Card.Description>{authorized ? "Your access choices have been saved. Continue to your app to finish connecting." : "Return to your app to finish this authorization request."}</Card.Description>
+				{authorized && <p className='text-sm text-muted'>In {clientName}, ask: “Set up my first Clipify overlay.”</p>}
 				<Link href={callbackUrl} onClick={() => trackProductEvent("connected_app_handoff_clicked", { authorized, stage: "return_to_client" })} rel='noreferrer' className='rounded-full bg-accent px-6 py-3 font-medium text-accent-foreground'>
 					Continue to {clientName}
 				</Link>

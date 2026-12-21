@@ -530,6 +530,12 @@
 			"queryChanged": true
 		},
 		{
+			"id": 607,
+			"title": "AI app sign-ups and first-week activation",
+			"policy": "shared-gauge",
+			"queryChanged": false
+		},
+		{
 			"id": 602,
 			"title": "Umami delivery (observed counter increase)",
 			"policy": "single-instance-counter",

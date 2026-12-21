@@ -94,7 +94,7 @@ export async function runWorkflowCatalogue(input: { fixture: Awaited<ReturnType<
 	];
 	// Discovery must use the persisted crawler collection, independently of Twitch responses.
 	const cachedClips = variant === "cached_large" ? Array.from({ length: 1200 }, (_, n) => ({ ...clips[0], id: `LargeClip${n}` })) : variant === "provider_partial" ? Array.from({ length: 5 }, (_, n) => ({ ...clips[0], id: `PageClip${n}` })) : variant === "provider_foreign" ? [{ ...clips[0], broadcaster_id: "foreign-creator" }] : variant === "provider_malformed" ? [{ id: "Broken" }] : clips;
-	if (["search_clips", "preview_playlist_import", "commit_playlist_import", "get_clip_crawler_status", "refresh_clips"].includes(name)) {
+	if (["search_clips", "preview_playlist_import", "commit_playlist_import", "get_clip_crawler_status", "refresh_clips", "first_overlay_journey"].includes(name)) {
 		for (const clip of cachedClips) await fixture.pool.query("INSERT INTO \"twitchCache\"(type,key,value) VALUES('clip',$1,$2)", [`clip:fixture-creator:${clip.id}`, JSON.stringify(clip)]);
 		await fixture.pool.query("INSERT INTO \"twitchCache\"(type,key,value) VALUES('clip','clip-sync:fixture-creator',$1),('game','27471',$2)", [
 			JSON.stringify({ lastIncrementalSyncAt: variant === "history_before_recent" ? undefined : new Date().toISOString(), backfillComplete: !["provider_partial", "history_incomplete", "backfill_resume"].includes(variant), ...(["history_incomplete", "backfill_resume"].includes(variant) ? { backfillWindowEnd: "2020-01-01T00:00:00.000Z", backfillCursor: "history-cursor", backfillWindowPages: 2, firstFetchAt: "2026-01-01T00:00:00.000Z" } : {}) }),
@@ -169,6 +169,26 @@ export async function runWorkflowCatalogue(input: { fixture: Awaited<ReturnType<
 				: text;
 		return { status: response.status, body: raw ? JSON.parse(raw) : null, text };
 	};
+	if (name === "first_overlay_journey") {
+		// A new streamer arriving from an AI app: no overlay yet, only the discovery calls they made so far.
+		await fixture.pool.query("DELETE FROM overlays WHERE owner_id='fixture-creator'");
+		const structured = async (tool: string, toolArgs: Record<string, unknown>) => {
+			const response = await call(tool, toolArgs);
+			return response.body?.result?.structuredContent ?? { error: response.body?.error ?? response.body?.result };
+		};
+		try {
+			const creators = await structured("list_creators", {});
+			const before = await structured("get_capabilities", { creatorId: "fixture-creator" });
+			if (variant === "empty_complete") return { creators, before };
+			const created = await structured("create_overlay", { creatorId: "fixture-creator", retryKey: "first-overlay" });
+			const after = await structured("get_capabilities", { creatorId: "fixture-creator" });
+			const link = await structured("get_overlay_link", { creatorId: "fixture-creator", overlayId: created.id });
+			return { creators, before, created, after, link: { hasUrl: typeof link.url === "string" || typeof link.embed?.url === "string" || JSON.stringify(link).includes("/overlay/"), error: link.error } };
+		} finally {
+			globalThis.fetch = originalFetch;
+			removeSubscriber("fixture-creator", overlayId, source as any);
+		}
+	}
 	const busyWorker = name === "refresh_clips" && variant === "busy" ? await fixture.pool.connect() : null;
 	if (busyWorker) await busyWorker.query("SELECT pg_advisory_lock(hashtext($1))", ["clip_sync_owner:fixture-creator"]);
 	try {

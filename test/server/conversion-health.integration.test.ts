@@ -19,7 +19,7 @@ test("reports distinct recent creators and only mature first-week activation, ex
 			["old", 40],
 			["pre", 10],
 		] as const) {
-			await recordProductOutcome({ outcome: "creator_created", creatorId: id, key: "signup", occurredAt: at(age) }, fixture.db);
+			await recordProductOutcome({ outcome: "creator_created", creatorId: id, key: "signup", occurredAt: at(age), metadata: { signupSource: id === "late" || id === "young" ? "connected_app" : "web" } }, fixture.db);
 		}
 		for (const [id, age] of [
 			["early", 9],
@@ -39,7 +39,7 @@ test("reports distinct recent creators and only mature first-week activation, ex
 		await fixture.pool.query("INSERT INTO billing_webhook_events(id,event_type,status,processing_started_at,received_at) VALUES ('failed','invoice.paid','failed',NULL,$1), ('stale','invoice.paid','processing',$2,$2), ('fresh','invoice.paid','processing',$3,$3)", [now, new Date(now.getTime() - 600000), new Date(now.getTime() - 60000)]);
 		const result = await getConversionHealth(fixture.db, now);
 		expect(result.webhooks).toEqual({ failed: 1, staleProcessing: 1, oldestProcessingAgeSeconds: 600 });
-		expect(result).toMatchObject({ signups30d: 4, activated30d: 3, checkoutCreators30d: 1, paidCreators30d: 1, mature7dCreators: 3, activatedWithin7d: 1 });
+		expect(result).toMatchObject({ signups30d: 4, activated30d: 3, checkoutCreators30d: 1, paidCreators30d: 1, mature7dCreators: 3, activatedWithin7d: 1, connectedAppSignups30d: 2, connectedAppMature7dCreators: 1, connectedAppActivatedWithin7d: 0 });
 		expect(JSON.stringify(result)).not.toMatch(/early|young|preview|invoice/);
 	} finally {
 		if (previous === undefined) delete process.env.NEXT_PUBLIC_BASE_URL;
