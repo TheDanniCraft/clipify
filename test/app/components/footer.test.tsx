@@ -90,7 +90,7 @@ const previousMode = process.env.E2E_TEST_MODE;
 beforeEach(() => {
 	jest.clearAllMocks();
 	process.env.E2E_TEST_MODE = "false";
-	status.mockResolvedValue({ data: { status: "UP" } });
+	status.mockResolvedValue({ data: { overallStatus: { isOperational: true }, resources: [], ongoingScheduledMaintenance: [] } });
 	community.mockResolvedValue({ streamers: [], totalCount: 0 });
 	subscribe.mockResolvedValue({ success: true });
 });
@@ -111,6 +111,7 @@ async function start(email = "streamer@example.invalid") {
 it("loads horizontal verification only inside the modal and requires a valid unexpired token", async () => {
 	render(<Footer />);
 	await screen.findByText("All systems operational");
+	expect(status).toHaveBeenCalledWith(expect.stringContaining("https://status.clipify.us/status-page-api/summary/"), {});
 	expect(screen.queryByTestId("newsletter-verification")).not.toBeInTheDocument();
 	const input = screen.getByRole("textbox", { name: "Newsletter email address" });
 	fireEvent.change(input, { target: { value: "streamer@example.invalid" } });
