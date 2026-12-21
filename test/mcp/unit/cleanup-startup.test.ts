@@ -1,4 +1,6 @@
 /** @jest-environment node */
+// The primary gate has its own owner in test/server/ha; these cases exercise the scheduler work itself.
+jest.mock("@/server/ha/primary", () => ({ shouldRunBackgroundJob: async () => true }));
 jest.mock("@/db/client", () => ({ db: { execute: jest.fn().mockResolvedValue({ rows: [{ present: false }] }) } }));
 import { db } from "@/db/client";
 jest.mock("@sentry/nextjs", () => ({ captureRequestError: jest.fn() }));

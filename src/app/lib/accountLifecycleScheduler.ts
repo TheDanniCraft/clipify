@@ -5,6 +5,7 @@ import { suspendDueDatabaseAccountDeletions } from "@/server/account-lifecycle/d
 import { endDueDatabaseAgencyAllocations } from "@/server/agencies/database";
 import { captureUnexpectedError } from "@lib/sentryServer";
 import { runBillingMigrationJobs } from "@/server/billing-migration/jobs";
+import { shouldRunBackgroundJob } from "@/server/ha/primary";
 
 declare global {
 	var __accountLifecycleSchedulerStarted: boolean | undefined;
@@ -21,6 +22,7 @@ export function startAccountLifecycleScheduler() {
 		if (globalThis.__accountLifecycleSchedulerRunning) return;
 		globalThis.__accountLifecycleSchedulerRunning = true;
 		try {
+			if (!(await shouldRunBackgroundJob("account-lifecycle-scheduler"))) return;
 			await Promise.all([suspendDueDatabaseAccountDeletions(), endDueDatabaseAgencyAllocations()]);
 			if (process.env.E2E_TEST_MODE !== "true") {
 				await purgeDueDatabaseAccounts();

@@ -283,6 +283,11 @@ export function startClipCrawlDispatcher(options: { idleMs?: number } = {}): Cli
 	return dispatcher;
 }
 
+/** Stop the continuous crawl loop, e.g. when this node's database is no longer the primary. */
+export async function stopClipCrawlDispatcher() {
+	await globalThis.__clipCrawlDispatcher?.stop();
+}
+
 export function nudgeClipCrawlDispatcher() {
 	globalThis.__clipCrawlDispatcher?.nudge();
 }

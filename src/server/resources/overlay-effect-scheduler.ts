@@ -3,6 +3,7 @@ import { sql } from "drizzle-orm";
 import { db } from "@/db/client";
 import { runOverlayRewardEffects, subscribeOverlayReward } from "./overlay-effects";
 import { captureUnexpectedError } from "@lib/sentryServer";
+import { shouldRunBackgroundJob } from "@/server/ha/primary";
 
 declare global {
 	var __overlayEffectSchedulerStarted: boolean | undefined;
@@ -17,6 +18,7 @@ export function startOverlayEffectScheduler() {
 		if (globalThis.__overlayEffectSchedulerRunning) return;
 		globalThis.__overlayEffectSchedulerRunning = true;
 		try {
+			if (!(await shouldRunBackgroundJob("overlay-effect-scheduler"))) return;
 			const schema = await db.execute<{ present: boolean }>(sql`SELECT to_regclass('public.overlay_effect_jobs') IS NOT NULL AS present`);
 			if (!schema.rows[0]?.present) return;
 			await runOverlayRewardEffects({ batchSize: 20, sendReward: subscribeOverlayReward });

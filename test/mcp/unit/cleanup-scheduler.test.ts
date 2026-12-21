@@ -1,5 +1,7 @@
 /** @jest-environment node */
 jest.mock("server-only", () => ({}));
+// The primary gate has its own owner in test/server/ha; these cases exercise the scheduler work itself.
+jest.mock("@/server/ha/primary", () => ({ shouldRunBackgroundJob: async () => true }));
 jest.mock("@/server/mcp/cleanup", () => ({ pruneMcpOperationalRecords: jest.fn(), pruneRevokedMcpCredentials: jest.fn(), pruneMcpActivity: jest.fn() }));
 jest.mock("@/server/mcp/schema-readiness", () => ({ isMcpSchemaReady: jest.fn().mockResolvedValue(true) }));
 import { isMcpSchemaReady } from "@/server/mcp/schema-readiness";
@@ -44,7 +46,7 @@ describe("TDD-CLEANUP-002 operational cleanup job lifecycle", () => {
 		expect(scheduler?.startMcpCleanupScheduler).toEqual(expect.any(Function));
 		scheduler.startMcpCleanupScheduler();
 		scheduler.startMcpCleanupScheduler();
-		await Promise.resolve();
+		await jest.advanceTimersByTimeAsync(0);
 		expect(pruneMcpOperationalRecords).toHaveBeenCalledTimes(1);
 		expect(pruneMcpOperationalRecords).toHaveBeenCalledWith({ batchSize: 500 });
 		await jest.advanceTimersByTimeAsync(30000);

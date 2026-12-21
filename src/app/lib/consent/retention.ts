@@ -3,6 +3,7 @@
 import { dbPool } from "@/db/client";
 
 import { captureUnexpectedError } from "@lib/sentryServer";
+import { shouldRunBackgroundJob } from "@/server/ha/primary";
 const RETENTION_YEARS = 3;
 const RUN_INTERVAL_MS = 24 * 60 * 60 * 1000;
 
@@ -44,6 +45,7 @@ export function startConsentRetentionScheduler() {
 		if (globalThis.__consentRetentionSchedulerRunning) return;
 		globalThis.__consentRetentionSchedulerRunning = true;
 		try {
+			if (!(await shouldRunBackgroundJob("consent-retention-scheduler"))) return;
 			await pruneConsentProof();
 		} catch (error) {
 			captureUnexpectedError(error, "consent-retention-scheduler", "prune-consent-proof");

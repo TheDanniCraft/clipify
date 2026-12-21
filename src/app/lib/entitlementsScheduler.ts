@@ -1,5 +1,6 @@
 import { reconcileRevokedUsersBatch } from "@lib/entitlements";
 import { captureUnexpectedError } from "@lib/sentryServer";
+import { shouldRunBackgroundJob } from "@/server/ha/primary";
 
 declare global {
 	var __entitlementsSchedulerStarted: boolean | undefined;
@@ -27,6 +28,7 @@ export function startEntitlementsScheduler() {
 		if (globalThis.__entitlementsSchedulerRunning) return;
 		globalThis.__entitlementsSchedulerRunning = true;
 		try {
+			if (!(await shouldRunBackgroundJob("entitlements-scheduler"))) return;
 			await reconcileRevokedUsersBatch(batchSize, cooldownHours);
 		} catch (error) {
 			captureUnexpectedError(error, "entitlements-scheduler", "reconcile-revoked-users");

@@ -61,3 +61,43 @@ test("drops only the deliberate refresh-required exception, preserving unrelated
 	expect(beforeSendError({ type: undefined, exception: { values: [{ ...expected, type: "Error" }] } })).not.toBeNull();
 	expect(beforeSendError({ type: undefined, exception: { values: [expected, { type: "Error", value: "Database unavailable" }] } })).not.toBeNull();
 });
+
+describe("database availability errors during a switchover", () => {
+	test.each([
+		"terminating connection due to administrator command",
+		"the database system is shutting down",
+		"the database system is starting up",
+		"the database system is not yet accepting connections",
+		"the database system is in recovery mode",
+		"cannot execute UPDATE in a read-only transaction",
+		"Connection terminated unexpectedly",
+		"Connection terminated due to connection timeout",
+		"timeout exceeded when trying to connect",
+		"Client has encountered a connection error and is not queryable",
+		"connect ECONNREFUSED 127.0.0.1:5432",
+		"read ECONNRESET 10.0.0.2:5432",
+	])("%s groups into one database-unavailable issue", (value) => {
+		const event = beforeSendError({ type: undefined, exception: { values: [{ type: "Error", value }] } });
+		expect(event?.fingerprint).toEqual(["database-unavailable"]);
+		expect(event?.tags).toMatchObject({ "database.availability": "unavailable" });
+	});
+
+	test("a wrapped cause is recognized as well", () => {
+		const event = beforeSendError({
+			type: undefined,
+			exception: {
+				values: [
+					{ type: "Error", value: "Connection terminated unexpectedly" },
+					{ type: "DrizzleQueryError", value: "Failed query: select 1" },
+				],
+			},
+		});
+		expect(event?.fingerprint).toEqual(["database-unavailable"]);
+	});
+
+	test.each(["connect ECONNREFUSED 104.16.0.1:443", "duplicate key value violates unique constraint", 'relation "users" does not exist', "read ECONNRESET"])("%s keeps its own grouping", (value) => {
+		const event = beforeSendError({ type: undefined, exception: { values: [{ type: "Error", value }] } });
+		expect(event?.fingerprint).toBeUndefined();
+		expect(event?.tags?.["database.availability"]).toBeUndefined();
+	});
+});

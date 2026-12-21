@@ -3,8 +3,9 @@ import * as Sentry from "@sentry/nextjs";
 import { captureUnexpectedError } from "@lib/sentryServer";
 import { getOperationalEnvironment, operationalCount, operationalDuration, operationalGauge } from "@lib/operationalHealth";
 
-import { clipCrawlBatchSize, getClipCrawlDispatcherStats, getClipCrawlLagStats, startClipCrawlDispatcher } from "@/server/clip-crawler/worker";
+import { clipCrawlBatchSize, getClipCrawlDispatcherStats, getClipCrawlLagStats, startClipCrawlDispatcher, stopClipCrawlDispatcher } from "@/server/clip-crawler/worker";
 import { seedClipCrawlJobs } from "@/server/clip-crawler/queue";
+import { shouldRunBackgroundJob } from "@/server/ha/primary";
 
 const CLIP_CACHE_SYNC_INTERVAL_MS = 60_000;
 const CLIP_CACHE_MONITOR_CONFIG = {
@@ -70,8 +71,19 @@ export function startClipCacheScheduler() {
 
 	const run = async () => {
 		if (globalThis.__clipCacheSchedulerRunning) return;
-		const started = Date.now();
 		globalThis.__clipCacheSchedulerRunning = true;
+		if (!(await shouldRunBackgroundJob("clip-cache-scheduler"))) {
+			// A former primary stops crawling; the new primary's tick restarts the loop there.
+			try {
+				await stopClipCrawlDispatcher();
+			} catch (error) {
+				captureUnexpectedError(error, "clip-cache-scheduler", "stop-dispatcher");
+			} finally {
+				globalThis.__clipCacheSchedulerRunning = false;
+			}
+			return;
+		}
+		const started = Date.now();
 		let outcome: "pending" | "succeeded" | "failed" = "pending";
 		let ownerCount = 0;
 		let checkInId: string | undefined;

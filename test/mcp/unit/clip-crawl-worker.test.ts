@@ -16,7 +16,7 @@ jest.mock("@/server/clip-crawler/live-signals", () => ({ readLiveState: () => li
 jest.mock("@/app/lib/sentryServer", () => ({ captureUnexpectedError: jest.fn() }));
 jest.mock("@/app/lib/operationalHealth", () => ({ operationalCount: jest.fn(), operationalDuration: jest.fn() }));
 jest.mock("@/server/clip-crawler/queue", () => ({ claimClipCrawlJob: (...args: unknown[]) => claim(...args), completeClipCrawlJob: (...args: unknown[]) => complete(...args), retryClipCrawlJob: (...args: unknown[]) => retry(...args), renewClipCrawlLease: (...args: unknown[]) => renew(...args) }));
-import { crawlSlots, getClipCrawlDispatcherStats, getClipCrawlLagStats, runClipCrawlerBatch, startClipCrawlDispatcher } from "@/server/clip-crawler/worker";
+import { crawlSlots, getClipCrawlDispatcherStats, getClipCrawlLagStats, runClipCrawlerBatch, startClipCrawlDispatcher, stopClipCrawlDispatcher } from "@/server/clip-crawler/worker";
 const job = (id: string): CrawlJob => ({ creator_id: id, kind: "recent", requested_at: null, request_marker: null, lease_id: "lease", failures: 0 });
 const flush = () => new Promise<void>((resolve) => setImmediate(resolve));
 beforeEach(() => {
@@ -327,6 +327,15 @@ describe("continuous dispatcher", () => {
 		await first.stop();
 		expect(globalThis.__clipCrawlActiveWorkers).toBe(0);
 		expect(getClipCrawlDispatcherStats()).toBeNull();
+	});
+
+	test("stopping from outside ends the running loop and is harmless without one", async () => {
+		await expect(stopClipCrawlDispatcher()).resolves.toBeUndefined();
+		const dispatcher = startClipCrawlDispatcher({ idleMs: 5 });
+		await stopClipCrawlDispatcher();
+		expect(dispatcher.stopped()).toBe(true);
+		expect(globalThis.__clipCrawlDispatcher).toBeUndefined();
+		expect(globalThis.__clipCrawlActiveWorkers).toBe(0);
 	});
 
 	test("a claim failure is reported and the slot keeps running", async () => {

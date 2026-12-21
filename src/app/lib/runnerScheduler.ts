@@ -3,6 +3,7 @@ import { runnersTable } from "@/db/schema";
 import { eq, and, lt } from "drizzle-orm";
 import { RunnerStatus } from "@types";
 import { captureUnexpectedError } from "@lib/sentryServer";
+import { shouldRunBackgroundJob } from "@/server/ha/primary";
 
 const RUNNER_CHECK_INTERVAL_MS = 15_000;
 
@@ -13,6 +14,7 @@ export function startRunnerScheduler() {
 
 	const run = async () => {
 		try {
+			if (!(await shouldRunBackgroundJob("runner-scheduler"))) return;
 			// Find runners that are marked "online" but haven't sent a heartbeat in >30 seconds
 			const thirtySecondsAgo = new Date(Date.now() - 30 * 1000);
 

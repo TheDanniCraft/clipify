@@ -2,6 +2,7 @@ import "server-only";
 import { isMcpSchemaReady } from "./schema-readiness";
 import { pruneMcpOperationalRecords, pruneRevokedMcpCredentials, pruneMcpActivity } from "./cleanup";
 import { captureUnexpectedError } from "@lib/sentryServer";
+import { shouldRunBackgroundJob } from "@/server/ha/primary";
 
 declare global {
 	var __mcpCleanupSchedulerStarted: boolean | undefined;
@@ -15,6 +16,7 @@ export function startMcpCleanupScheduler() {
 		if (globalThis.__mcpCleanupSchedulerRunning) return;
 		globalThis.__mcpCleanupSchedulerRunning = true;
 		try {
+			if (!(await shouldRunBackgroundJob("mcp-cleanup-scheduler"))) return;
 			if (!(await isMcpSchemaReady())) return;
 			for (const [prune, action] of [
 				[pruneMcpOperationalRecords, "prune-operational-records"],

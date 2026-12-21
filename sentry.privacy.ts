@@ -56,11 +56,23 @@ function scrubEvent<T extends ErrorEvent | TransactionEvent>(event: T): T {
 	return event;
 }
 
+// PostgreSQL and node-postgres messages seen while a database restarts, is promoted or is demoted.
+// During a Patroni switchover they arrive for many queries at once; one fingerprint keeps them in one issue.
+const databaseUnavailablePatterns = [/terminating connection due to administrator command/i, /the database system is (?:shutting down|starting up|not yet accepting connections|in recovery mode)/i, /cannot execute \w+ in a read-only transaction/i, /Connection terminated (?:unexpectedly|due to connection timeout)/i, /timeout exceeded when trying to connect/i, /Client has encountered a connection error and is not queryable/i, /\b(?:ECONNREFUSED|ECONNRESET)\b.*:5432\b/];
+
+function isDatabaseUnavailable(message: string | undefined) {
+	return Boolean(message) && databaseUnavailablePatterns.some((pattern) => pattern.test(message!));
+}
+
 export function beforeSendError(event: ErrorEvent) {
 	const messages = [event.message, ...(event.exception?.values ?? []).map((exception) => exception.value)];
 	if (messages.some((message) => message === "RECENT_AUTH_REQUIRED")) return null;
 	const exceptions = event.exception?.values;
 	if (exceptions?.length === 1 && exceptions[0].type === "UnrecognizedActionError" && exceptions[0].value === "Clipify has been updated. Refresh Clipify to continue.") return null;
+	if (messages.some(isDatabaseUnavailable)) {
+		event.fingerprint = ["database-unavailable"];
+		event.tags = { ...event.tags, "database.availability": "unavailable" };
+	}
 	return scrubEvent(event);
 }
 

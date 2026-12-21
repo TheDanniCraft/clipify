@@ -1,5 +1,7 @@
 /** @jest-environment node */
 jest.mock("server-only", () => ({}));
+// The primary gate has its own owner in test/server/ha; these cases exercise the scheduler work itself.
+jest.mock("@/server/ha/primary", () => ({ shouldRunBackgroundJob: async () => true }));
 jest.mock("@/db/client", () => ({ db: { execute: jest.fn() } }));
 jest.mock("@/server/resources/overlay-effects", () => ({ runOverlayRewardEffects: jest.fn(), subscribeOverlayReward: jest.fn() }));
 jest.mock("@lib/sentryServer", () => ({ captureUnexpectedError: jest.fn() }));

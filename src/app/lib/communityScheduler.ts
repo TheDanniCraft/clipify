@@ -2,6 +2,7 @@
 
 import { refreshCommunitySnapshot } from "@lib/community";
 import { captureUnexpectedError } from "@lib/sentryServer";
+import { shouldRunBackgroundJob } from "@/server/ha/primary";
 
 declare global {
 	var __communitySnapshotSchedulerStarted: boolean | undefined;
@@ -31,6 +32,7 @@ export function startCommunitySnapshotScheduler() {
 		if (globalThis.__communitySnapshotSchedulerRunning) return;
 		globalThis.__communitySnapshotSchedulerRunning = true;
 		try {
+			if (!(await shouldRunBackgroundJob("community-scheduler"))) return;
 			await refreshCommunitySnapshot();
 		} catch (error) {
 			captureUnexpectedError(error, "community-scheduler", "refresh-snapshot");

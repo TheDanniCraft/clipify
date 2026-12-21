@@ -1,6 +1,7 @@
 /* istanbul ignore file */
 import * as Sentry from "@sentry/nextjs";
 import { db } from "@/db/client";
+import { shouldRunBackgroundJob } from "@/server/ha/primary";
 import { modQueueTable, queueTable, runnersTable, streamSessionsTable } from "@/db/schema";
 import { count, min, sql } from "drizzle-orm";
 import { RunnerStatus, StreamState } from "@types";
@@ -429,6 +430,7 @@ export function startOperationalHealthPublisher() {
 		if (globalThis.__operationalHealthPublisherRunning) return;
 		globalThis.__operationalHealthPublisherRunning = true;
 		try {
+			if (!(await shouldRunBackgroundJob("operational-health"))) return;
 			await publishOperationalHealthSnapshot();
 		} catch (error) {
 			if (getOperationalEnvironment() === "production") {
