@@ -18,7 +18,8 @@ import { publicToolNames } from "./schemas";
 import { toolPermissions } from "./permissions";
 import { encodePageCursor, decodePageCursor } from "./pagination";
 import { clipCrawlerStatus } from "@/server/clip-cache";
-import { firstOverlayGuidance } from "./entry-guidance";
+import { creatorListGuidance, firstOverlayGuidance, obsSetupGuidance } from "./entry-guidance";
+import { hasProductOutcome } from "@/server/product-outcomes";
 
 export async function listCreators(principal: TrustedCreatorPrincipal, input: { limit: number; cursor?: string }, client: QueryClient = db) {
 	const context = `${principal.grantId}:${principal.generation}:list_creators`;
@@ -36,7 +37,7 @@ export async function listCreators(principal: TrustedCreatorPrincipal, input: { 
 	}
 	const hasMore = items.length > input.limit;
 	const page = items.slice(0, input.limit);
-	return { items: page, nextCursor: hasMore ? encodePageCursor(page[page.length - 1].id, context) : null };
+	return { items: page, nextCursor: hasMore ? encodePageCursor(page[page.length - 1].id, context) : null, ...(input.cursor ? {} : { guidance: creatorListGuidance(page.length) }) };
 }
 
 export async function getCapabilities(principal: TrustedCreatorPrincipal, creatorId: string, client: QueryClient = db) {
@@ -63,7 +64,7 @@ export async function getCapabilities(principal: TrustedCreatorPrincipal, creato
 			else operations[name] = { allowed: true };
 		}
 	}
-	const [collection] = await Promise.all([usage.overlays === 0 ? clipCrawlerStatus(creatorId).catch(() => null) : null, resolveOperationCapabilities()]);
-	const nextSteps = [...(usage.overlays === 0 ? [firstOverlayGuidance(collection, operations.create_overlay)] : []), ...(usage.playlists === 0 && (usage.overlays > 0 || (collection?.cachedClipCount ?? 0) > 0) ? [{ tool: "search_clips", message: "If the user wants a playlist, search the available Twitch clips first. A playlist is optional for the first Featured Clips overlay." }] : [])];
+	const [collection, played] = await Promise.all([usage.overlays === 0 ? clipCrawlerStatus(creatorId).catch(() => null) : null, usage.overlays > 0 ? hasProductOutcome("first_playback", creatorId, "first", client).catch(() => true) : false, resolveOperationCapabilities()]);
+	const nextSteps = [...(usage.overlays === 0 ? [firstOverlayGuidance(collection, operations.create_overlay)] : played ? [] : [obsSetupGuidance(operations.get_overlay_link?.allowed === true)]), ...(usage.playlists === 0 && (usage.overlays > 0 || (collection?.cachedClipCount ?? 0) > 0) ? [{ tool: "search_clips", message: "If the user wants a playlist, search the available Twitch clips first. A playlist is optional for the first Featured Clips overlay." }] : [])];
 	return { setup: { dashboardPath: "/dashboard", nextSteps }, creatorId, effectivePlan: entitlements.effectivePlan, usage, limits, operations, features: { advancedFilters: pro, remoteControl: pro, runnerAccess: true, advancedGalleries: pro, creatorPageSocialPreview: pro } };
 }

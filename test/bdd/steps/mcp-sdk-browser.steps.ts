@@ -55,7 +55,7 @@ When("the official SDK completes {word} approval edit abandoned consent and revo
 		const tools = await connected.client.listTools();
 		expect(tools.tools.length).toBe(76);
 		const prompts = await connected.client.listPrompts();
-		expect(prompts.prompts).toHaveLength(7);
+		expect(prompts.prompts).toHaveLength(8);
 		expect(tools.tools.find((tool) => tool.name === "delete_overlay")?.annotations?.destructiveHint).toBe(true);
 		const args = { creatorId: owner.fixture.creatorId, overlayId: owner.fixture.overlayId };
 		const creators = await connected.client.callTool({ name: "list_creators", arguments: {} });

@@ -7,7 +7,7 @@ import { createResourceServerChallenge } from "@better-auth/oauth-provider";
 import { APIError } from "better-auth/api";
 import { createInsufficientScopeError } from "better-auth/oauth2";
 import { resolveMcpGrant } from "@/auth/mcp-principal";
-import { MCP_INSTRUCTIONS } from "./prompts";
+import { MCP_INSTRUCTIONS, MCP_SERVER_INFO } from "./prompts";
 import { registerMcpTools } from "./tools";
 import { toolPermissions } from "./permissions";
 import type { ToolName } from "./schemas";
@@ -139,7 +139,7 @@ async function handleAuthenticatedRequest(request: Request, configuration: Retur
 				}
 				const handler = createMcpHandler(
 					() => {
-						const server = new McpServer({ name: "Clipify", version: "1.0.0" }, { instructions: MCP_INSTRUCTIONS });
+						const server = new McpServer(MCP_SERVER_INFO, { instructions: MCP_INSTRUCTIONS });
 						registerMcpTools(server, principal);
 						return server;
 					},

@@ -12244,6 +12244,177 @@
 					}
 				}
 			},
+			"panel-607": {
+				"kind": "Panel",
+				"spec": {
+					"id": 607,
+					"title": "AI app sign-ups and first-week activation",
+					"description": "Creators who signed up while connecting ChatGPT, Claude or another AI app. Sign-ups cover the last 30 days; the activation pair covers creators with a complete 7-day observation window. Compare with the all-sign-up activation panel; web sign-ups are the difference.",
+					"links": [],
+					"data": {
+						"kind": "QueryGroup",
+						"spec": {
+							"queries": [
+								{
+									"kind": "PanelQuery",
+									"spec": {
+										"query": {
+											"kind": "DataQuery",
+											"group": "influxdb",
+											"version": "v0",
+											"datasource": {
+												"name": "efg3es37pgh6ob"
+											},
+											"spec": {
+												"query": "from(bucket: \"clipify_monitor\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"clipify_vm01\")\n  |> filter(fn: (r) => r._field == \"conversion_connectedAppSignups30d\" or r._field == \"conversion_connectedAppMature7dCreators\" or r._field == \"conversion_connectedAppActivatedWithin7d\")\n  |> keep(columns: [\"_time\", \"_value\", \"_field\"])\n  |> group(columns: [\"_field\"])\n  |> sort(columns: [\"_time\"])\n  |> aggregateWindow(every: v.windowPeriod, fn: last, createEmpty: false)\n"
+											}
+										},
+										"refId": "A",
+										"hidden": false
+									}
+								}
+							],
+							"transformations": [],
+							"queryOptions": {}
+						}
+					},
+					"vizConfig": {
+						"kind": "VizConfig",
+						"group": "timeseries",
+						"version": "13.2.0-31775358088",
+						"spec": {
+							"options": {
+								"annotations": {
+									"clustering": -1,
+									"multiLane": false
+								},
+								"legend": {
+									"calcs": ["lastNotNull"],
+									"displayMode": "list",
+									"placement": "bottom",
+									"showLegend": true
+								},
+								"tooltip": {
+									"hideZeros": false,
+									"mode": "multi",
+									"sort": "none"
+								}
+							},
+							"fieldConfig": {
+								"defaults": {
+									"unit": "short",
+									"decimals": 0,
+									"thresholds": {
+										"mode": "absolute",
+										"steps": [
+											{
+												"value": 0,
+												"color": "green"
+											}
+										]
+									},
+									"color": {
+										"mode": "palette-classic-by-name"
+									},
+									"custom": {
+										"axisBorderShow": false,
+										"axisCenteredZero": false,
+										"axisColorMode": "text",
+										"axisLabel": "",
+										"axisPlacement": "auto",
+										"barAlignment": 0,
+										"barWidthFactor": 0.6,
+										"drawStyle": "line",
+										"fillOpacity": 10,
+										"gradientMode": "none",
+										"hideFrom": {
+											"legend": false,
+											"tooltip": false,
+											"viz": false
+										},
+										"insertNulls": false,
+										"lineInterpolation": "linear",
+										"lineWidth": 2,
+										"pointSize": 5,
+										"scaleDistribution": {
+											"type": "linear"
+										},
+										"showPoints": "never",
+										"showValues": false,
+										"spanNulls": false,
+										"stacking": {
+											"group": "A",
+											"mode": "none"
+										},
+										"thresholdsStyle": {
+											"mode": "off"
+										}
+									}
+								},
+								"overrides": [
+									{
+										"matcher": {
+											"id": "byRegexp",
+											"options": "^(?:(?:_value\\s+)?conversion_connectedAppSignups30d(?:\\s*\\{[^}]*\\})?|_value\\s*\\{[^}]*\\b_field=\"conversion_connectedAppSignups30d\"[^}]*\\})$"
+										},
+										"properties": [
+											{
+												"id": "displayName",
+												"value": "AI app sign-ups (30 days)"
+											},
+											{
+												"id": "color",
+												"value": {
+													"mode": "fixed",
+													"fixedColor": "#5794F2"
+												}
+											}
+										]
+									},
+									{
+										"matcher": {
+											"id": "byRegexp",
+											"options": "^(?:(?:_value\\s+)?conversion_connectedAppMature7dCreators(?:\\s*\\{[^}]*\\})?|_value\\s*\\{[^}]*\\b_field=\"conversion_connectedAppMature7dCreators\"[^}]*\\})$"
+										},
+										"properties": [
+											{
+												"id": "displayName",
+												"value": "AI app creators at least 7 days old"
+											},
+											{
+												"id": "color",
+												"value": {
+													"mode": "fixed",
+													"fixedColor": "#56A64B"
+												}
+											}
+										]
+									},
+									{
+										"matcher": {
+											"id": "byRegexp",
+											"options": "^(?:(?:_value\\s+)?conversion_connectedAppActivatedWithin7d(?:\\s*\\{[^}]*\\})?|_value\\s*\\{[^}]*\\b_field=\"conversion_connectedAppActivatedWithin7d\"[^}]*\\})$"
+										},
+										"properties": [
+											{
+												"id": "displayName",
+												"value": "AI app playback within first 7 days"
+											},
+											{
+												"id": "color",
+												"value": {
+													"mode": "fixed",
+													"fixedColor": "#B877D9"
+												}
+											}
+										]
+									}
+								]
+							}
+						}
+					}
+				}
+			},
 			"panel-602": {
 				"kind": "Panel",
 				"spec": {
@@ -14313,6 +14484,15 @@
 												"element": {
 													"kind": "ElementReference",
 													"name": "panel-601"
+												}
+											}
+										},
+										{
+											"kind": "AutoGridLayoutItem",
+											"spec": {
+												"element": {
+													"kind": "ElementReference",
+													"name": "panel-607"
 												}
 											}
 										},

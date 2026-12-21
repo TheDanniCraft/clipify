@@ -56,6 +56,13 @@ async function currentTwitchSignIn() {
 	return state?.serverContext?.twitchSignIn as TwitchSignIn | undefined;
 }
 
+/** The provider-verified authorization request of a sign-up that started inside an AI app. */
+async function currentAuthorizationQuery() {
+	const state = await getOAuthState().catch(() => null);
+	const query = state?.serverContext?.query;
+	return typeof query === "string" ? query : undefined;
+}
+
 async function recordRunnerAccount(account: { id: string; userId: string; providerId: string; scope?: string | null }, path?: string) {
 	if (!isOAuthCallback(path)) return false;
 	const state = await getOAuthState();
@@ -203,7 +210,7 @@ export const auth = betterAuth({
 							await queueIdentityEmail(state.link.email, { type: "security", change: "twitch-connected" }, `security:${randomUUID()}`);
 							return;
 						}
-						await completeTwitchSignIn(account.accountId, account.userId, await currentTwitchSignIn());
+						await completeTwitchSignIn(account.accountId, account.userId, await currentTwitchSignIn(), await currentAuthorizationQuery());
 					}
 					if (!runnerConnection && (await isTwitchSignInCallback(account, context))) {
 						const { restoreTwitchAccountAccess } = await import("@/server/notifications/twitch-account-access");
@@ -225,7 +232,7 @@ export const auth = betterAuth({
 					if (state?.link && state.serverContext?.joinedLogins) await queueIdentityEmail(state.link.email, { type: "security", change: "twitch-connected" }, `security:${randomUUID()}`);
 					if (!runnerConnection && (await isTwitchSignInCallback(account, context))) {
 						const { completeTwitchSignIn } = await import("@/server/creator-onboarding");
-						await completeTwitchSignIn(account.accountId, account.userId, await currentTwitchSignIn());
+						await completeTwitchSignIn(account.accountId, account.userId, await currentTwitchSignIn(), await currentAuthorizationQuery());
 						const { restoreTwitchAccountAccess } = await import("@/server/notifications/twitch-account-access");
 						await restoreTwitchAccountAccess(account.userId);
 					}

@@ -315,7 +315,10 @@ Then("only allowlisted task and journey metadata are present", async ({ page, to
 	const events = await page.evaluate(() => (window as any).tourEvents as { event: string; data: Record<string, string> }[]);
 	expect(events.some((entry) => entry.event === "guide_started")).toBe(true);
 	for (const entry of events.filter((event) => event.event.startsWith("guide_"))) {
-		expect(Object.keys(entry.data).sort()).toEqual(["journey", "task"]);
+		const { reason, ...metadata } = entry.data;
+		expect(Object.keys(metadata).sort()).toEqual(["journey", "task"]);
+		if (entry.event === "guide_paused") expect(["closed", "escape", "interaction", "consent_banner", "consent_preferences", "control_unavailable"]).toContain(reason);
+		else expect(reason).toBeUndefined();
 		expect(JSON.stringify(entry)).not.toContain(tourWorld.owner!.overlayId);
 	}
 });

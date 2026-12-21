@@ -70,3 +70,34 @@ it("records renewal revenue without counting another new paid activation", async
 	expect(trackCommittedCreatorOutcome).toHaveBeenCalledTimes(1);
 	expect(trackCommittedCreatorOutcome).toHaveBeenCalledWith("creator", expect.any(String), "payment_verified", expect.objectContaining({ revenue: 2 }));
 });
+
+it("reports the sign-up source with the creator's signup outcome", async () => {
+	conflict.mockResolvedValueOnce({ rowCount: 1 });
+	await recordProductOutcome({ outcome: "creator_created", creatorId: "creator", key: "signup", metadata: { signupSource: "connected_app", signupClient: "claude" } }, client);
+	expect(values.mock.calls[0][0].metadata).toMatchObject({ signupSource: "connected_app", signupClient: "claude" });
+	expect(trackCommittedCreatorOutcome).toHaveBeenCalledWith("creator", expect.any(String), "creator_created", { signupSource: "connected_app", signupClient: "claude" });
+});
+
+describe("first playback carries the creator's sign-up source", () => {
+	const limit = jest.fn();
+	const where = jest.fn(() => ({ limit }));
+	const reading = { ...client, select: jest.fn(() => ({ from: () => ({ where }) })) } as unknown as QueryClient;
+	it("from the recorded signup outcome", async () => {
+		conflict.mockResolvedValueOnce({ rowCount: 1 });
+		limit.mockResolvedValueOnce([{ metadata: { deployment: "https://clipify.us", signupSource: "connected_app", signupClient: "chatgpt" } }]);
+		await recordProductOutcome({ outcome: "first_playback", creatorId: "creator", key: "first" }, reading);
+		expect(trackCommittedCreatorOutcome).toHaveBeenCalledWith("creator", expect.any(String), "first_playback", { signupSource: "connected_app", signupClient: "chatgpt" });
+	});
+	it("as unknown for creators who signed up before sources were recorded", async () => {
+		conflict.mockResolvedValueOnce({ rowCount: 1 });
+		limit.mockResolvedValueOnce([]);
+		await recordProductOutcome({ outcome: "first_playback", creatorId: "creator", key: "first" }, reading);
+		expect(trackCommittedCreatorOutcome).toHaveBeenCalledWith("creator", expect.any(String), "first_playback", { signupSource: "unknown" });
+	});
+	it("without a lookup when the first playback was already reported", async () => {
+		conflict.mockResolvedValueOnce({ rowCount: 0 });
+		await recordProductOutcome({ outcome: "first_playback", creatorId: "creator", key: "first" }, reading);
+		expect(limit).not.toHaveBeenCalled();
+		expect(trackCommittedCreatorOutcome).not.toHaveBeenCalled();
+	});
+});

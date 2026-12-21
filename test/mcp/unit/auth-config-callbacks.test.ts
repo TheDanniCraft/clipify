@@ -81,16 +81,22 @@ test("session creation records a linked creator's returning login", async () => 
 
 test("Twitch account creation completes onboarding; token refresh alone does not", async () => {
 	await options.databaseHooks.account.create.after({ providerId: "twitch", userId: "identity", accountId: "creator" }, undefined);
-	expect(completeTwitchSignIn).toHaveBeenCalledWith("creator", "identity", undefined);
+	expect(completeTwitchSignIn).toHaveBeenCalledWith("creator", "identity", undefined, undefined);
 	(completeTwitchSignIn as jest.Mock).mockClear();
 	await options.databaseHooks.account.create.after({ providerId: "credential", userId: "identity" }, undefined);
 	await options.databaseHooks.account.update.after({ providerId: "twitch", userId: "identity", accountId: "creator" }, undefined);
 	expect(completeTwitchSignIn).not.toHaveBeenCalled();
 });
 
+test("a Twitch sign-up that started in an AI app passes its verified authorization request", async () => {
+	jest.mocked(getOAuthState).mockResolvedValue({ serverContext: { query: "client_id=dyn-claude&scope=creator%3Aread" } } as never);
+	await options.databaseHooks.account.create.after({ providerId: "twitch", userId: "identity", accountId: "creator" }, { path: "/callback/twitch" });
+	expect(completeTwitchSignIn).toHaveBeenCalledWith("creator", "identity", undefined, "client_id=dyn-claude&scope=creator%3Aread");
+});
+
 test("returning Twitch callback retries onboarding", async () => {
 	await options.databaseHooks.account.update.after({ providerId: "twitch", userId: "identity", accountId: "creator" }, { path: "/callback/twitch" });
-	expect(completeTwitchSignIn).toHaveBeenCalledWith("creator", "identity", undefined);
+	expect(completeTwitchSignIn).toHaveBeenCalledWith("creator", "identity", undefined, undefined);
 });
 
 test("Runner channel linking records the destination without onboarding another creator", async () => {
@@ -292,7 +298,7 @@ test("native parameterized Twitch callbacks also restore access on account creat
 const proxiedTwitchCallbacks = [{ path: "/callback/:id/oauth-proxy", params: { id: "twitch" } }, { path: "/oauth-proxy-callback" }];
 test.each(proxiedTwitchCallbacks)("returning Twitch sign-in completed at $path repairs the creator and restores access", async (callback) => {
 	await options.databaseHooks.account.update.after({ providerId: "twitch", userId: "identity", accountId: "creator" }, callback);
-	expect(completeTwitchSignIn).toHaveBeenCalledWith("creator", "identity", undefined);
+	expect(completeTwitchSignIn).toHaveBeenCalledWith("creator", "identity", undefined, undefined);
 	expect(restoreTwitchAccountAccess).toHaveBeenCalledWith("identity");
 });
 test.each(proxiedTwitchCallbacks)("first Twitch sign-in completed at $path restores access", async (callback) => {

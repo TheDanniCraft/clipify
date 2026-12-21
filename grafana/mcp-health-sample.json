@@ -2321,6 +2321,9 @@
 		"paidCreators30d": 0,
 		"mature7dCreators": 10,
 		"activatedWithin7d": 1,
+		"connectedAppSignups30d": 12,
+		"connectedAppMature7dCreators": 4,
+		"connectedAppActivatedWithin7d": 1,
 		"operations": {
 			"authSessionCreated": 15,
 			"checkoutRequested": 4,

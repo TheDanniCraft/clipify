@@ -2,7 +2,7 @@
 import { trackProductEvent } from "@lib/analytics";
 import { useState } from "react";
 import { Accordion, Alert, Avatar, Button, Card, Checkbox, Chip, Description, Label, Separator, ToggleButton, ToggleButtonGroup } from "@heroui/react";
-import { IconArrowLeft, IconCheck, IconChevronRight, IconPencil, IconPlus, IconShieldCheck, IconTrash } from "@tabler/icons-react";
+import { IconArrowLeft, IconBrandTwitch, IconCheck, IconChevronRight, IconPencil, IconPlus, IconShieldCheck, IconTrash } from "@tabler/icons-react";
 import { availableGroups, groupLevel, groupScopes, presetScopes, type AccessLevel, type ConsentMode } from "@/server/mcp/consent-permissions";
 import { CallbackHandoff } from "./CallbackHandoff";
 import { AuthorizationLayout } from "./AuthorizationLayout";
@@ -134,6 +134,15 @@ export function ConsentForm({ clientName, requestedScopes, creators, oauthQuery,
 						<Card.Content className='flex flex-col gap-5 px-6 pb-6 sm:px-8'>
 							{step === "creator" && (
 								<>
+									<Alert status='accent'>
+										<Alert.Indicator>
+											<IconBrandTwitch size={20} aria-hidden='true' />
+										</Alert.Indicator>
+										<Alert.Content>
+											<Alert.Title>Clipify works with Twitch clips</Alert.Title>
+											<Alert.Description>{clientName} can find clips from your Twitch channel and set up clip overlays for OBS, playlists and galleries. Clipify doesn’t edit videos or use clips from other platforms.</Alert.Description>
+										</Alert.Content>
+									</Alert>
 									{!creators.length && (
 										<Alert status='warning'>
 											<Alert.Indicator />
