@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createHash } from "crypto";
 import { and, eq } from "drizzle-orm";
+import { z } from "zod";
 
 import { db } from "@/db/client";
 import { runnersTable, streamSessionsTable } from "@/db/schema";
@@ -43,6 +44,7 @@ export async function GET(req: Request) {
 	const url = new URL(req.url);
 	const runnerId = url.searchParams.get("runnerId");
 	if (!runnerId) return NextResponse.json({ error: "Missing runnerId" }, { status: 400 });
+	if (!z.string().uuid().safeParse(runnerId).success) return NextResponse.json({ error: "Invalid runnerId" }, { status: 400 });
 
 	const runner = await db.query.runnersTable.findFirst({ where: eq(runnersTable.id, runnerId) });
 	if (!runner) return NextResponse.json({ error: "Runner not found" }, { status: 404 });

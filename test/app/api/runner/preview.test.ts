@@ -28,12 +28,14 @@ jest.mock("@actions/rateLimit", () => ({
 }));
 jest.mock("@/auth/authorize-operation", () => ({ authorizeCreatorOperation: (input: { creatorId: string }) => mockAuthorizeCreatorOperation(input) }));
 
+const RUNNER_ID = "4f6c2a1e-8b3d-4c5e-9a7f-1b2c3d4e5f60";
+
 describe("runner preview route", () => {
 	beforeEach(() => {
 		jest.resetModules();
 		jest.clearAllMocks();
-		mockRunnerFindFirst.mockResolvedValue({ id: "runner-1", ownerId: "owner-1" });
-		mockSessionFindFirst.mockResolvedValue({ id: "session-1", runnerId: "runner-1", overlayId: "overlay-1" });
+		mockRunnerFindFirst.mockResolvedValue({ id: RUNNER_ID, ownerId: "owner-1" });
+		mockSessionFindFirst.mockResolvedValue({ id: "session-1", runnerId: RUNNER_ID, overlayId: "overlay-1" });
 	});
 
 	it("serves cached preview frames by runner id to the runner owner", async () => {
@@ -50,7 +52,7 @@ describe("runner preview route", () => {
 		);
 		expect(post.status).toBe(200);
 
-		const get = await GET(new Request("https://clipify.us/api/runner/preview?runnerId=runner-1"));
+		const get = await GET(new Request(`https://clipify.us/api/runner/preview?runnerId=${RUNNER_ID}`));
 		expect(get.status).toBe(200);
 		await expect(get.json()).resolves.toEqual({ image });
 	});
@@ -59,7 +61,7 @@ describe("runner preview route", () => {
 		mockValidateAuth.mockResolvedValue(null);
 		const { GET } = await import("@/app/api/runner/preview/route");
 
-		const get = await GET(new Request("https://clipify.us/api/runner/preview?runnerId=runner-1"));
+		const get = await GET(new Request(`https://clipify.us/api/runner/preview?runnerId=${RUNNER_ID}`));
 
 		expect(get.status).toBe(401);
 	});
@@ -76,8 +78,17 @@ describe("runner preview route", () => {
 		);
 		mockValidateAuth.mockResolvedValue({ id: "other-user" });
 
-		const get = await GET(new Request("https://clipify.us/api/runner/preview?runnerId=runner-1"));
+		const get = await GET(new Request(`https://clipify.us/api/runner/preview?runnerId=${RUNNER_ID}`));
 
 		expect(get.status).toBe(403);
+	});
+
+	it("rejects malformed runner ids without querying the database", async () => {
+		const { GET } = await import("@/app/api/runner/preview/route");
+
+		const get = await GET(new Request("https://clipify.us/api/runner/preview?runnerId=runner-1"));
+
+		expect(get.status).toBe(400);
+		expect(mockRunnerFindFirst).not.toHaveBeenCalled();
 	});
 });
