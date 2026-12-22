@@ -6,9 +6,29 @@ After a stream ends, Clipify picks the best clips of that stream and posts them 
 
 1. The shared live poll (`src/server/clip-crawler/live-signals.ts`) reports ended streams. `enqueueAutopostRuns` creates one `autopost_runs` row per stream for creators with the automation enabled, due 35 minutes later so the crawler's post-stream rescans have run. A stream that drops and returns within an hour extends its waiting run, and a due run waits while the creator is live, so an interruption never posts mid-stream.
 2. `processAutopostRuns` ranks the stream's cached clips (`rankAutopostCandidates`), applies the filters and plan limits and creates `autopost_posts`: `queued` for automatic destinations, `awaiting_approval` otherwise.
-3. `processAutopostPosts` downloads each clip through the Twitch clip download API, renders it with the creator's layout (`renderAutopostClip`) and publishes it. Videos are vertical; Discord uses landscape unless the creator picks vertical, and each format takes the matching version of the layout. Each process renders one queued clip at a time; Pro posts overtake Free posts that became due up to an hour earlier. TikTok and Instagram process uploads asynchronously; those posts stay `processing` and are polled every minute. Discord videos are encoded to 20 MB; every message carries a nonce derived from its post, which Discord recognises for a few minutes when a request is repeated.
+3. `processAutopostPosts` downloads each clip through the Twitch clip download API, renders it with the creator's layout (`renderAutopostClip`) and publishes it. Videos are vertical; Discord uses landscape unless the creator picks vertical, and each format takes the matching version of the layout. Clipify renders one queued clip at a time, a [render worker](#render-worker) as many as it has places; Pro posts overtake Free posts that became due up to an hour earlier. TikTok and Instagram process uploads asynchronously; those posts stay `processing` and are polled every minute. Discord videos are encoded to 20 MB; every message carries a nonce derived from its post, which Discord recognises for a few minutes when a request is repeated.
 
 Both steps run in `startAutopostScheduler` every 30 seconds. Free plans post one clip per stream to their first destination with the Clipify mark. Videos have 30 fps on Free and 60 fps on Pro; a clip recorded with 30 fps stays at 30.
+
+## Render worker
+
+Clipify renders every video itself. A render worker takes that over on another machine: a small container with ffmpeg (`packages/worker`) that asks Clipify for clips over HTTPS, renders them and sends the videos back. It needs no open port and gets no access to the database or to the platforms; publishing stays with Clipify.
+
+1. Set `RENDER_WORKER_TOKEN` in Clipify to a long random value, for example from `openssl rand -hex 32`, and deploy it. Without this variable no worker can connect.
+2. Run `ghcr.io/thedannicraft/clipify-worker:latest` on the other machine with these variables. It needs no domain, port or volume.
+
+| Variable              | Value                                                                                   |
+| --------------------- | --------------------------------------------------------------------------------------- |
+| `CLIPIFY_URL`         | Address of Clipify, for example `https://clipify.us`                                    |
+| `RENDER_WORKER_TOKEN` | The same value as in Clipify                                                            |
+| `WORKER_CONCURRENCY`  | Clips rendered at the same time, 1 to 32, default 2. Plan one to two CPU cores for each |
+| `WORKER_NAME`         | Optional name, default is the host name                                                 |
+
+Several workers can run at once. When none is connected, or one does not take a clip within 10 seconds, stops answering for a minute or reports an error, Clipify renders the clip itself. A stopped worker finishes its running clips, so give the container a stop timeout of about two minutes.
+
+The list of clips to render lives in the memory of the Clipify process (`src/server/render-worker/broker.ts`), which fits the single app container. With several app containers a worker only serves the one its requests reach.
+
+Every release tags the image; it is only built again when the code of the worker changed (`.github/workflows/worker.yml`). Update the worker after Clipify when that happened. A worker that does not understand a job loses it, and Clipify renders the clip.
 
 ## Post templates
 

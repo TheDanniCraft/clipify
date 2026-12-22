@@ -1,0 +1,102 @@
+name: 🎞️ Render worker image
+
+on:
+  release:
+    types: [created]
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - "packages/worker/**"
+      - "src/server/render-worker/protocol.ts"
+      - "src/server/clip-ffmpeg.ts"
+      - "src/server/clip-media.ts"
+      - "src/server/clip-composition-graph.ts"
+      - "src/app/lib/clip*.ts"
+      - "src/app/lib/overlayMetadata.ts"
+      - ".github/workflows/worker.yml"
+
+permissions:
+  contents: read
+
+env:
+  IMAGE: ghcr.io/thedannicraft/clipify-worker
+
+jobs:
+  test:
+    name: 🧪 Build and start the image
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - name: 📥 Check out the repository
+        uses: actions/checkout@v7
+
+      - name: 📦 Build the image
+        run: docker build --file packages/worker/Dockerfile --tag clipify-worker:test .
+
+      - name: 🚀 Start without settings
+        run: |
+          set -euo pipefail
+          docker run --rm clipify-worker:test ffmpeg -hide_banner -version
+          if output="$(docker run --rm clipify-worker:test 2>&1)"; then
+            echo "The worker started without settings" >&2
+            exit 1
+          fi
+          grep "CLIPIFY_URL is missing" <<< "$output"
+
+  publish:
+    name: 📤 Publish the image
+    if: github.event_name == 'release'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    env:
+      RELEASE_TAG: ${{ github.event.release.tag_name }}
+      CHANNEL: ${{ github.event.release.prerelease && 'nightly' || 'latest' }}
+    steps:
+      - name: 📥 Check out the release source
+        uses: actions/checkout@v7
+
+      - name: 🔧 Set up QEMU
+        uses: docker/setup-qemu-action@v4
+        with:
+          platforms: arm64
+
+      - name: 🔧 Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: 🔑 Log in to GitHub Container Registry
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # The bundle holds all code of the worker, so most Clipify releases leave the image as it is.
+      - name: 🧭 Look for an image with the same code
+        id: existing
+        run: |
+          set -euo pipefail
+          docker buildx build --file packages/worker/Dockerfile --target builder --load --tag clipify-worker:builder .
+          docker run --rm clipify-worker:builder cat packages/worker/dist/worker.mjs > /tmp/worker.mjs
+          reference="$IMAGE:fp-$(cat /tmp/worker.mjs packages/worker/Dockerfile | sha256sum | cut -c1-40)"
+          echo "reference=$reference" >> "$GITHUB_OUTPUT"
+          if docker buildx imagetools inspect "$reference" >/dev/null 2>&1; then echo "found=true" >> "$GITHUB_OUTPUT"; else echo "found=false" >> "$GITHUB_OUTPUT"; fi
+
+      - name: 📦 Build and push the image
+        if: steps.existing.outputs.found == 'false'
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: packages/worker/Dockerfile
+          platforms: linux/amd64,linux/arm64
+          push: true
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+          tags: ${{ steps.existing.outputs.reference }}
+
+      - name: 🏷️ Tag the image for this release
+        env:
+          REFERENCE: ${{ steps.existing.outputs.reference }}
+        run: docker buildx imagetools create --tag "$IMAGE:$RELEASE_TAG" --tag "$IMAGE:$CHANNEL" "$REFERENCE"

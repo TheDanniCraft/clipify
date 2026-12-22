@@ -11,11 +11,15 @@ function secureEqual(a: string, b: string) {
 	}
 }
 
-export function hasInstanceHealthAuthorization(request: Request) {
-	const token = process.env.INSTANCE_HEALTH_TOKEN;
+function hasBearerToken(request: Request, token: string | undefined) {
 	if (!token) return false;
 
 	const authorization = request.headers.get("authorization") ?? "";
 	if (!authorization.toLowerCase().startsWith("bearer ")) return false;
 	return secureEqual(authorization.slice(7).trim(), token);
 }
+
+export const hasInstanceHealthAuthorization = (request: Request) => hasBearerToken(request, process.env.INSTANCE_HEALTH_TOKEN);
+
+/** Without a token no render worker can connect, and Clipify renders everything itself. */
+export const hasRenderWorkerAuthorization = (request: Request) => hasBearerToken(request, process.env.RENDER_WORKER_TOKEN);

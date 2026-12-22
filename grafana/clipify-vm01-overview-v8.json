@@ -15546,7 +15546,7 @@
 												"name": "efg3es37pgh6ob"
 											},
 											"spec": {
-												"query": "from(bucket: \"clipify_monitor\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"clipify_vm01\")\n  |> filter(fn: (r) => r._field == \"autopost_renders_averageSeconds\" or r._field == \"autopost_renders_lastSeconds\" or r._field == \"autopost_renders_longestSeconds\" or r._field == \"autopost_renders_active\")\n  |> keep(columns: [\"_time\", \"_value\", \"_field\"])\n  |> group(columns: [\"_field\"])\n  |> sort(columns: [\"_time\"])\n  |> aggregateWindow(every: v.windowPeriod, fn: last, createEmpty: false)"
+												"query": "from(bucket: \"clipify_monitor\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"clipify_vm01\")\n  |> filter(fn: (r) => r._field == \"autopost_renders_averageSeconds\" or r._field == \"autopost_renders_lastSeconds\" or r._field == \"autopost_renders_longestSeconds\" or r._field == \"autopost_renders_active\" or r._field == \"autopost_workers_active\" or r._field == \"autopost_workers_capacity\")\n  |> keep(columns: [\"_time\", \"_value\", \"_field\"])\n  |> group(columns: [\"_field\"])\n  |> sort(columns: [\"_time\"])\n  |> aggregateWindow(every: v.windowPeriod, fn: last, createEmpty: false)"
 											}
 										},
 										"refId": "A",
@@ -15705,6 +15705,44 @@
 												"value": {
 													"mode": "fixed",
 													"fixedColor": "#73BF69"
+												}
+											}
+										]
+									},
+									{
+										"matcher": {
+											"id": "byRegexp",
+											"options": "^(?:(?:_value\\s+)?autopost_workers_active(?:\\s*\\{[^}]*\\})?|_value\\s*\\{[^}]*\\b_field=\"autopost_workers_active\"[^}]*\\})$"
+										},
+										"properties": [
+											{
+												"id": "displayName",
+												"value": "On render workers"
+											},
+											{
+												"id": "color",
+												"value": {
+													"mode": "fixed",
+													"fixedColor": "#FADE2A"
+												}
+											}
+										]
+									},
+									{
+										"matcher": {
+											"id": "byRegexp",
+											"options": "^(?:(?:_value\\s+)?autopost_workers_capacity(?:\\s*\\{[^}]*\\})?|_value\\s*\\{[^}]*\\b_field=\"autopost_workers_capacity\"[^}]*\\})$"
+										},
+										"properties": [
+											{
+												"id": "displayName",
+												"value": "Places on render workers"
+											},
+											{
+												"id": "color",
+												"value": {
+													"mode": "fixed",
+													"fixedColor": "#F2495C"
 												}
 											}
 										]

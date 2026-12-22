@@ -122,7 +122,8 @@ and the existing collector scrapes that version.
 `autopost` contains counts only: queue state, results of the last 24 hours, failure
 codes and totals per platform come from the database and are the same on every
 replica. `autopost.renders` counts per server process since its last start, video
-previews included. A post counts as waiting only while its place and automation are
+previews included, wherever they were rendered. `autopost.workers` shows the render
+workers connected to that process, their places and the clips they took. A post counts as waiting only while its place and automation are
 on; otherwise it is paused. `youtube.postedToday` follows midnight Pacific Time, when
 YouTube resets its daily limit. The same numbers appear on the admin page and in the
 "Automations" and "Automation history" rows of the dashboard. They stay "No data yet"

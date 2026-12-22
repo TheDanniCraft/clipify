@@ -13,7 +13,13 @@ test("shows the queue, results and platforms of the automations", () => {
 	expect(within(section).getByText("2 min")).toBeInTheDocument();
 	expect(within(section).getByText(/clip_unavailable \(1\)/)).toBeInTheDocument();
 	expect(within(section).getByText("Discord")).toBeInTheDocument();
+	expect(within(section).getByText(/Render workers connected: 1, rendering 1 of up to 4 clips/)).toBeInTheDocument();
 	expect(screen.queryByRole("status")).not.toBeInTheDocument();
+});
+
+test("does not mention render workers when none is connected", () => {
+	render(<AdminAutopostStats stats={{ ...sample, workers: { connected: 0, capacity: 0, active: 0, succeeded: 0, failed: 0 } }} />);
+	expect(screen.queryByText(/Render workers/)).not.toBeInTheDocument();
 });
 
 test("points out interrupted posts and a used-up YouTube limit", () => {

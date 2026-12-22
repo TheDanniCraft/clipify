@@ -1,6 +1,7 @@
 import { and, eq, gte, inArray, ne, or, sql } from "drizzle-orm";
 import type { QueryClient } from "@/db/client";
 import { autopostAutomationsTable, autopostDestinationsTable, autopostPostsTable, autopostRunsTable } from "@/db/schema";
+import { getRenderWorkerHealth } from "@/server/render-worker/broker";
 import { autopostProviders, type AutopostProvider } from "@lib/autopost";
 
 type RenderMetrics = { started: number; succeeded: number; failed: number; active: number; totalSeconds: number; lastSeconds: number; longestSeconds: number };
@@ -113,6 +114,7 @@ export async function getAutopostHealth(db: QueryClient, now = new Date()) {
 			oldestWaitSeconds: Math.max(0, ...rows.map((row) => row.oldestWaitSeconds)),
 		},
 		posts: { posted24h: sum("posted24h"), failed24h: sum("failed24h"), postedTotal: sum("postedTotal"), averageDelaySeconds: sum("posted24h") ? sum("waitSum") / sum("posted24h") : 0 },
+		workers: getRenderWorkerHealth(),
 		renders: { started: metrics.started, succeeded: metrics.succeeded, failed: metrics.failed, active: metrics.active, averageSeconds: metrics.succeeded ? metrics.totalSeconds / metrics.succeeded : 0, lastSeconds: metrics.lastSeconds, longestSeconds: metrics.longestSeconds },
 		youtube: { postedToday: youtube?.postedToday ?? 0, quotaPaused: youtube?.quotaPaused ?? 0 },
 		byProvider: Object.fromEntries(autopostProviders.map((id) => [id, provider(id)])) as Record<AutopostProvider, ReturnType<typeof provider>>,

@@ -42,6 +42,11 @@ export default function AdminAutopostStats({ stats }: { stats: InstanceHealthSna
 				<p className='text-sm text-muted'>
 					{stats.streams.waiting.toLocaleString()} ended streams waiting, {stats.queue.scheduled.toLocaleString()} posts planned for later, {stats.queue.paused.toLocaleString()} paused. {stats.renders.active.toLocaleString()} rendering now, {stats.renders.failed.toLocaleString()} renders failed, longest render {duration(stats.renders.longestSeconds)}. {stats.youtube.postedToday.toLocaleString()} YouTube uploads today.
 				</p>
+				{stats.workers.connected > 0 && (
+					<p className='text-sm text-muted'>
+						Render workers connected: {stats.workers.connected.toLocaleString()}, rendering {stats.workers.active.toLocaleString()} of up to {stats.workers.capacity.toLocaleString()} clips. {stats.workers.failed.toLocaleString()} clips went back to this server.
+					</p>
+				)}
 				{stats.queue.stalled > 0 && (
 					<p role='status' className='text-sm text-warning'>
 						Interrupted posts waiting for recovery: {stats.queue.stalled.toLocaleString()}
