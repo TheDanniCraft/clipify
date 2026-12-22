@@ -63,6 +63,8 @@ RUN apt-get update && \
     curl \
     ffmpeg \
     fonts-dejavu-core \
+    fonts-droid-fallback \
+    fonts-noto-color-emoji \
     adduser && \
     ffmpeg -version >/dev/null && \
     ffprobe -version >/dev/null && \

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
 import { betterAuth } from "better-auth";
 import { oAuthProxy } from "better-auth/plugins";
-import { autopostAccountProviders, autopostSocialProviders } from "@/auth/autopost-providers";
+import { autopostSocialProviders } from "@/auth/autopost-providers";
 import { createMcpPostgresFixture } from "./postgres";
 
 const PRODUCTION = "https://clipify.us";
@@ -21,6 +21,7 @@ async function main() {
 		DISABLE_BACKGROUND_JOBS: "true",
 		DISCORD_CLIENT_ID: "discord-client",
 		DISCORD_CLIENT_SECRET: "discord-secret",
+		DISCORD_BOT_TOKEN: "discord-bot",
 		TIKTOK_CLIENT_KEY: "tiktok-key",
 		TIKTOK_CLIENT_SECRET: "tiktok-secret",
 	});
@@ -51,7 +52,7 @@ async function main() {
 		const sessionCookie = `${context.authCookies.sessionToken.name}=${encodeURIComponent(`${session.token}.${createHmac("sha256", context.secret).update(session.token).digest("base64")}`)}`;
 		const production = betterAuth({ ...auth.options, baseURL: PRODUCTION, plugins: [oAuthProxy({ currentURL: PRODUCTION, productionURL: PRODUCTION, secret: process.env.OAUTH_PROXY_SECRET, maxAge: 60 })] });
 		const returned: string[] = [];
-		for (const provider of autopostAccountProviders)
+		for (const provider of Object.keys(autopostSocialProviders()))
 			for (const path of ["sign-in/social", "link-social"]) {
 				const signedIn = path === "link-social" ? [sessionCookie] : [];
 				const started = await auth.handler(new Request(`${PREVIEW}/api/auth/${path}`, { method: "POST", headers: { origin: PREVIEW, "content-type": "application/json", cookie: signedIn.join("; ") }, body: JSON.stringify({ provider, callbackURL: "/dashboard", errorCallbackURL: `${PREVIEW}/dashboard` }) }));

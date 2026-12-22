@@ -129,10 +129,15 @@ for (const mode of ["audio", "audio_untagged"])
 					"-y",
 					nativeFile,
 				]);
-				const comparison = spawnSync("ffmpeg", ["-hide_banner", "-ss", "0.1", "-i", file, "-ss", "0.1", "-i", nativeFile, "-lavfi", "ssim", "-frames:v", "1", "-f", "null", "-"], { encoding: "utf8" });
+				// Same picture: the structure is compared in brightness, because the score of a flat colour area jumps on rounding.
+				const comparison = spawnSync("ffmpeg", ["-hide_banner", "-ss", "0.1", "-i", file, "-ss", "0.1", "-i", nativeFile, "-lavfi", "[0:v]scale=out_range=tv,format=yuv420p[browser];[1:v]scale=out_range=tv,format=yuv420p[native];[browser][native]ssim", "-frames:v", "1", "-f", "null", "-"], { encoding: "utf8" });
 				expect(comparison.status).toBe(0);
-				const similarity = Number(comparison.stderr.match(/All:([\d.]+)/)?.[1]);
+				const similarity = Number(comparison.stderr.match(/SSIM Y:([\d.]+)/)?.[1]);
 				expect(similarity).toBeGreaterThan(0.97);
+				// Same colours as shown on screen: a wrong colour matrix scores about 12 here, a wrong value range about 5.
+				const [shown, expected] = [file, nativeFile].map((path) => execFileSync("ffmpeg", ["-v", "error", "-ss", "0.1", "-i", path, "-frames:v", "1", "-pix_fmt", "rgb24", "-f", "rawvideo", "pipe:1"], { maxBuffer: 16 * 1024 * 1024 }));
+				expect(shown.byteLength).toBe(expected.byteLength);
+				expect(shown.reduce((sum, value, offset) => sum + Math.abs(value - expected[offset]), 0) / shown.byteLength).toBeLessThan(4);
 			}
 		}
 		await page.screenshot({ path: info.outputPath("browser-completed.png"), fullPage: true });
@@ -327,4 +332,34 @@ for (const format of ["original", "desktop", "mobile"] as const)
 		await expect(modal.getByRole("button", { name: "Download MP4", exact: true })).toBeVisible();
 		await video.evaluate((element) => (element as HTMLVideoElement).pause());
 		await modal.screenshot({ path: info.outputPath("single-video.png") });
+	});
+
+for (const plan of ["free", "pro"] as const)
+	test(`A 60 fps clip exports with the frame rate of the ${plan} plan`, async ({ page, request, tourWorld }, info) => {
+		test.setTimeout(90000);
+		const { creatorId, id } = await seedCreatorLibrary({ page, request, tourWorld });
+		await tourWorld.fixture.pool.query("UPDATE users SET plan=$2 WHERE id=$1", [creatorId, plan]);
+		await tourWorld.fixture.pool.query("UPDATE auth.account SET scope='channel:manage:clips' WHERE account_id=$1", [creatorId]);
+		await tourWorld.fixture.pool.query(`UPDATE "twitchCache" SET value=jsonb_set(value::jsonb,'{testDownloadMode}','"smooth"'::jsonb)::text WHERE key=$1`, [`clip:${creatorId}:${id}`]);
+		const desktop = createClipComposition("desktop"),
+			mobile = createClipComposition("mobile");
+		await tourWorld.fixture.pool.query("INSERT INTO user_content_states(user_id,content_key,state) VALUES($1,'clip-layout-template:v2:smooth',$2)", [creatorId, JSON.stringify({ name: "Smooth", composition: desktop, compositions: { desktop, mobile } })]);
+		await page.goto(`${tourWorld.origin}/dashboard/clips`);
+		const reload = page.waitForEvent("domcontentloaded");
+		await page.getByRole("button", { name: "Reject optional", exact: true }).click();
+		await reload;
+		await page.getByRole("button", { name: "Select page", exact: true }).click();
+		await page.getByRole("button", { name: "Export selected", exact: true }).click();
+		const settings = page.getByRole("dialog", { name: "Export clips", exact: true });
+		for (const name of ["Original", "Desktop"]) {
+			await settings.getByRole("checkbox", { name, exact: true }).focus();
+			await page.keyboard.press("Space");
+		}
+		await settings.getByRole("button", { name: "Next", exact: true }).click();
+		const pending = page.waitForEvent("download");
+		await settings.getByRole("button", { name: "Start export", exact: true }).click();
+		const file = info.outputPath("smooth.mp4");
+		await (await pending).saveAs(file);
+		const frames = Number(execFileSync("ffprobe", ["-v", "error", "-count_frames", "-select_streams", "v", "-show_entries", "stream=nb_read_frames", "-of", "csv=p=0", file], { encoding: "utf8" }));
+		expect(Math.abs(frames - (plan === "pro" ? 60 : 30))).toBeLessThanOrEqual(1);
 	});

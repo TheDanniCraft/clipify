@@ -26,6 +26,7 @@ const sections: Record<string, [string, string]> = {
 	content: ["content", ""],
 	clipStorage: ["clips", ""],
 	runner: ["runner", ""],
+	autopost: ["automations", ""],
 	mcp: ["connections", ""],
 	aiApps: ["connections", ""],
 	reusableCredentials: ["security", "credentials"],

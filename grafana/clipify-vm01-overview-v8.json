@@ -14220,6 +14220,1806 @@
 						}
 					}
 				}
+			},
+			"panel-800": {
+				"kind": "Panel",
+				"spec": {
+					"id": 800,
+					"title": "Posts waiting",
+					"description": "Posts due now that no worker has picked up. Excludes paused places and posts waiting for approval.",
+					"links": [],
+					"data": {
+						"kind": "QueryGroup",
+						"spec": {
+							"queries": [
+								{
+									"kind": "PanelQuery",
+									"spec": {
+										"query": {
+											"kind": "DataQuery",
+											"group": "influxdb",
+											"version": "v0",
+											"datasource": {
+												"name": "efg3es37pgh6ob"
+											},
+											"spec": {
+												"query": "from(bucket: \"clipify_monitor\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"clipify_vm01\")\n  |> filter(fn: (r) => r._field == \"autopost_queue_waiting\")\n  |> keep(columns: [\"_time\", \"_value\", \"_field\"])\n  |> group(columns: [\"_field\"])\n  |> sort(columns: [\"_time\"])\n  |> last()"
+											}
+										},
+										"refId": "A",
+										"hidden": false
+									}
+								}
+							],
+							"transformations": [],
+							"queryOptions": {}
+						}
+					},
+					"vizConfig": {
+						"kind": "VizConfig",
+						"group": "stat",
+						"version": "13.2.0-31775358088",
+						"spec": {
+							"options": {
+								"colorMode": "value",
+								"graphMode": "area",
+								"justifyMode": "center",
+								"orientation": "auto",
+								"percentChangeColorMode": "standard",
+								"reduceOptions": {
+									"calcs": ["lastNotNull"],
+									"fields": "",
+									"values": false
+								},
+								"showPercentChange": false,
+								"textMode": "auto",
+								"wideLayout": true
+							},
+							"fieldConfig": {
+								"defaults": {
+									"unit": "short",
+									"decimals": 0,
+									"thresholds": {
+										"mode": "absolute",
+										"steps": [
+											{
+												"value": 0,
+												"color": "green"
+											},
+											{
+												"value": 20,
+												"color": "yellow"
+											},
+											{
+												"value": 100,
+												"color": "red"
+											}
+										]
+									},
+									"color": {
+										"mode": "thresholds"
+									},
+									"noValue": "No data yet"
+								},
+								"overrides": [
+									{
+										"matcher": {
+											"id": "byRegexp",
+											"options": "^(?:(?:_value\\s+)?autopost_queue_waiting(?:\\s*\\{[^}]*\\})?|_value\\s*\\{[^}]*\\b_field=\"autopost_queue_waiting\"[^}]*\\})$"
+										},
+										"properties": [
+											{
+												"id": "displayName",
+												"value": "Posts waiting"
+											}
+										]
+									}
+								]
+							}
+						}
+					}
+				}
+			},
+			"panel-801": {
+				"kind": "Panel",
+				"spec": {
+					"id": 801,
+					"title": "Longest wait",
+					"description": "Age of the oldest post that is due. Zero means nothing is waiting.",
+					"links": [],
+					"data": {
+						"kind": "QueryGroup",
+						"spec": {
+							"queries": [
+								{
+									"kind": "PanelQuery",
+									"spec": {
+										"query": {
+											"kind": "DataQuery",
+											"group": "influxdb",
+											"version": "v0",
+											"datasource": {
+												"name": "efg3es37pgh6ob"
+											},
+											"spec": {
+												"query": "from(bucket: \"clipify_monitor\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"clipify_vm01\")\n  |> filter(fn: (r) => r._field == \"autopost_queue_oldestWaitSeconds\")\n  |> keep(columns: [\"_time\", \"_value\", \"_field\"])\n  |> group(columns: [\"_field\"])\n  |> sort(columns: [\"_time\"])\n  |> last()"
+											}
+										},
+										"refId": "A",
+										"hidden": false
+									}
+								}
+							],
+							"transformations": [],
+							"queryOptions": {}
+						}
+					},
+					"vizConfig": {
+						"kind": "VizConfig",
+						"group": "stat",
+						"version": "13.2.0-31775358088",
+						"spec": {
+							"options": {
+								"colorMode": "value",
+								"graphMode": "area",
+								"justifyMode": "center",
+								"orientation": "auto",
+								"percentChangeColorMode": "standard",
+								"reduceOptions": {
+									"calcs": ["lastNotNull"],
+									"fields": "",
+									"values": false
+								},
+								"showPercentChange": false,
+								"textMode": "auto",
+								"wideLayout": true
+							},
+							"fieldConfig": {
+								"defaults": {
+									"unit": "s",
+									"decimals": 0,
+									"thresholds": {
+										"mode": "absolute",
+										"steps": [
+											{
+												"value": 0,
+												"color": "green"
+											},
+											{
+												"value": 1800,
+												"color": "yellow"
+											},
+											{
+												"value": 7200,
+												"color": "red"
+											}
+										]
+									},
+									"color": {
+										"mode": "thresholds"
+									},
+									"noValue": "No data yet"
+								},
+								"overrides": [
+									{
+										"matcher": {
+											"id": "byRegexp",
+											"options": "^(?:(?:_value\\s+)?autopost_queue_oldestWaitSeconds(?:\\s*\\{[^}]*\\})?|_value\\s*\\{[^}]*\\b_field=\"autopost_queue_oldestWaitSeconds\"[^}]*\\})$"
+										},
+										"properties": [
+											{
+												"id": "displayName",
+												"value": "Longest wait"
+											}
+										]
+									}
+								]
+							}
+						}
+					}
+				}
+			},
+			"panel-802": {
+				"kind": "Panel",
+				"spec": {
+					"id": 802,
+					"title": "Posts waiting for approval",
+					"description": "Posts a creator still has to approve.",
+					"links": [],
+					"data": {
+						"kind": "QueryGroup",
+						"spec": {
+							"queries": [
+								{
+									"kind": "PanelQuery",
+									"spec": {
+										"query": {
+											"kind": "DataQuery",
+											"group": "influxdb",
+											"version": "v0",
+											"datasource": {
+												"name": "efg3es37pgh6ob"
+											},
+											"spec": {
+												"query": "from(bucket: \"clipify_monitor\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"clipify_vm01\")\n  |> filter(fn: (r) => r._field == \"autopost_queue_awaitingApproval\")\n  |> keep(columns: [\"_time\", \"_value\", \"_field\"])\n  |> group(columns: [\"_field\"])\n  |> sort(columns: [\"_time\"])\n  |> last()"
+											}
+										},
+										"refId": "A",
+										"hidden": false
+									}
+								}
+							],
+							"transformations": [],
+							"queryOptions": {}
+						}
+					},
+					"vizConfig": {
+						"kind": "VizConfig",
+						"group": "stat",
+						"version": "13.2.0-31775358088",
+						"spec": {
+							"options": {
+								"colorMode": "value",
+								"graphMode": "area",
+								"justifyMode": "center",
+								"orientation": "auto",
+								"percentChangeColorMode": "standard",
+								"reduceOptions": {
+									"calcs": ["lastNotNull"],
+									"fields": "",
+									"values": false
+								},
+								"showPercentChange": false,
+								"textMode": "auto",
+								"wideLayout": true
+							},
+							"fieldConfig": {
+								"defaults": {
+									"unit": "short",
+									"decimals": 0,
+									"thresholds": {
+										"mode": "absolute",
+										"steps": [
+											{
+												"value": 0,
+												"color": "green"
+											}
+										]
+									},
+									"color": {
+										"mode": "thresholds"
+									},
+									"noValue": "No data yet"
+								},
+								"overrides": [
+									{
+										"matcher": {
+											"id": "byRegexp",
+											"options": "^(?:(?:_value\\s+)?autopost_queue_awaitingApproval(?:\\s*\\{[^}]*\\})?|_value\\s*\\{[^}]*\\b_field=\"autopost_queue_awaitingApproval\"[^}]*\\})$"
+										},
+										"properties": [
+											{
+												"id": "displayName",
+												"value": "Posts waiting for approval"
+											}
+										]
+									}
+								]
+							}
+						}
+					}
+				}
+			},
+			"panel-803": {
+				"kind": "Panel",
+				"spec": {
+					"id": 803,
+					"title": "Automations on",
+					"description": "Creators whose automation is switched on.",
+					"links": [],
+					"data": {
+						"kind": "QueryGroup",
+						"spec": {
+							"queries": [
+								{
+									"kind": "PanelQuery",
+									"spec": {
+										"query": {
+											"kind": "DataQuery",
+											"group": "influxdb",
+											"version": "v0",
+											"datasource": {
+												"name": "efg3es37pgh6ob"
+											},
+											"spec": {
+												"query": "from(bucket: \"clipify_monitor\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"clipify_vm01\")\n  |> filter(fn: (r) => r._field == \"autopost_automations_enabled\")\n  |> keep(columns: [\"_time\", \"_value\", \"_field\"])\n  |> group(columns: [\"_field\"])\n  |> sort(columns: [\"_time\"])\n  |> last()"
+											}
+										},
+										"refId": "A",
+										"hidden": false
+									}
+								}
+							],
+							"transformations": [],
+							"queryOptions": {}
+						}
+					},
+					"vizConfig": {
+						"kind": "VizConfig",
+						"group": "stat",
+						"version": "13.2.0-31775358088",
+						"spec": {
+							"options": {
+								"colorMode": "value",
+								"graphMode": "area",
+								"justifyMode": "center",
+								"orientation": "auto",
+								"percentChangeColorMode": "standard",
+								"reduceOptions": {
+									"calcs": ["lastNotNull"],
+									"fields": "",
+									"values": false
+								},
+								"showPercentChange": false,
+								"textMode": "auto",
+								"wideLayout": true
+							},
+							"fieldConfig": {
+								"defaults": {
+									"unit": "short",
+									"decimals": 0,
+									"thresholds": {
+										"mode": "absolute",
+										"steps": [
+											{
+												"value": 0,
+												"color": "green"
+											}
+										]
+									},
+									"color": {
+										"mode": "thresholds"
+									},
+									"noValue": "No data yet"
+								},
+								"overrides": [
+									{
+										"matcher": {
+											"id": "byRegexp",
+											"options": "^(?:(?:_value\\s+)?autopost_automations_enabled(?:\\s*\\{[^}]*\\})?|_value\\s*\\{[^}]*\\b_field=\"autopost_automations_enabled\"[^}]*\\})$"
+										},
+										"properties": [
+											{
+												"id": "displayName",
+												"value": "Automations on"
+											}
+										]
+									}
+								]
+							}
+						}
+					}
+				}
+			},
+			"panel-804": {
+				"kind": "Panel",
+				"spec": {
+					"id": 804,
+					"title": "Posted in 24 hours",
+					"description": "Clips posted to all platforms in the last 24 hours.",
+					"links": [],
+					"data": {
+						"kind": "QueryGroup",
+						"spec": {
+							"queries": [
+								{
+									"kind": "PanelQuery",
+									"spec": {
+										"query": {
+											"kind": "DataQuery",
+											"group": "influxdb",
+											"version": "v0",
+											"datasource": {
+												"name": "efg3es37pgh6ob"
+											},
+											"spec": {
+												"query": "from(bucket: \"clipify_monitor\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"clipify_vm01\")\n  |> filter(fn: (r) => r._field == \"autopost_posts_posted24h\")\n  |> keep(columns: [\"_time\", \"_value\", \"_field\"])\n  |> group(columns: [\"_field\"])\n  |> sort(columns: [\"_time\"])\n  |> last()"
+											}
+										},
+										"refId": "A",
+										"hidden": false
+									}
+								}
+							],
+							"transformations": [],
+							"queryOptions": {}
+						}
+					},
+					"vizConfig": {
+						"kind": "VizConfig",
+						"group": "stat",
+						"version": "13.2.0-31775358088",
+						"spec": {
+							"options": {
+								"colorMode": "value",
+								"graphMode": "area",
+								"justifyMode": "center",
+								"orientation": "auto",
+								"percentChangeColorMode": "standard",
+								"reduceOptions": {
+									"calcs": ["lastNotNull"],
+									"fields": "",
+									"values": false
+								},
+								"showPercentChange": false,
+								"textMode": "auto",
+								"wideLayout": true
+							},
+							"fieldConfig": {
+								"defaults": {
+									"unit": "short",
+									"decimals": 0,
+									"thresholds": {
+										"mode": "absolute",
+										"steps": [
+											{
+												"value": 0,
+												"color": "green"
+											}
+										]
+									},
+									"color": {
+										"mode": "thresholds"
+									},
+									"noValue": "No data yet"
+								},
+								"overrides": [
+									{
+										"matcher": {
+											"id": "byRegexp",
+											"options": "^(?:(?:_value\\s+)?autopost_posts_posted24h(?:\\s*\\{[^}]*\\})?|_value\\s*\\{[^}]*\\b_field=\"autopost_posts_posted24h\"[^}]*\\})$"
+										},
+										"properties": [
+											{
+												"id": "displayName",
+												"value": "Posted in 24 hours"
+											}
+										]
+									}
+								]
+							}
+						}
+					}
+				}
+			},
+			"panel-805": {
+				"kind": "Panel",
+				"spec": {
+					"id": 805,
+					"title": "Failed in 24 hours",
+					"description": "Posts that ended in an error in the last 24 hours. See failure reasons below.",
+					"links": [],
+					"data": {
+						"kind": "QueryGroup",
+						"spec": {
+							"queries": [
+								{
+									"kind": "PanelQuery",
+									"spec": {
+										"query": {
+											"kind": "DataQuery",
+											"group": "influxdb",
+											"version": "v0",
+											"datasource": {
+												"name": "efg3es37pgh6ob"
+											},
+											"spec": {
+												"query": "from(bucket: \"clipify_monitor\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"clipify_vm01\")\n  |> filter(fn: (r) => r._field == \"autopost_posts_failed24h\")\n  |> keep(columns: [\"_time\", \"_value\", \"_field\"])\n  |> group(columns: [\"_field\"])\n  |> sort(columns: [\"_time\"])\n  |> last()"
+											}
+										},
+										"refId": "A",
+										"hidden": false
+									}
+								}
+							],
+							"transformations": [],
+							"queryOptions": {}
+						}
+					},
+					"vizConfig": {
+						"kind": "VizConfig",
+						"group": "stat",
+						"version": "13.2.0-31775358088",
+						"spec": {
+							"options": {
+								"colorMode": "value",
+								"graphMode": "area",
+								"justifyMode": "center",
+								"orientation": "auto",
+								"percentChangeColorMode": "standard",
+								"reduceOptions": {
+									"calcs": ["lastNotNull"],
+									"fields": "",
+									"values": false
+								},
+								"showPercentChange": false,
+								"textMode": "auto",
+								"wideLayout": true
+							},
+							"fieldConfig": {
+								"defaults": {
+									"unit": "short",
+									"decimals": 0,
+									"thresholds": {
+										"mode": "absolute",
+										"steps": [
+											{
+												"value": 0,
+												"color": "green"
+											},
+											{
+												"value": 1,
+												"color": "yellow"
+											},
+											{
+												"value": 10,
+												"color": "red"
+											}
+										]
+									},
+									"color": {
+										"mode": "thresholds"
+									},
+									"noValue": "No data yet"
+								},
+								"overrides": [
+									{
+										"matcher": {
+											"id": "byRegexp",
+											"options": "^(?:(?:_value\\s+)?autopost_posts_failed24h(?:\\s*\\{[^}]*\\})?|_value\\s*\\{[^}]*\\b_field=\"autopost_posts_failed24h\"[^}]*\\})$"
+										},
+										"properties": [
+											{
+												"id": "displayName",
+												"value": "Failed in 24 hours"
+											}
+										]
+									}
+								]
+							}
+						}
+					}
+				}
+			},
+			"panel-806": {
+				"kind": "Panel",
+				"spec": {
+					"id": 806,
+					"title": "Average render time",
+					"description": "Average since the last server start, video previews included.",
+					"links": [],
+					"data": {
+						"kind": "QueryGroup",
+						"spec": {
+							"queries": [
+								{
+									"kind": "PanelQuery",
+									"spec": {
+										"query": {
+											"kind": "DataQuery",
+											"group": "influxdb",
+											"version": "v0",
+											"datasource": {
+												"name": "efg3es37pgh6ob"
+											},
+											"spec": {
+												"query": "from(bucket: \"clipify_monitor\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"clipify_vm01\")\n  |> filter(fn: (r) => r._field == \"autopost_renders_averageSeconds\")\n  |> keep(columns: [\"_time\", \"_value\", \"_field\"])\n  |> group(columns: [\"_field\"])\n  |> sort(columns: [\"_time\"])\n  |> last()"
+											}
+										},
+										"refId": "A",
+										"hidden": false
+									}
+								}
+							],
+							"transformations": [],
+							"queryOptions": {}
+						}
+					},
+					"vizConfig": {
+						"kind": "VizConfig",
+						"group": "stat",
+						"version": "13.2.0-31775358088",
+						"spec": {
+							"options": {
+								"colorMode": "value",
+								"graphMode": "area",
+								"justifyMode": "center",
+								"orientation": "auto",
+								"percentChangeColorMode": "standard",
+								"reduceOptions": {
+									"calcs": ["lastNotNull"],
+									"fields": "",
+									"values": false
+								},
+								"showPercentChange": false,
+								"textMode": "auto",
+								"wideLayout": true
+							},
+							"fieldConfig": {
+								"defaults": {
+									"unit": "s",
+									"decimals": 1,
+									"thresholds": {
+										"mode": "absolute",
+										"steps": [
+											{
+												"value": 0,
+												"color": "green"
+											},
+											{
+												"value": 60,
+												"color": "yellow"
+											},
+											{
+												"value": 120,
+												"color": "red"
+											}
+										]
+									},
+									"color": {
+										"mode": "thresholds"
+									},
+									"noValue": "No data yet"
+								},
+								"overrides": [
+									{
+										"matcher": {
+											"id": "byRegexp",
+											"options": "^(?:(?:_value\\s+)?autopost_renders_averageSeconds(?:\\s*\\{[^}]*\\})?|_value\\s*\\{[^}]*\\b_field=\"autopost_renders_averageSeconds\"[^}]*\\})$"
+										},
+										"properties": [
+											{
+												"id": "displayName",
+												"value": "Average render time"
+											}
+										]
+									}
+								]
+							}
+						}
+					}
+				}
+			},
+			"panel-807": {
+				"kind": "Panel",
+				"spec": {
+					"id": 807,
+					"title": "YouTube uploads today",
+					"description": "Finished uploads since midnight Pacific Time, when YouTube resets its daily limit. Without an approved increase the limit is about 100 uploads for all creators together.",
+					"links": [],
+					"data": {
+						"kind": "QueryGroup",
+						"spec": {
+							"queries": [
+								{
+									"kind": "PanelQuery",
+									"spec": {
+										"query": {
+											"kind": "DataQuery",
+											"group": "influxdb",
+											"version": "v0",
+											"datasource": {
+												"name": "efg3es37pgh6ob"
+											},
+											"spec": {
+												"query": "from(bucket: \"clipify_monitor\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"clipify_vm01\")\n  |> filter(fn: (r) => r._field == \"autopost_youtube_postedToday\")\n  |> keep(columns: [\"_time\", \"_value\", \"_field\"])\n  |> group(columns: [\"_field\"])\n  |> sort(columns: [\"_time\"])\n  |> last()"
+											}
+										},
+										"refId": "A",
+										"hidden": false
+									}
+								}
+							],
+							"transformations": [],
+							"queryOptions": {}
+						}
+					},
+					"vizConfig": {
+						"kind": "VizConfig",
+						"group": "stat",
+						"version": "13.2.0-31775358088",
+						"spec": {
+							"options": {
+								"colorMode": "value",
+								"graphMode": "area",
+								"justifyMode": "center",
+								"orientation": "auto",
+								"percentChangeColorMode": "standard",
+								"reduceOptions": {
+									"calcs": ["lastNotNull"],
+									"fields": "",
+									"values": false
+								},
+								"showPercentChange": false,
+								"textMode": "auto",
+								"wideLayout": true
+							},
+							"fieldConfig": {
+								"defaults": {
+									"unit": "short",
+									"decimals": 0,
+									"thresholds": {
+										"mode": "absolute",
+										"steps": [
+											{
+												"value": 0,
+												"color": "green"
+											},
+											{
+												"value": 70,
+												"color": "yellow"
+											},
+											{
+												"value": 90,
+												"color": "red"
+											}
+										]
+									},
+									"color": {
+										"mode": "thresholds"
+									},
+									"noValue": "No data yet"
+								},
+								"overrides": [
+									{
+										"matcher": {
+											"id": "byRegexp",
+											"options": "^(?:(?:_value\\s+)?autopost_youtube_postedToday(?:\\s*\\{[^}]*\\})?|_value\\s*\\{[^}]*\\b_field=\"autopost_youtube_postedToday\"[^}]*\\})$"
+										},
+										"properties": [
+											{
+												"id": "displayName",
+												"value": "YouTube uploads today"
+											}
+										]
+									}
+								]
+							}
+						}
+					}
+				}
+			},
+			"panel-810": {
+				"kind": "Panel",
+				"spec": {
+					"id": 810,
+					"title": "Automation queue",
+					"description": "Posts by state. Database-wide gauges, never summed across replicas.",
+					"links": [],
+					"data": {
+						"kind": "QueryGroup",
+						"spec": {
+							"queries": [
+								{
+									"kind": "PanelQuery",
+									"spec": {
+										"query": {
+											"kind": "DataQuery",
+											"group": "influxdb",
+											"version": "v0",
+											"datasource": {
+												"name": "efg3es37pgh6ob"
+											},
+											"spec": {
+												"query": "from(bucket: \"clipify_monitor\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"clipify_vm01\")\n  |> filter(fn: (r) => r._field == \"autopost_queue_waiting\" or r._field == \"autopost_queue_working\" or r._field == \"autopost_queue_processing\" or r._field == \"autopost_queue_scheduled\" or r._field == \"autopost_queue_paused\" or r._field == \"autopost_queue_stalled\")\n  |> keep(columns: [\"_time\", \"_value\", \"_field\"])\n  |> group(columns: [\"_field\"])\n  |> sort(columns: [\"_time\"])\n  |> aggregateWindow(every: v.windowPeriod, fn: last, createEmpty: false)"
+											}
+										},
+										"refId": "A",
+										"hidden": false
+									}
+								}
+							],
+							"transformations": [],
+							"queryOptions": {}
+						}
+					},
+					"vizConfig": {
+						"kind": "VizConfig",
+						"group": "timeseries",
+						"version": "13.2.0-31775358088",
+						"spec": {
+							"options": {
+								"annotations": {
+									"clustering": -1,
+									"multiLane": false
+								},
+								"legend": {
+									"calcs": ["lastNotNull"],
+									"displayMode": "list",
+									"placement": "bottom",
+									"showLegend": true
+								},
+								"tooltip": {
+									"hideZeros": false,
+									"mode": "multi",
+									"sort": "none"
+								}
+							},
+							"fieldConfig": {
+								"defaults": {
+									"unit": "short",
+									"decimals": 0,
+									"thresholds": {
+										"mode": "absolute",
+										"steps": [
+											{
+												"value": 0,
+												"color": "green"
+											}
+										]
+									},
+									"color": {
+										"mode": "palette-classic-by-name"
+									},
+									"custom": {
+										"axisBorderShow": false,
+										"axisCenteredZero": false,
+										"axisColorMode": "text",
+										"axisLabel": "",
+										"axisPlacement": "auto",
+										"barAlignment": 0,
+										"barWidthFactor": 0.6,
+										"drawStyle": "line",
+										"fillOpacity": 10,
+										"gradientMode": "none",
+										"hideFrom": {
+											"legend": false,
+											"tooltip": false,
+											"viz": false
+										},
+										"insertNulls": false,
+										"lineInterpolation": "linear",
+										"lineWidth": 2,
+										"pointSize": 5,
+										"scaleDistribution": {
+											"type": "linear"
+										},
+										"showPoints": "never",
+										"showValues": false,
+										"spanNulls": false,
+										"stacking": {
+											"group": "A",
+											"mode": "none"
+										},
+										"thresholdsStyle": {
+											"mode": "off"
+										}
+									},
+									"noValue": "No data yet"
+								},
+								"overrides": [
+									{
+										"matcher": {
+											"id": "byRegexp",
+											"options": "^(?:(?:_value\\s+)?autopost_queue_waiting(?:\\s*\\{[^}]*\\})?|_value\\s*\\{[^}]*\\b_field=\"autopost_queue_waiting\"[^}]*\\})$"
+										},
+										"properties": [
+											{
+												"id": "displayName",
+												"value": "Waiting"
+											},
+											{
+												"id": "color",
+												"value": {
+													"mode": "fixed",
+													"fixedColor": "#FADE2A"
+												}
+											}
+										]
+									},
+									{
+										"matcher": {
+											"id": "byRegexp",
+											"options": "^(?:(?:_value\\s+)?autopost_queue_working(?:\\s*\\{[^}]*\\})?|_value\\s*\\{[^}]*\\b_field=\"autopost_queue_working\"[^}]*\\})$"
+										},
+										"properties": [
+											{
+												"id": "displayName",
+												"value": "Being posted"
+											},
+											{
+												"id": "color",
+												"value": {
+													"mode": "fixed",
+													"fixedColor": "#5794F2"
+												}
+											}
+										]
+									},
+									{
+										"matcher": {
+											"id": "byRegexp",
+											"options": "^(?:(?:_value\\s+)?autopost_queue_processing(?:\\s*\\{[^}]*\\})?|_value\\s*\\{[^}]*\\b_field=\"autopost_queue_processing\"[^}]*\\})$"
+										},
+										"properties": [
+											{
+												"id": "displayName",
+												"value": "Processing at the platform"
+											},
+											{
+												"id": "color",
+												"value": {
+													"mode": "fixed",
+													"fixedColor": "#B877D9"
+												}
+											}
+										]
+									},
+									{
+										"matcher": {
+											"id": "byRegexp",
+											"options": "^(?:(?:_value\\s+)?autopost_queue_scheduled(?:\\s*\\{[^}]*\\})?|_value\\s*\\{[^}]*\\b_field=\"autopost_queue_scheduled\"[^}]*\\})$"
+										},
+										"properties": [
+											{
+												"id": "displayName",
+												"value": "Planned for later"
+											},
+											{
+												"id": "color",
+												"value": {
+													"mode": "fixed",
+													"fixedColor": "#73BF69"
+												}
+											}
+										]
+									},
+									{
+										"matcher": {
+											"id": "byRegexp",
+											"options": "^(?:(?:_value\\s+)?autopost_queue_paused(?:\\s*\\{[^}]*\\})?|_value\\s*\\{[^}]*\\b_field=\"autopost_queue_paused\"[^}]*\\})$"
+										},
+										"properties": [
+											{
+												"id": "displayName",
+												"value": "Paused"
+											},
+											{
+												"id": "color",
+												"value": {
+													"mode": "fixed",
+													"fixedColor": "#FF9830"
+												}
+											}
+										]
+									},
+									{
+										"matcher": {
+											"id": "byRegexp",
+											"options": "^(?:(?:_value\\s+)?autopost_queue_stalled(?:\\s*\\{[^}]*\\})?|_value\\s*\\{[^}]*\\b_field=\"autopost_queue_stalled\"[^}]*\\})$"
+										},
+										"properties": [
+											{
+												"id": "displayName",
+												"value": "Interrupted"
+											},
+											{
+												"id": "color",
+												"value": {
+													"mode": "fixed",
+													"fixedColor": "#F2495C"
+												}
+											}
+										]
+									}
+								]
+							}
+						}
+					}
+				}
+			},
+			"panel-811": {
+				"kind": "Panel",
+				"spec": {
+					"id": 811,
+					"title": "Automation wait time",
+					"description": "Age of the oldest due post, and the average delay of posts published in the last 24 hours. Database-wide gauges, never summed across replicas.",
+					"links": [],
+					"data": {
+						"kind": "QueryGroup",
+						"spec": {
+							"queries": [
+								{
+									"kind": "PanelQuery",
+									"spec": {
+										"query": {
+											"kind": "DataQuery",
+											"group": "influxdb",
+											"version": "v0",
+											"datasource": {
+												"name": "efg3es37pgh6ob"
+											},
+											"spec": {
+												"query": "from(bucket: \"clipify_monitor\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"clipify_vm01\")\n  |> filter(fn: (r) => r._field == \"autopost_queue_oldestWaitSeconds\" or r._field == \"autopost_posts_averageDelaySeconds\")\n  |> keep(columns: [\"_time\", \"_value\", \"_field\"])\n  |> group(columns: [\"_field\"])\n  |> sort(columns: [\"_time\"])\n  |> aggregateWindow(every: v.windowPeriod, fn: last, createEmpty: false)"
+											}
+										},
+										"refId": "A",
+										"hidden": false
+									}
+								}
+							],
+							"transformations": [],
+							"queryOptions": {}
+						}
+					},
+					"vizConfig": {
+						"kind": "VizConfig",
+						"group": "timeseries",
+						"version": "13.2.0-31775358088",
+						"spec": {
+							"options": {
+								"annotations": {
+									"clustering": -1,
+									"multiLane": false
+								},
+								"legend": {
+									"calcs": ["lastNotNull"],
+									"displayMode": "list",
+									"placement": "bottom",
+									"showLegend": true
+								},
+								"tooltip": {
+									"hideZeros": false,
+									"mode": "multi",
+									"sort": "none"
+								}
+							},
+							"fieldConfig": {
+								"defaults": {
+									"unit": "s",
+									"decimals": 0,
+									"thresholds": {
+										"mode": "absolute",
+										"steps": [
+											{
+												"value": 0,
+												"color": "green"
+											}
+										]
+									},
+									"color": {
+										"mode": "palette-classic-by-name"
+									},
+									"custom": {
+										"axisBorderShow": false,
+										"axisCenteredZero": false,
+										"axisColorMode": "text",
+										"axisLabel": "",
+										"axisPlacement": "auto",
+										"barAlignment": 0,
+										"barWidthFactor": 0.6,
+										"drawStyle": "line",
+										"fillOpacity": 10,
+										"gradientMode": "none",
+										"hideFrom": {
+											"legend": false,
+											"tooltip": false,
+											"viz": false
+										},
+										"insertNulls": false,
+										"lineInterpolation": "linear",
+										"lineWidth": 2,
+										"pointSize": 5,
+										"scaleDistribution": {
+											"type": "linear"
+										},
+										"showPoints": "never",
+										"showValues": false,
+										"spanNulls": false,
+										"stacking": {
+											"group": "A",
+											"mode": "none"
+										},
+										"thresholdsStyle": {
+											"mode": "off"
+										}
+									},
+									"noValue": "No data yet"
+								},
+								"overrides": [
+									{
+										"matcher": {
+											"id": "byRegexp",
+											"options": "^(?:(?:_value\\s+)?autopost_queue_oldestWaitSeconds(?:\\s*\\{[^}]*\\})?|_value\\s*\\{[^}]*\\b_field=\"autopost_queue_oldestWaitSeconds\"[^}]*\\})$"
+										},
+										"properties": [
+											{
+												"id": "displayName",
+												"value": "Oldest due post"
+											},
+											{
+												"id": "color",
+												"value": {
+													"mode": "fixed",
+													"fixedColor": "#F2495C"
+												}
+											}
+										]
+									},
+									{
+										"matcher": {
+											"id": "byRegexp",
+											"options": "^(?:(?:_value\\s+)?autopost_posts_averageDelaySeconds(?:\\s*\\{[^}]*\\})?|_value\\s*\\{[^}]*\\b_field=\"autopost_posts_averageDelaySeconds\"[^}]*\\})$"
+										},
+										"properties": [
+											{
+												"id": "displayName",
+												"value": "Average delay"
+											},
+											{
+												"id": "color",
+												"value": {
+													"mode": "fixed",
+													"fixedColor": "#5794F2"
+												}
+											}
+										]
+									}
+								]
+							}
+						}
+					}
+				}
+			},
+			"panel-812": {
+				"kind": "Panel",
+				"spec": {
+					"id": 812,
+					"title": "Videos rendered (observed increase)",
+					"description": "Rendered videos, video previews included. First samples are baselines; renders between the last scrape and a restart may be missing. Clipify is one logical instance.",
+					"links": [],
+					"data": {
+						"kind": "QueryGroup",
+						"spec": {
+							"queries": [
+								{
+									"kind": "PanelQuery",
+									"spec": {
+										"query": {
+											"kind": "DataQuery",
+											"group": "influxdb",
+											"version": "v0",
+											"datasource": {
+												"name": "efg3es37pgh6ob"
+											},
+											"spec": {
+												"query": "from(bucket: \"clipify_monitor\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"clipify_vm01\")\n  |> filter(fn: (r) => r._field == \"autopost_renders_succeeded\" or r._field == \"autopost_renders_failed\")\n  |> keep(columns: [\"_time\", \"_value\", \"_field\"])\n  |> group(columns: [\"_field\", \"_time\"])\n  |> max(column: \"_value\")\n  |> group(columns: [\"_field\"])\n  |> sort(columns: [\"_time\"])\n  |> increase()\n  |> aggregateWindow(every: v.windowPeriod, fn: last, createEmpty: false)"
+											}
+										},
+										"refId": "A",
+										"hidden": false
+									}
+								}
+							],
+							"transformations": [],
+							"queryOptions": {}
+						}
+					},
+					"vizConfig": {
+						"kind": "VizConfig",
+						"group": "timeseries",
+						"version": "13.2.0-31775358088",
+						"spec": {
+							"options": {
+								"annotations": {
+									"clustering": -1,
+									"multiLane": false
+								},
+								"legend": {
+									"calcs": ["lastNotNull"],
+									"displayMode": "list",
+									"placement": "bottom",
+									"showLegend": true
+								},
+								"tooltip": {
+									"hideZeros": false,
+									"mode": "multi",
+									"sort": "none"
+								}
+							},
+							"fieldConfig": {
+								"defaults": {
+									"unit": "short",
+									"decimals": 0,
+									"thresholds": {
+										"mode": "absolute",
+										"steps": [
+											{
+												"value": 0,
+												"color": "green"
+											}
+										]
+									},
+									"color": {
+										"mode": "palette-classic-by-name"
+									},
+									"custom": {
+										"axisBorderShow": false,
+										"axisCenteredZero": false,
+										"axisColorMode": "text",
+										"axisLabel": "",
+										"axisPlacement": "auto",
+										"barAlignment": 0,
+										"barWidthFactor": 0.6,
+										"drawStyle": "line",
+										"fillOpacity": 10,
+										"gradientMode": "none",
+										"hideFrom": {
+											"legend": false,
+											"tooltip": false,
+											"viz": false
+										},
+										"insertNulls": false,
+										"lineInterpolation": "linear",
+										"lineWidth": 2,
+										"pointSize": 5,
+										"scaleDistribution": {
+											"type": "linear"
+										},
+										"showPoints": "never",
+										"showValues": false,
+										"spanNulls": false,
+										"stacking": {
+											"group": "A",
+											"mode": "none"
+										},
+										"thresholdsStyle": {
+											"mode": "off"
+										}
+									},
+									"noValue": "No data yet"
+								},
+								"overrides": [
+									{
+										"matcher": {
+											"id": "byRegexp",
+											"options": "^(?:(?:_value\\s+)?autopost_renders_succeeded(?:\\s*\\{[^}]*\\})?|_value\\s*\\{[^}]*\\b_field=\"autopost_renders_succeeded\"[^}]*\\})$"
+										},
+										"properties": [
+											{
+												"id": "displayName",
+												"value": "Rendered"
+											},
+											{
+												"id": "color",
+												"value": {
+													"mode": "fixed",
+													"fixedColor": "#73BF69"
+												}
+											}
+										]
+									},
+									{
+										"matcher": {
+											"id": "byRegexp",
+											"options": "^(?:(?:_value\\s+)?autopost_renders_failed(?:\\s*\\{[^}]*\\})?|_value\\s*\\{[^}]*\\b_field=\"autopost_renders_failed\"[^}]*\\})$"
+										},
+										"properties": [
+											{
+												"id": "displayName",
+												"value": "Failed"
+											},
+											{
+												"id": "color",
+												"value": {
+													"mode": "fixed",
+													"fixedColor": "#F2495C"
+												}
+											}
+										]
+									}
+								]
+							}
+						}
+					}
+				}
+			},
+			"panel-813": {
+				"kind": "Panel",
+				"spec": {
+					"id": 813,
+					"title": "Render time and running renders",
+					"description": "Values of the latest sampled instance since its last start.",
+					"links": [],
+					"data": {
+						"kind": "QueryGroup",
+						"spec": {
+							"queries": [
+								{
+									"kind": "PanelQuery",
+									"spec": {
+										"query": {
+											"kind": "DataQuery",
+											"group": "influxdb",
+											"version": "v0",
+											"datasource": {
+												"name": "efg3es37pgh6ob"
+											},
+											"spec": {
+												"query": "from(bucket: \"clipify_monitor\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"clipify_vm01\")\n  |> filter(fn: (r) => r._field == \"autopost_renders_averageSeconds\" or r._field == \"autopost_renders_lastSeconds\" or r._field == \"autopost_renders_longestSeconds\" or r._field == \"autopost_renders_active\")\n  |> keep(columns: [\"_time\", \"_value\", \"_field\"])\n  |> group(columns: [\"_field\"])\n  |> sort(columns: [\"_time\"])\n  |> aggregateWindow(every: v.windowPeriod, fn: last, createEmpty: false)"
+											}
+										},
+										"refId": "A",
+										"hidden": false
+									}
+								}
+							],
+							"transformations": [],
+							"queryOptions": {}
+						}
+					},
+					"vizConfig": {
+						"kind": "VizConfig",
+						"group": "timeseries",
+						"version": "13.2.0-31775358088",
+						"spec": {
+							"options": {
+								"annotations": {
+									"clustering": -1,
+									"multiLane": false
+								},
+								"legend": {
+									"calcs": ["lastNotNull"],
+									"displayMode": "list",
+									"placement": "bottom",
+									"showLegend": true
+								},
+								"tooltip": {
+									"hideZeros": false,
+									"mode": "multi",
+									"sort": "none"
+								}
+							},
+							"fieldConfig": {
+								"defaults": {
+									"unit": "short",
+									"decimals": 1,
+									"thresholds": {
+										"mode": "absolute",
+										"steps": [
+											{
+												"value": 0,
+												"color": "green"
+											}
+										]
+									},
+									"color": {
+										"mode": "palette-classic-by-name"
+									},
+									"custom": {
+										"axisBorderShow": false,
+										"axisCenteredZero": false,
+										"axisColorMode": "text",
+										"axisLabel": "",
+										"axisPlacement": "auto",
+										"barAlignment": 0,
+										"barWidthFactor": 0.6,
+										"drawStyle": "line",
+										"fillOpacity": 10,
+										"gradientMode": "none",
+										"hideFrom": {
+											"legend": false,
+											"tooltip": false,
+											"viz": false
+										},
+										"insertNulls": false,
+										"lineInterpolation": "linear",
+										"lineWidth": 2,
+										"pointSize": 5,
+										"scaleDistribution": {
+											"type": "linear"
+										},
+										"showPoints": "never",
+										"showValues": false,
+										"spanNulls": false,
+										"stacking": {
+											"group": "A",
+											"mode": "none"
+										},
+										"thresholdsStyle": {
+											"mode": "off"
+										}
+									},
+									"noValue": "No data yet"
+								},
+								"overrides": [
+									{
+										"matcher": {
+											"id": "byRegexp",
+											"options": "^(?:(?:_value\\s+)?autopost_renders_averageSeconds(?:\\s*\\{[^}]*\\})?|_value\\s*\\{[^}]*\\b_field=\"autopost_renders_averageSeconds\"[^}]*\\})$"
+										},
+										"properties": [
+											{
+												"id": "displayName",
+												"value": "Average seconds"
+											},
+											{
+												"id": "color",
+												"value": {
+													"mode": "fixed",
+													"fixedColor": "#5794F2"
+												}
+											}
+										]
+									},
+									{
+										"matcher": {
+											"id": "byRegexp",
+											"options": "^(?:(?:_value\\s+)?autopost_renders_lastSeconds(?:\\s*\\{[^}]*\\})?|_value\\s*\\{[^}]*\\b_field=\"autopost_renders_lastSeconds\"[^}]*\\})$"
+										},
+										"properties": [
+											{
+												"id": "displayName",
+												"value": "Last seconds"
+											},
+											{
+												"id": "color",
+												"value": {
+													"mode": "fixed",
+													"fixedColor": "#B877D9"
+												}
+											}
+										]
+									},
+									{
+										"matcher": {
+											"id": "byRegexp",
+											"options": "^(?:(?:_value\\s+)?autopost_renders_longestSeconds(?:\\s*\\{[^}]*\\})?|_value\\s*\\{[^}]*\\b_field=\"autopost_renders_longestSeconds\"[^}]*\\})$"
+										},
+										"properties": [
+											{
+												"id": "displayName",
+												"value": "Longest seconds"
+											},
+											{
+												"id": "color",
+												"value": {
+													"mode": "fixed",
+													"fixedColor": "#FF9830"
+												}
+											}
+										]
+									},
+									{
+										"matcher": {
+											"id": "byRegexp",
+											"options": "^(?:(?:_value\\s+)?autopost_renders_active(?:\\s*\\{[^}]*\\})?|_value\\s*\\{[^}]*\\b_field=\"autopost_renders_active\"[^}]*\\})$"
+										},
+										"properties": [
+											{
+												"id": "displayName",
+												"value": "Running now"
+											},
+											{
+												"id": "color",
+												"value": {
+													"mode": "fixed",
+													"fixedColor": "#73BF69"
+												}
+											}
+										]
+									}
+								]
+							}
+						}
+					}
+				}
+			},
+			"panel-814": {
+				"kind": "Panel",
+				"spec": {
+					"id": 814,
+					"title": "Posted in 24 hours by platform",
+					"description": "Database-wide gauges, never summed across replicas.",
+					"links": [],
+					"data": {
+						"kind": "QueryGroup",
+						"spec": {
+							"queries": [
+								{
+									"kind": "PanelQuery",
+									"spec": {
+										"query": {
+											"kind": "DataQuery",
+											"group": "influxdb",
+											"version": "v0",
+											"datasource": {
+												"name": "efg3es37pgh6ob"
+											},
+											"spec": {
+												"query": "from(bucket: \"clipify_monitor\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"clipify_vm01\")\n  |> filter(fn: (r) => r._field == \"autopost_byProvider_discord_posted24h\" or r._field == \"autopost_byProvider_youtube_posted24h\" or r._field == \"autopost_byProvider_tiktok_posted24h\" or r._field == \"autopost_byProvider_instagram_posted24h\")\n  |> keep(columns: [\"_time\", \"_value\", \"_field\"])\n  |> group(columns: [\"_field\"])\n  |> sort(columns: [\"_time\"])\n  |> aggregateWindow(every: v.windowPeriod, fn: last, createEmpty: false)"
+											}
+										},
+										"refId": "A",
+										"hidden": false
+									}
+								}
+							],
+							"transformations": [],
+							"queryOptions": {}
+						}
+					},
+					"vizConfig": {
+						"kind": "VizConfig",
+						"group": "timeseries",
+						"version": "13.2.0-31775358088",
+						"spec": {
+							"options": {
+								"annotations": {
+									"clustering": -1,
+									"multiLane": false
+								},
+								"legend": {
+									"calcs": ["lastNotNull"],
+									"displayMode": "list",
+									"placement": "bottom",
+									"showLegend": true
+								},
+								"tooltip": {
+									"hideZeros": false,
+									"mode": "multi",
+									"sort": "none"
+								}
+							},
+							"fieldConfig": {
+								"defaults": {
+									"unit": "short",
+									"decimals": 0,
+									"thresholds": {
+										"mode": "absolute",
+										"steps": [
+											{
+												"value": 0,
+												"color": "green"
+											}
+										]
+									},
+									"color": {
+										"mode": "palette-classic-by-name"
+									},
+									"custom": {
+										"axisBorderShow": false,
+										"axisCenteredZero": false,
+										"axisColorMode": "text",
+										"axisLabel": "",
+										"axisPlacement": "auto",
+										"barAlignment": 0,
+										"barWidthFactor": 0.6,
+										"drawStyle": "line",
+										"fillOpacity": 10,
+										"gradientMode": "none",
+										"hideFrom": {
+											"legend": false,
+											"tooltip": false,
+											"viz": false
+										},
+										"insertNulls": false,
+										"lineInterpolation": "linear",
+										"lineWidth": 2,
+										"pointSize": 5,
+										"scaleDistribution": {
+											"type": "linear"
+										},
+										"showPoints": "never",
+										"showValues": false,
+										"spanNulls": false,
+										"stacking": {
+											"group": "A",
+											"mode": "none"
+										},
+										"thresholdsStyle": {
+											"mode": "off"
+										}
+									},
+									"noValue": "No data yet"
+								},
+								"overrides": [
+									{
+										"matcher": {
+											"id": "byRegexp",
+											"options": "^(?:(?:_value\\s+)?autopost_byProvider_discord_posted24h(?:\\s*\\{[^}]*\\})?|_value\\s*\\{[^}]*\\b_field=\"autopost_byProvider_discord_posted24h\"[^}]*\\})$"
+										},
+										"properties": [
+											{
+												"id": "displayName",
+												"value": "Discord"
+											},
+											{
+												"id": "color",
+												"value": {
+													"mode": "fixed",
+													"fixedColor": "#B877D9"
+												}
+											}
+										]
+									},
+									{
+										"matcher": {
+											"id": "byRegexp",
+											"options": "^(?:(?:_value\\s+)?autopost_byProvider_youtube_posted24h(?:\\s*\\{[^}]*\\})?|_value\\s*\\{[^}]*\\b_field=\"autopost_byProvider_youtube_posted24h\"[^}]*\\})$"
+										},
+										"properties": [
+											{
+												"id": "displayName",
+												"value": "YouTube"
+											},
+											{
+												"id": "color",
+												"value": {
+													"mode": "fixed",
+													"fixedColor": "#F2495C"
+												}
+											}
+										]
+									},
+									{
+										"matcher": {
+											"id": "byRegexp",
+											"options": "^(?:(?:_value\\s+)?autopost_byProvider_tiktok_posted24h(?:\\s*\\{[^}]*\\})?|_value\\s*\\{[^}]*\\b_field=\"autopost_byProvider_tiktok_posted24h\"[^}]*\\})$"
+										},
+										"properties": [
+											{
+												"id": "displayName",
+												"value": "TikTok"
+											},
+											{
+												"id": "color",
+												"value": {
+													"mode": "fixed",
+													"fixedColor": "#5794F2"
+												}
+											}
+										]
+									},
+									{
+										"matcher": {
+											"id": "byRegexp",
+											"options": "^(?:(?:_value\\s+)?autopost_byProvider_instagram_posted24h(?:\\s*\\{[^}]*\\})?|_value\\s*\\{[^}]*\\b_field=\"autopost_byProvider_instagram_posted24h\"[^}]*\\})$"
+										},
+										"properties": [
+											{
+												"id": "displayName",
+												"value": "Instagram"
+											},
+											{
+												"id": "color",
+												"value": {
+													"mode": "fixed",
+													"fixedColor": "#FF9830"
+												}
+											}
+										]
+									}
+								]
+							}
+						}
+					}
+				}
+			},
+			"panel-815": {
+				"kind": "Panel",
+				"spec": {
+					"id": 815,
+					"title": "Failure reasons in 24 hours",
+					"description": "Failed posts by error code. A reason disappears once it has not occurred for 24 hours. Database-wide gauges, never summed across replicas.",
+					"links": [],
+					"data": {
+						"kind": "QueryGroup",
+						"spec": {
+							"queries": [
+								{
+									"kind": "PanelQuery",
+									"spec": {
+										"query": {
+											"kind": "DataQuery",
+											"group": "influxdb",
+											"version": "v0",
+											"datasource": {
+												"name": "efg3es37pgh6ob"
+											},
+											"spec": {
+												"query": "import \"strings\"\nfrom(bucket: \"clipify_monitor\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"clipify_vm01\")\n  |> filter(fn: (r) => r._field =~ /^autopost_failureReasons24h_/)\n  |> keep(columns: [\"_time\", \"_value\", \"_field\"])\n  |> group(columns: [\"_field\"])\n  |> sort(columns: [\"_time\"])\n  |> aggregateWindow(every: v.windowPeriod, fn: last, createEmpty: false)\n  |> map(fn: (r) => ({r with _field: strings.replaceAll(v: strings.trimPrefix(v: r._field, prefix: \"autopost_failureReasons24h_\"), t: \"_\", u: \" \")}))"
+											}
+										},
+										"refId": "A",
+										"hidden": false
+									}
+								}
+							],
+							"transformations": [],
+							"queryOptions": {}
+						}
+					},
+					"vizConfig": {
+						"kind": "VizConfig",
+						"group": "timeseries",
+						"version": "13.2.0-31775358088",
+						"spec": {
+							"options": {
+								"annotations": {
+									"clustering": -1,
+									"multiLane": false
+								},
+								"legend": {
+									"calcs": ["lastNotNull"],
+									"displayMode": "list",
+									"placement": "bottom",
+									"showLegend": true
+								},
+								"tooltip": {
+									"hideZeros": false,
+									"mode": "multi",
+									"sort": "none"
+								}
+							},
+							"fieldConfig": {
+								"defaults": {
+									"unit": "short",
+									"decimals": 0,
+									"thresholds": {
+										"mode": "absolute",
+										"steps": [
+											{
+												"value": 0,
+												"color": "green"
+											}
+										]
+									},
+									"color": {
+										"mode": "palette-classic-by-name"
+									},
+									"custom": {
+										"axisBorderShow": false,
+										"axisCenteredZero": false,
+										"axisColorMode": "text",
+										"axisLabel": "",
+										"axisPlacement": "auto",
+										"barAlignment": 0,
+										"barWidthFactor": 0.6,
+										"drawStyle": "line",
+										"fillOpacity": 10,
+										"gradientMode": "none",
+										"hideFrom": {
+											"legend": false,
+											"tooltip": false,
+											"viz": false
+										},
+										"insertNulls": false,
+										"lineInterpolation": "linear",
+										"lineWidth": 2,
+										"pointSize": 5,
+										"scaleDistribution": {
+											"type": "linear"
+										},
+										"showPoints": "never",
+										"showValues": false,
+										"spanNulls": false,
+										"stacking": {
+											"group": "A",
+											"mode": "none"
+										},
+										"thresholdsStyle": {
+											"mode": "off"
+										}
+									},
+									"noValue": "No data yet",
+									"displayName": "${__field.labels._field}"
+								},
+								"overrides": []
+							}
+						}
+					}
+				}
 			}
 		},
 		"layout": {
@@ -14449,6 +16249,166 @@
 												"element": {
 													"kind": "ElementReference",
 													"name": "panel-707"
+												}
+											}
+										}
+									]
+								}
+							}
+						}
+					},
+					{
+						"kind": "RowsLayoutRow",
+						"spec": {
+							"title": "Automations",
+							"collapse": false,
+							"layout": {
+								"kind": "AutoGridLayout",
+								"spec": {
+									"maxColumnCount": 4,
+									"columnWidthMode": "narrow",
+									"rowHeightMode": "short",
+									"items": [
+										{
+											"kind": "AutoGridLayoutItem",
+											"spec": {
+												"element": {
+													"kind": "ElementReference",
+													"name": "panel-800"
+												}
+											}
+										},
+										{
+											"kind": "AutoGridLayoutItem",
+											"spec": {
+												"element": {
+													"kind": "ElementReference",
+													"name": "panel-801"
+												}
+											}
+										},
+										{
+											"kind": "AutoGridLayoutItem",
+											"spec": {
+												"element": {
+													"kind": "ElementReference",
+													"name": "panel-802"
+												}
+											}
+										},
+										{
+											"kind": "AutoGridLayoutItem",
+											"spec": {
+												"element": {
+													"kind": "ElementReference",
+													"name": "panel-803"
+												}
+											}
+										},
+										{
+											"kind": "AutoGridLayoutItem",
+											"spec": {
+												"element": {
+													"kind": "ElementReference",
+													"name": "panel-804"
+												}
+											}
+										},
+										{
+											"kind": "AutoGridLayoutItem",
+											"spec": {
+												"element": {
+													"kind": "ElementReference",
+													"name": "panel-805"
+												}
+											}
+										},
+										{
+											"kind": "AutoGridLayoutItem",
+											"spec": {
+												"element": {
+													"kind": "ElementReference",
+													"name": "panel-806"
+												}
+											}
+										},
+										{
+											"kind": "AutoGridLayoutItem",
+											"spec": {
+												"element": {
+													"kind": "ElementReference",
+													"name": "panel-807"
+												}
+											}
+										}
+									]
+								}
+							}
+						}
+					},
+					{
+						"kind": "RowsLayoutRow",
+						"spec": {
+							"title": "Automation history",
+							"collapse": false,
+							"layout": {
+								"kind": "AutoGridLayout",
+								"spec": {
+									"maxColumnCount": 2,
+									"columnWidthMode": "standard",
+									"rowHeightMode": "standard",
+									"items": [
+										{
+											"kind": "AutoGridLayoutItem",
+											"spec": {
+												"element": {
+													"kind": "ElementReference",
+													"name": "panel-810"
+												}
+											}
+										},
+										{
+											"kind": "AutoGridLayoutItem",
+											"spec": {
+												"element": {
+													"kind": "ElementReference",
+													"name": "panel-811"
+												}
+											}
+										},
+										{
+											"kind": "AutoGridLayoutItem",
+											"spec": {
+												"element": {
+													"kind": "ElementReference",
+													"name": "panel-812"
+												}
+											}
+										},
+										{
+											"kind": "AutoGridLayoutItem",
+											"spec": {
+												"element": {
+													"kind": "ElementReference",
+													"name": "panel-813"
+												}
+											}
+										},
+										{
+											"kind": "AutoGridLayoutItem",
+											"spec": {
+												"element": {
+													"kind": "ElementReference",
+													"name": "panel-814"
+												}
+											}
+										},
+										{
+											"kind": "AutoGridLayoutItem",
+											"spec": {
+												"element": {
+													"kind": "ElementReference",
+													"name": "panel-815"
 												}
 											}
 										}

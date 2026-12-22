@@ -361,7 +361,7 @@ test("expected missing grants complete as a recoverable connection failure; unex
 // The sign-in decisions run against a real database in twitch-email-verification and team-member-twitch.
 test("Twitch never hands Better Auth an address to match logins by", async () => {
 	expect(await options.socialProviders.twitch.mapProfileToUser({ sub: "42", email: "person@example.invalid", email_verified: true })).toEqual({ email: "twitch-42@unconfirmed.invalid", emailVerified: false });
-	expect(options.account.accountLinking).toMatchObject({ disableImplicitLinking: true, trustedProviders: ["twitch"] });
+	expect(options.account.accountLinking).toMatchObject({ disableImplicitLinking: true, trustedProviders: ["twitch", "discord", "tiktok", "instagram"] });
 });
 test("ordinary login without a saved streaming grant keeps normal credential updates", async () => {
 	await options.user.validateUserInfo({ user: { id: "actor", emailVerified: true }, source: { action: "create-user", method: "oauth", oauth: { providerId: "twitch", profile: { sub: "42" } } } });

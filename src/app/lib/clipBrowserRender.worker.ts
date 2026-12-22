@@ -1,7 +1,7 @@
 import { Input, BufferSource, MP4, Output, Mp4OutputFormat, StreamTarget, Conversion, Quality } from "mediabunny";
 import { compositionDimensions, compositionRectPixels } from "./clipComposition";
 import { CLIPIFY_WATERMARK, clipifyWatermarkPosition, clipifyWatermarkPositions } from "./overlayMetadata";
-import { encodeForPreset, type ExportEncoding } from "./clipExportPreset";
+import { encodeForPreset, exportFrameRate, type ExportEncoding, type ExportFrameRate } from "./clipExportPreset";
 import type { BrowserOutput } from "./clipBrowserExport";
 const port = self as unknown as Pick<Worker, "postMessage" | "onmessage">;
 const LIMIT = 32 * 1024 * 1024;
@@ -45,7 +45,26 @@ async function probe() {
 	return performance.now() - started > 2000 ? "slow" : "supported";
 }
 async function render(bytes: ArrayBuffer, recipe: BrowserOutput) {
-	if (!recipe.preset) return renderOnce(bytes, recipe);
+	const frameRate = recipe.maxFrameRate === 60 ? await sourceFrameRate(bytes) : 30;
+	if (frameRate === 30) return renderAt(bytes, recipe, 30);
+	try {
+		return await renderAt(bytes, recipe, 60);
+	} catch {
+		// Not every device encodes 60 fps, and a long clip may only fit with fewer frames.
+		return renderAt(bytes, recipe, 30);
+	}
+}
+async function sourceFrameRate(bytes: ArrayBuffer) {
+	const input = new Input({ source: new BufferSource(bytes), formats: [MP4] });
+	try {
+		const video = await input.getPrimaryVideoTrack();
+		return exportFrameRate(video ? (await video.computePacketStats()).averagePacketRate : 30, 60);
+	} finally {
+		input.dispose();
+	}
+}
+async function renderAt(bytes: ArrayBuffer, recipe: BrowserOutput, frameRate: ExportFrameRate) {
+	if (!recipe.preset) return renderOnce(bytes, recipe, frameRate);
 	const input = new Input({ source: new BufferSource(bytes), formats: [MP4] });
 	let duration: number,
 		audioBitrate = 0;
@@ -60,7 +79,7 @@ async function render(bytes: ArrayBuffer, recipe: BrowserOutput) {
 		input.dispose();
 	}
 	// Copy compatible AAC instead of requiring an AAC encoder on the user's OS.
-	const result = await encodeForPreset(recipe.preset, duration, new AbortController().signal, async (encoding) => new Uint8Array(await renderOnce(bytes, recipe, encoding)), audioBitrate);
+	const result = await encodeForPreset(recipe.preset, duration, new AbortController().signal, async (encoding) => new Uint8Array(await renderOnce(bytes, recipe, frameRate, encoding)), audioBitrate, frameRate);
 	return result.buffer;
 }
 async function outputDimensions(input: Input, layout: BrowserOutput["layout"]) {
@@ -68,7 +87,7 @@ async function outputDimensions(input: Input, layout: BrowserOutput["layout"]) {
 	if (!video) throw new Error("browser_unsupported");
 	return layout ? compositionDimensions(layout.format) : { width: await video.getDisplayWidth(), height: await video.getDisplayHeight() };
 }
-async function renderOnce(bytes: ArrayBuffer, recipe: BrowserOutput, encoding?: ExportEncoding) {
+async function renderOnce(bytes: ArrayBuffer, recipe: BrowserOutput, frameRate: ExportFrameRate, encoding?: ExportEncoding) {
 	const layout = recipe.layout;
 	const images = new Map<string, ImageBitmap>();
 	const input = new Input({ source: new BufferSource(bytes), formats: [MP4] });
@@ -106,8 +125,8 @@ async function renderOnce(bytes: ArrayBuffer, recipe: BrowserOutput, encoding?: 
 
 			video: {
 				codec: "avc",
-				quality: new Quality({ bitrate: encoding?.videoBitrate ?? 4000000 }),
-				frameRate: 30,
+				quality: new Quality({ bitrate: encoding?.videoBitrate ?? (frameRate === 60 ? 6000000 : 4000000) }),
+				frameRate,
 				forceTranscode: true,
 				processedWidth: width,
 				processedHeight: height,

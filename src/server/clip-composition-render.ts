@@ -40,6 +40,6 @@ export async function compositionAssets(layout: ClipComposition, clip: Parameter
 	}
 	return assets;
 }
-export async function compositionFilterGraph(layout: ClipComposition, clip: Parameters<typeof clipLayerText>[1], signal: AbortSignal, avatar?: string, brand?: CreatorBrand) {
-	return compositionGraph(layout, await compositionAssets(layout, clip, signal, avatar, brand));
+export async function compositionFilterGraph(layout: ClipComposition, clip: Parameters<typeof clipLayerText>[1], signal: AbortSignal, avatar?: string, brand?: CreatorBrand, frameRate?: number) {
+	return compositionGraph(layout, await compositionAssets(layout, clip, signal, avatar, brand), frameRate);
 }

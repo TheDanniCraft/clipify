@@ -9,14 +9,14 @@ it("renders playable full and stacked portrait MP4s with audio and literal hosti
 	const dir = await mkdtemp(join(tmpdir(), "clipify-render-test-"));
 	try {
 		const input = join(dir, "source.mp4");
-		execFileSync("ffmpeg", ["-v", "error", "-f", "lavfi", "-i", "testsrc2=size=640x360:rate=15", "-f", "lavfi", "-i", "sine=frequency=440", "-t", "0.3", "-c:v", "libx264", "-threads", "1", "-pix_fmt", "yuv420p", "-c:a", "aac", "-y", input]);
+		execFileSync("ffmpeg", ["-v", "error", "-f", "lavfi", "-i", "testsrc2=size=640x360:rate=15,setsar=1", "-f", "lavfi", "-i", "sine=frequency=440", "-t", "0.3", "-c:v", "libx264", "-threads", "1", "-pix_fmt", "yuv420p", "-c:a", "aac", "-y", input]);
 		const bytes = new Uint8Array(await readFile(input));
 		for (const mode of ["full", "stacked"] as const) {
 			const rendered = await renderClipLayout(bytes, { ...defaultClipLayout, mode, textLayers: [{ field: "title", x: 5, y: 85, size: 24 }] }, { title: "hello: %{shell}; [x]'世界" }, AbortSignal.timeout(15000));
 			const file = join(dir, `${mode}.mp4`);
 			await writeFile(file, rendered);
 			const result = JSON.parse(execFileSync("ffprobe", ["-v", "quiet", "-show_streams", "-of", "json", file], { encoding: "utf8" }));
-			expect(result.streams.find((s: { codec_type: string }) => s.codec_type === "video")).toMatchObject({ width: 720, height: 1280 });
+			expect(result.streams.find((s: { codec_type: string }) => s.codec_type === "video")).toMatchObject({ width: 720, height: 1280, sample_aspect_ratio: "1:1" });
 			expect(result.streams.some((s: { codec_type: string }) => s.codec_type === "audio")).toBe(true);
 			const timing = result.streams.find((s: { codec_type: string }) => s.codec_type === "video");
 			expect(Number(timing.start_time)).toBeLessThan(1 / 30);
@@ -464,3 +464,44 @@ it("encodes a size preset from real media duration and returns a complete bounde
 		await rm(dir, { recursive: true, force: true });
 	}
 }, 45000);
+
+it("opens on the first picture when the video starts late, and ends a layout without a video", async () => {
+	const { createClipComposition } = await import("@lib/clipComposition");
+	const dir = await mkdtemp(join(tmpdir(), "clipify-late-video-"));
+	try {
+		const source = join(dir, "source.mp4"),
+			target = join(dir, "output.mp4");
+		execFileSync("ffmpeg", ["-v", "error", "-itsoffset", "0.2", "-f", "lavfi", "-i", "color=c=white:s=320x180:r=60", "-f", "lavfi", "-i", "sine=frequency=440", "-t", "1", "-c:v", "libx264", "-threads", "1", "-pix_fmt", "yuv420p", "-c:a", "aac", "-y", source]);
+		const bytes = new Uint8Array(await readFile(source));
+		await writeFile(target, await renderClipLayout(bytes, createClipComposition("desktop"), { title: "Late" }, AbortSignal.timeout(15000)));
+		const first = execFileSync("ffmpeg", ["-v", "error", "-i", target, "-frames:v", "1", "-vf", "scale=1:1", "-f", "rawvideo", "-pix_fmt", "gray", "pipe:1"]);
+		expect(first[0]).toBeGreaterThan(200);
+		const textOnly = { version: 2 as const, format: "desktop" as const, layers: [{ id: "title", kind: "title" as const, label: "Title", fontSize: 24, frame: { x: 0.1, y: 0.1, w: 0.5, h: 0.2 } }] };
+		await expect(renderClipLayout(bytes, textOnly, { title: "Text" }, AbortSignal.timeout(15000))).resolves.toBeInstanceOf(Uint8Array);
+	} finally {
+		await rm(dir, { recursive: true, force: true });
+	}
+}, 40000);
+
+it("renders 60 fps only where it is allowed and the clip has it", async () => {
+	const { createClipComposition } = await import("@lib/clipComposition");
+	const dir = await mkdtemp(join(tmpdir(), "clipify-frame-rate-"));
+	const spawn = jest.spyOn((await import("node:child_process")).default, "spawn");
+	try {
+		const rates: Record<string, string> = {};
+		for (const source of [30, 60]) {
+			const file = join(dir, `source-${source}.mp4`);
+			execFileSync("ffmpeg", ["-v", "error", "-f", "lavfi", "-i", `testsrc2=size=320x180:rate=${source}`, "-t", "1", "-c:v", "libx264", "-threads", "1", "-pix_fmt", "yuv420p", "-y", file]);
+			const bytes = new Uint8Array(await readFile(file));
+			for (const [name, context] of Object.entries({ free: { preset: { id: "discord" as const } }, pro: { preset: { id: "discord" as const }, maxFrameRate: 60 as const }, plain: { maxFrameRate: 60 as const } })) {
+				const target = join(dir, `${name}-${source}.mp4`);
+				await writeFile(target, await renderClipLayout(bytes, createClipComposition("desktop"), { title: "Rate" }, AbortSignal.timeout(15000), context));
+				rates[`${name} ${source}`] = execFileSync("ffprobe", ["-v", "error", "-count_frames", "-select_streams", "v", "-show_entries", "stream=avg_frame_rate,nb_read_frames", "-of", "csv=p=0", target], { encoding: "utf8" }).trim();
+			}
+		}
+		expect(rates).toEqual({ "free 30": "30/1,30", "pro 30": "30/1,30", "plain 30": "30/1,30", "free 60": "30/1,30", "pro 60": "60/1,60", "plain 60": "60/1,60" });
+	} finally {
+		spawn.mockRestore();
+		await rm(dir, { recursive: true, force: true });
+	}
+}, 60000);

@@ -124,7 +124,7 @@ it("reports an unavailable browser encoder as recoverable through explicit serve
 });
 it("encodes Original framing when an output preset is selected", async () => {
 	const plan = createClipExportPlan("creator", ["A"], [{ key: "original", label: "Original" }], { id: "custom", maxSizeMB: 10 })[0];
-	const output = { key: "original", label: "Original", layout: null, assets: {}, watermark: null, preset: { id: "custom", maxSizeMB: 10 } };
+	const output = { key: "original", label: "Original", layout: null, assets: {}, watermark: null, maxFrameRate: 60, preset: { id: "custom", maxSizeMB: 10 } };
 	jest
 		.spyOn(globalThis, "fetch")
 		.mockResolvedValueOnce(Response.json({ ok: true, clips: [{ id: "A", title: "Original", sourceToken: "ticket", outputs: [output] }] }))

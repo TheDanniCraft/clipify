@@ -29,8 +29,7 @@ for (const width of [390, 1440])
 		const sidebar = page.locator(width === 390 ? '[data-slot="sidebar-mobile"]' : '[data-slot="sidebar"]');
 		const automation = sidebar.getByText("Automations", { exact: true });
 		await expect(automation).toBeVisible();
-		await expect(automation.locator('xpath=ancestor::*[@aria-disabled="true"]').first()).toBeVisible();
-		await expect(sidebar.getByText("Coming soon", { exact: true })).toBeVisible();
+		await expect(automation.locator('xpath=ancestor::*[@aria-disabled="true"]')).toHaveCount(0);
 		await sidebar.getByRole("row", { name: "Clip Gallery", exact: true }).click();
 		await expect(page).toHaveURL(/tool=gallery/);
 		await expect(page.getByRole("heading", { name: "Configure Clip Gallery", exact: true })).toBeVisible();

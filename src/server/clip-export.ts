@@ -12,7 +12,7 @@ import { compositionSchema, convertLegacyClipLayout, type ClipComposition } from
 import { templateCompositions } from "@lib/clipLayoutTemplate";
 import { clipExportPlanSchema } from "@lib/clipExportPlan";
 import { listClipLayouts } from "@actions/clipLayoutLibrary";
-import type { ExportPreset } from "@lib/clipExportPreset";
+import { maxExportFrameRate, type ExportPreset } from "@lib/clipExportPreset";
 import { renderClipLayout } from "./clip-layout-render";
 import { z } from "zod";
 import { readBoundedResponse, clipExportFilename, clipExportFailureCode, isRetryableClipExportFailure } from "@lib/clipExport";
@@ -71,7 +71,7 @@ export type ExportSummary = { included: number[]; skipped: { index: number; code
 type ArchiveResult = { ok: true; bytes: Uint8Array; summary: ExportSummary; filename?: string } | { ok: false; code: string; status: number; retryAt?: string; failures?: ExportSummary["skipped"] };
 const failure = (code: string, status: number, retryAt?: string): Extract<ArchiveResult, { ok: false }> => ({ ok: false, code, status, ...(retryAt ? { retryAt } : {}) });
 
-async function downloadMedia(url: string, signal: AbortSignal) {
+export async function downloadMedia(url: string, signal: AbortSignal) {
 	for (let redirects = 0; redirects <= 3; redirects++) {
 		if (!isTrustedClipMediaUrl(url)) throw new Error("download_unavailable");
 		const response = await fetch(url, { signal, redirect: "manual" });
@@ -238,7 +238,7 @@ async function downloadExportClip(index: number, url: string, creatorId: string,
 		if (layout) {
 			progress?.({ index, stage: "rendering" });
 			const [{ brand }, entitlement] = await Promise.all([readCreatorBrand(creatorId), resolveUserEntitlements(permission.creator)]);
-			bytes = await renderClipLayout(bytes, layout, publicClip(clip), signal, { preset, avatar: permission.creator?.avatar, brand: brand ?? undefined, watermark: !entitlement.proAccess || (layout.version === 2 ? (layout.watermark ?? true) : true) });
+			bytes = await renderClipLayout(bytes, layout, publicClip(clip), signal, { preset, maxFrameRate: maxExportFrameRate(entitlement.proAccess), avatar: permission.creator?.avatar, brand: brand ?? undefined, watermark: !entitlement.proAccess || (layout.version === 2 ? (layout.watermark ?? true) : true) });
 		}
 		return { index, bytes };
 	} catch (error) {
@@ -506,7 +506,7 @@ export async function prepareBrowserClipExport(input: unknown, signal: AbortSign
 		for (const file of plan.files.filter((file) => file.clipId === id)) {
 			const output = plan.outputs.find((output) => output.key === file.outputKey)!;
 			if (unavailable) {
-				outputs.push({ key: output.key, label: output.label, layout: null, assets: {}, watermark: null });
+				outputs.push({ key: output.key, label: output.label, layout: null, assets: {}, watermark: null, maxFrameRate: 30 });
 				continue;
 			}
 			const base = resolved.outputLayouts.get(output.key);
@@ -517,7 +517,7 @@ export async function prepareBrowserClipExport(input: unknown, signal: AbortSign
 			// Reserve space for public metadata/layouts before encoding repeated PNG payloads.
 			imageBytes += [...Object.values(assets), ...(watermark ? [mark] : [])].reduce((sum, bytes) => sum + Math.ceil(bytes.length / 3) * 4 + 32, 0);
 			if (imageBytes > 6 * 1024 * 1024) return failure("EXPORT_LIMIT", 413);
-			outputs.push({ preset: !layout && plan.preset?.id === "general" ? undefined : plan.preset, key: output.key, label: output.label, layout, assets: Object.fromEntries(Object.entries(assets).map(([key, value]) => [key, `data:image/png;base64,${value.toString("base64")}`])), watermark: watermark ? `data:image/png;base64,${mark.toString("base64")}` : null });
+			outputs.push({ preset: !layout && plan.preset?.id === "general" ? undefined : plan.preset, key: output.key, label: output.label, layout, assets: Object.fromEntries(Object.entries(assets).map(([key, value]) => [key, `data:image/png;base64,${value.toString("base64")}`])), watermark: watermark ? `data:image/png;base64,${mark.toString("base64")}` : null, maxFrameRate: maxExportFrameRate(entitlement.proAccess) });
 		}
 		clips.push({ ...clip, sourceToken: unavailable ? "" : signBrowserClipSource(creatorId, id), error: unavailable ? ("clip_unavailable" as const) : undefined, outputs });
 	}

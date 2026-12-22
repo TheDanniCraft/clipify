@@ -18,7 +18,7 @@ const nextConfigPromise = Promise.resolve(drizzle).then(
 		({
 			// E2E uses the full checkout with a custom server; standalone remains the deployment artifact.
 			output: process.env.E2E_TEST_MODE === "true" ? undefined : "standalone",
-			serverExternalPackages: ["@c15t/backend"],
+			serverExternalPackages: ["@c15t/backend", "discord.js"],
 			deploymentId,
 			experimental: { serverActions: { bodySizeLimit: "3mb" } },
 			distDir: process.env.E2E_TEST_MODE === "true" ? ".next-playwright" : ".next",
