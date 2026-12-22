@@ -1,0 +1,16 @@
+{
+	"name": "@clipify/worker",
+	"private": true,
+	"type": "module",
+	"scripts": {
+		"build": "esbuild packages/worker/src/index.ts --bundle --platform=node --target=node26 --format=esm --outfile=packages/worker/dist/worker.mjs --banner:js=\"import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);\""
+	},
+	"dependencies": {
+		"fflate": "^0.8.3",
+		"mediabunny": "^1.66.5",
+		"zod": "4.6.7"
+	},
+	"devDependencies": {
+		"esbuild": "0.28.2"
+	}
+}

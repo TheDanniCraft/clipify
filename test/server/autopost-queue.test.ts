@@ -82,6 +82,7 @@ test("reports the queue, results and render load for the health endpoint", () =>
 		automations: { total: 1, enabled: 1 },
 		queue: { waiting: 1, scheduled: 1, paused: 0, working: 1, stalled: 1, processing: 0, awaitingApproval: 1, oldestWaitSeconds: 10 },
 		posts: { posted24h: 1, failed24h: 1, postedTotal: 2, averageDelaySeconds: 60 },
+		workers: { connected: 0, capacity: 0, active: 0, succeeded: 0, failed: 0 },
 		renders: { started: 2, succeeded: 1, failed: 1, active: 0 },
 		byProvider: { discord: { places: 1, waiting: 1, awaitingApproval: 1, posted24h: 1, failed24h: 1, postedTotal: 2 }, youtube: place, tiktok: place, instagram: place },
 		failureReasons24h: { clip_unavailable: 1 },

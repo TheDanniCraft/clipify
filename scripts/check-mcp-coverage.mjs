@@ -23,6 +23,8 @@ export function readMcpSourceManifest() {
 		"src/app/lib/clipBroadcast.ts",
 		"src/server/clip-export.ts",
 		"src/server/clip-layout-render.ts",
+		"src/server/clip-ffmpeg.ts",
+		"src/server/clip-media.ts",
 		"src/app/lib/clipLayout.ts",
 		"src/app/lib/clipComposition.ts",
 		"src/app/lib/clipLayoutTemplate.ts",

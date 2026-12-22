@@ -2,6 +2,7 @@ import "server-only";
 import { sql } from "drizzle-orm";
 import { db } from "@/db/client";
 import { captureUnexpectedError } from "@lib/sentryServer";
+import { renderWorkerCapacity } from "@/server/render-worker/broker";
 import { processAutopostPosts, processAutopostRuns } from "./runs";
 
 declare global {
@@ -10,7 +11,20 @@ declare global {
 	var __autopostSchedulerTimer: ReturnType<typeof setInterval> | undefined;
 }
 
-/** Builds posts for ended streams and publishes them; one batch at a time per process. */
+/** This server works on one batch at a time. A render worker has room for more, so then each of its places gets its own post. */
+export async function publishDuePosts() {
+	const lanes = Math.min(renderWorkerCapacity(), 32);
+	if (lanes < 2) return void (await processAutopostPosts());
+	const results = await Promise.allSettled(
+		Array.from({ length: lanes }, async () => {
+			for (let count = 0; count < 25 && (await processAutopostPosts({ batchSize: 1 })); count++);
+		}),
+	);
+	const failed = results.find((result) => result.status === "rejected");
+	if (failed) throw failed.reason;
+}
+
+/** Builds posts for ended streams and publishes them. */
 export function startAutopostScheduler() {
 	if (process.env.DISABLE_BACKGROUND_JOBS === "true" || process.env.NODE_ENV === "test" || process.env.NEXT_PHASE === "phase-production-build" || globalThis.__autopostSchedulerStarted) return;
 	const run = async () => {
@@ -20,7 +34,7 @@ export function startAutopostScheduler() {
 			const schema = await db.execute<{ present: boolean }>(sql`SELECT to_regclass('public.autopost_posts') IS NOT NULL AS present`);
 			if (!schema.rows[0]?.present) return;
 			await processAutopostRuns();
-			await processAutopostPosts();
+			await publishDuePosts();
 		} catch (error) {
 			captureUnexpectedError(error, "autopost-scheduler", "process-runs-and-posts");
 		} finally {

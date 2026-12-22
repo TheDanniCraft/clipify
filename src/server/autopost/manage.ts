@@ -367,7 +367,7 @@ export async function renderAutopostPreview(principal: TrustedCreatorPrincipal, 
 	const clip = await readStoredClip(input.data.ownerId, row.post.clipId);
 	if (!clip) return fail("RESOURCE_UNAVAILABLE", "The clip is no longer available on Twitch.");
 	try {
-		const video = await renderAutopostClip({ creatorId: input.data.ownerId, clip, layoutId: settings.layoutId, format: autopostVideoFormat(provider, settings.templates), provider, signal });
+		const video = await renderAutopostClip({ creatorId: input.data.ownerId, clip, layoutId: settings.layoutId, format: autopostVideoFormat(provider, settings.templates), provider, preview: true, signal });
 		return { success: true as const, video };
 	} catch (error) {
 		signal.throwIfAborted();

@@ -2397,6 +2397,13 @@
 			"lastSeconds": 12,
 			"longestSeconds": 31
 		},
+		"workers": {
+			"connected": 1,
+			"capacity": 4,
+			"active": 1,
+			"succeeded": 5,
+			"failed": 0
+		},
 		"youtube": {
 			"postedToday": 2,
 			"quotaPaused": 0
