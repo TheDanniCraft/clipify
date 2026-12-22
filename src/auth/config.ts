@@ -8,6 +8,7 @@ import { APIError, createAuthMiddleware, getSessionFromCtx, getOAuthState } from
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { emailOTP, magicLink, oAuthProxy, organization } from "better-auth/plugins";
 import { genericOAuth } from "better-auth/plugins/generic-oauth";
+import { autopostSocialProviders, isAutopostAccountProvider } from "./autopost-providers";
 import { eventGoogleProviders } from "./google-connections";
 import { and, eq, gt, inArray } from "drizzle-orm";
 import { creatorIdentityLinksTable, usersTable } from "@/db/schema";
@@ -110,10 +111,12 @@ export const auth = betterAuth({
 					google: { clientId: process.env.YOUTUBE_CLIENT_ID.trim(), clientSecret: process.env.YOUTUBE_CLIENT_SECRET.trim(), accessType: "offline" as const, prompt: "consent" as const, disableSignUp: true, includeGrantedScopes: false },
 				}
 			: {}),
+		...autopostSocialProviders(),
 	},
 	user: {
 		validateUserInfo: async ({ user, source }, context) => {
 			const providerId = source.oauth?.providerId;
+			if (isAutopostAccountProvider(providerId)) return { error: "autopost_link_only", errorDescription: "This account cannot be connected here." };
 			if (source.method === "oauth" && providerId === "twitch" && source.action !== "link-account") {
 				const state = await getOAuthState();
 				if (!state || !context) return { error: "unable_to_get_user_info", errorDescription: "The sign-in could not be completed." };
