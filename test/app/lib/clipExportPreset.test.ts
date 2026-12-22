@@ -72,3 +72,12 @@ it("honors Discord account allowances without expanding per-video memory", () =>
 	}
 	expect(exportPresetSchema.safeParse({ id: "discord", tier: "forged" }).success).toBe(false);
 });
+
+it("keeps 60 fps only for Pro and only when the clip has them", () => {
+	const { exportFrameRate, maxExportFrameRate } = require("@/app/lib/clipExportPreset");
+	expect([maxExportFrameRate(false), maxExportFrameRate(true)]).toEqual([30, 60]);
+	expect([exportFrameRate(60, 60), exportFrameRate(59.94, 60), exportFrameRate(30, 60), exportFrameRate(60, 30), exportFrameRate(60)]).toEqual([60, 60, 30, 30, 30]);
+	const smooth = exportEncoding({ id: "youtube" }, 10, undefined, 60);
+	expect(smooth.videoBitrate).toBeGreaterThan(exportEncoding({ id: "youtube" }, 10).videoBitrate);
+	expect(exportEncoding({ id: "discord" }, 60, undefined, 60).maxBytes).toBe(20_000_000);
+});

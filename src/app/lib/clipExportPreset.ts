@@ -10,21 +10,26 @@ export const exportPresets = [
 	{ id: "reddit", label: "Reddit", description: "Balanced H.264 video for sharing" },
 	{ id: "custom", label: "Custom size", description: "Choose a maximum file size" },
 ] as const;
-export function exportEncoding(preset: ExportPreset, duration: number, sourceAudioBitrate?: number) {
+export type ExportFrameRate = 30 | 60;
+/** Free videos have 30 fps, Pro videos up to 60. */
+export const maxExportFrameRate = (proAccess: boolean): ExportFrameRate => (proAccess ? 60 : 30);
+/** A slower clip stays at 30 fps: repeated frames cost time and size without looking smoother. */
+export const exportFrameRate = (sourceFrameRate: number, maximum: ExportFrameRate = 30): ExportFrameRate => (maximum === 60 && sourceFrameRate > 45 ? 60 : 30);
+export function exportEncoding(preset: ExportPreset, duration: number, sourceAudioBitrate?: number, frameRate: ExportFrameRate = 30) {
 	const selected = exportPresetSchema.parse(preset);
 	if (!Number.isFinite(duration) || duration <= 0) throw new Error("invalid_media");
 	const maxBytes = selected.id === "custom" ? Math.floor(selected.maxSizeMB * 1_000_000) : selected.id === "discord" && (!selected.tier || selected.tier === "free") ? 20_000_000 : 32 * 1024 * 1024 - 1;
 	const audioBitrate = sourceAudioBitrate ?? (selected.id === "youtube" ? 192000 : 128000);
 	if (!Number.isFinite(audioBitrate) || audioBitrate < 0) throw new Error("invalid_media");
-	const ceiling = ["youtube", "tiktok", "instagram"].includes(selected.id) ? 5000000 : 4000000;
+	const ceiling = (["youtube", "tiktok", "instagram"].includes(selected.id) ? 5000000 : 4000000) * (frameRate === 60 ? 1.5 : 1);
 	// Leave room for muxing overhead and encoder variation; verify actual bytes afterwards.
 	const videoBitrate = Math.floor(Math.min(ceiling, ((maxBytes * 0.94 - 65536) * 8) / duration - audioBitrate));
 	if (videoBitrate < 100000) throw new Error("preset_size_limit");
-	return { videoBitrate, audioBitrate, maxBytes, frameRate: 30 };
+	return { videoBitrate, audioBitrate, maxBytes, frameRate };
 }
 export type ExportEncoding = ReturnType<typeof exportEncoding>;
-export async function encodeForPreset(preset: ExportPreset, duration: number, signal: AbortSignal, render: (encoding: ExportEncoding) => Promise<Uint8Array<ArrayBuffer>>, sourceAudioBitrate?: number) {
-	let encoding = exportEncoding(preset, duration, sourceAudioBitrate);
+export async function encodeForPreset(preset: ExportPreset, duration: number, signal: AbortSignal, render: (encoding: ExportEncoding) => Promise<Uint8Array<ArrayBuffer>>, sourceAudioBitrate?: number, frameRate: ExportFrameRate = 30) {
+	let encoding = exportEncoding(preset, duration, sourceAudioBitrate, frameRate);
 	for (let attempt = 0; attempt < 3; attempt++) {
 		signal.throwIfAborted();
 		let size: number;

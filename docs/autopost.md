@@ -1,0 +1,43 @@
+# Clip Autopost
+
+After a stream ends, Clipify picks the best clips of that stream and posts them to Discord, YouTube Shorts, TikTok and Instagram Reels. Spec: `specs/010-clip-autopost/spec.md`.
+
+## Flow
+
+1. The shared live poll (`src/server/clip-crawler/live-signals.ts`) reports ended streams. `enqueueAutopostRuns` creates one `autopost_runs` row per stream for creators with the automation enabled, due 35 minutes later so the crawler's post-stream rescans have run. A stream that drops and returns within an hour extends its waiting run, and a due run waits while the creator is live, so an interruption never posts mid-stream.
+2. `processAutopostRuns` ranks the stream's cached clips (`rankAutopostCandidates`), applies the filters and plan limits and creates `autopost_posts`: `queued` for automatic destinations, `awaiting_approval` otherwise.
+3. `processAutopostPosts` downloads each clip through the Twitch clip download API, renders it with the creator's layout (`renderAutopostClip`) and publishes it. Videos are vertical; Discord uses landscape unless the creator picks vertical, and each format takes the matching version of the layout. Each process renders one queued clip at a time; Pro posts overtake Free posts that became due up to an hour earlier. TikTok and Instagram process uploads asynchronously; those posts stay `processing` and are polled every minute. Discord videos are encoded to 20 MB; every message carries a nonce derived from its post, which Discord recognises for a few minutes when a request is repeated.
+
+Both steps run in `startAutopostScheduler` every 30 seconds. Free plans post one clip per stream to their first destination with the Clipify mark. Videos have 30 fps on Free and 60 fps on Pro; a clip recorded with 30 fps stays at 30.
+
+## Post templates
+
+Every platform has its own page (`/dashboard/automations/<provider>`) and its own template in `autopost_automations.settings.templates`: title, caption and hashtags with the placeholders `{title}`, `{clipper}`, `{channel}`, `{views}` and `{link}`. Discord adds an accent color, the button text and an optional role ping. In the caption, typing `@` offers the roles of the server (HeroUI's `RichTextEditor.SuggestionMenu`); a role is stored the way Discord writes it, `<@&id>`. Roles are notified once per stream, with the best clip, and only those that everyone may mention. A mention inside a clip title stays text, because viewers write those. The text and the Discord style are stored with each post when it is created, so later template changes affect the next stream only.
+
+## Configuration
+
+| Destination | Environment                                                                                                                                                   | Redirect URI to register                         |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------ |
+| Discord     | `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET`, `DISCORD_BOT_TOKEN`                                                                                             | `https://clipify.us/api/auth/callback/discord`   |
+| YouTube     | existing `YOUTUBE_CLIENT_ID`, `YOUTUBE_CLIENT_SECRET` (Runner connection, `youtube.force-ssl`)                                                                | existing Runner callback                         |
+| TikTok      | `TIKTOK_CLIENT_KEY`, `TIKTOK_CLIENT_SECRET`; scopes `user.info.basic`, `video.publish`                                                                        | `https://clipify.us/api/auth/callback/tiktok`    |
+| Instagram   | `INSTAGRAM_APP_ID`, `INSTAGRAM_APP_SECRET` (Instagram API with Instagram Login); permissions `instagram_business_basic`, `instagram_business_content_publish` | `https://clipify.us/api/auth/callback/instagram` |
+
+A destination whose variables are missing is listed as "Coming soon" and cannot be opened. In production (`APP_ENV=production`) YouTube and TikTok also stay closed until Google's quota audit and TikTok's review are done; remove them from `awaitingApproval` in `src/auth/autopost-providers.ts` then. Production still needs the TikTok credentials, because it answers the callbacks of previews.
+
+Better Auth links these accounts, the same way it does for Twitch and Google: it owns the callback, the state, the encrypted tokens and the preview proxy (`src/auth/autopost-providers.ts`). They are link-only, so nobody can sign in with them, and only a connection started on the Automations page is accepted. Register just the production redirect URIs above (Discord: see below), plus `http://localhost:3000/api/auth/callback/{provider}` for local development. TikTok is the exception: it rejects localhost for web apps, so its connection cannot be tested on `localhost`. Production and `staging` need the same provider credentials and `OAUTH_PROXY_SECRET`, and production must run this code before preview connections work.
+
+## Discord app
+
+- Installation: enable both Guild Install (scopes `bot`, `applications.commands`) and User Install (scope `applications.commands`). The Automations page offers the server install for posting and a link for the user install.
+- Interactions Endpoint URL: leave it empty. The server keeps a discord.js connection open (`discord-gateway.ts`), which shows the bot as online and delivers the commands. No privileged intents are needed.
+- Production has its own Discord app. Development and previews share a second one ("Clipify Test"), so a preview can never answer in place of production and new commands can still be tried there. Production cannot finish a connection of the test app, so Discord returns to the preview directly: register `http://localhost:3000/api/auth/callback/discord` there, and `https://beta-<PR>.clipify.cloud.thedannicraft.de/api/auth/callback/discord` for a preview on which somebody connects a server. The production app only needs its `https://clipify.us` address.
+- Slash commands are published from `src/server/autopost/discord-commands.ts` whenever a server with background jobs starts. `/clips` shows the most viewed clips of the server's streamer, or of any streamer who has autopost turned on. Right-clicking a person (Apps, "Show clips") shows the clips of whoever connected this server, or of the streamer with the same name; right-clicking a message ("More clips from this streamer") follows its Twitch link. Every answer is only visible to the person who asked. Unless a period is chosen, a week without clips falls back to the last 30 days and then to all clips.
+- Posts and command replies use Components V2. A user install cannot post into channels on its own; automatic posting needs the server install.
+
+## Platform approval
+
+- Discord: an unverified bot can join up to 100 servers. Apply for verification in the Developer Portal before that.
+- YouTube: the Google project may upload 100 videos a day for all creators together, separate from the 10,000 units the Runner uses. The quota resets at midnight Pacific Time; until then further uploads wait without being rendered. More uploads need a compliance audit through the [Audit and Quota Extension Form](https://support.google.com/youtube/contact/yt_api_form).
+- TikTok: until the Content Posting API audit passes, posts are private, at most 5 users can post per day, and the TikTok account itself must be set to private. Apps must not add a logo, brand name or promotional text, so TikTok videos never carry the Clipify mark, also on Free. Every post goes through the review dialog (preview, caption, visibility without a preset, interaction settings, commercial content disclosure, Music Usage Confirmation), as the Content Sharing Guidelines require.
+- Instagram: in Development mode only accounts with a role on the Meta app can connect. Advanced Access needs App Review for both permissions and Business Verification.

@@ -190,7 +190,38 @@ async function collectAdditionalAccountData(input: { authUserId: string; creator
 	const ownedOrganizationIds = [...new Set([input.organizationId, ...ownedMemberships.filter((membership) => membership.role === "owner").map((membership) => membership.organizationId)])];
 	const registeredClients = await db.select().from(authTables.oauthClient).where(eq(authTables.oauthClient.userId, input.authUserId));
 	const clientIds = registeredClients.map((client) => client.clientId);
-	const [resourceAuditEvents, receivedInvitations, addressedNotifications, brandingAssets, brandingProfiles, destinations, providerConnections, providerStates, scheduleEvents, scheduleDestinations, sessionDestinations, broadcastAdmissions, effectJobs, crawlJobs, clipCache, retries, impersonationSessions, agencyAccounts, agencyBilling, ownOAuthAccessTokens, ownOAuthRefreshTokens, ownOAuthConsents, ownClientResources, ownVerifications] = await Promise.all([
+	const [
+		resourceAuditEvents,
+		receivedInvitations,
+		addressedNotifications,
+		brandingAssets,
+		brandingProfiles,
+		destinations,
+		providerConnections,
+		providerStates,
+		scheduleEvents,
+		scheduleDestinations,
+		sessionDestinations,
+		broadcastAdmissions,
+		effectJobs,
+		crawlJobs,
+		clipCache,
+		retries,
+		impersonationSessions,
+		agencyAccounts,
+		agencyBilling,
+		ownOAuthAccessTokens,
+		ownOAuthRefreshTokens,
+		ownOAuthConsents,
+		ownClientResources,
+		ownVerifications,
+		autopostAutomations,
+		autopostConnections,
+		autopostConnectionStates,
+		autopostDestinations,
+		autopostRuns,
+		autopostPosts,
+	] = await Promise.all([
 		db
 			.select()
 			.from(auditEventsTable)
@@ -228,9 +259,19 @@ async function collectAdditionalAccountData(input: { authUserId: string; creator
 			.select()
 			.from(authTables.verification)
 			.where(or(eq(authTables.verification.identifier, input.authUserId), ...related.emails.flatMap((email) => [eq(authTables.verification.identifier, email), ...["sign-in-otp-", "email-verification-otp-", "forget-password-otp-"].map((prefix) => eq(authTables.verification.identifier, `${prefix}${email}`))]))),
+		db.select().from(tables.autopostAutomationsTable).where(eq(tables.autopostAutomationsTable.creatorId, input.creatorId)),
+		db.select().from(tables.autopostConnectionsTable).where(eq(tables.autopostConnectionsTable.ownerId, input.creatorId)),
+		db.select().from(tables.autopostConnectionStatesTable).where(eq(tables.autopostConnectionStatesTable.authUserId, input.authUserId)),
+		db
+			.select()
+			.from(tables.autopostDestinationsTable)
+			.where(inArray(tables.autopostDestinationsTable.automationId, db.select({ id: tables.autopostAutomationsTable.id }).from(tables.autopostAutomationsTable).where(eq(tables.autopostAutomationsTable.creatorId, input.creatorId)))),
+		db.select().from(tables.autopostRunsTable).where(eq(tables.autopostRunsTable.creatorId, input.creatorId)),
+		db.select().from(tables.autopostPostsTable).where(eq(tables.autopostPostsTable.creatorId, input.creatorId)),
 	]);
 	return {
 		runner: { brandingAssets, brandingProfiles, destinations, providerConnections, providerStates, scheduleEvents, scheduleDestinations, sessionDestinations, broadcastAdmissions },
+		autopost: { automations: autopostAutomations, connections: autopostConnections, connectionStates: autopostConnectionStates, destinations: autopostDestinations, runs: autopostRuns, posts: autopostPosts },
 		clipStorage: { cache: clipCache, crawlJobs, effectJobs },
 		resourceAuditEvents,
 		addressedNotifications,

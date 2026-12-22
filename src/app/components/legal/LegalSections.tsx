@@ -18,7 +18,7 @@ export default function LegalSections({ sections }: { sections: readonly LegalDo
 	return (
 		<div className='space-y-10'>
 			{sections.map((section) => (
-				<section key={section.id} id={section.id} aria-labelledby={`${section.id}-title`} className='border-b border-default pb-9 last:border-b-0 last:pb-0'>
+				<section key={section.id} id={section.id} aria-labelledby={`${section.id}-title`} className='wrap-break-word border-b border-default pb-9 last:border-b-0 last:pb-0'>
 					<h2 id={`${section.id}-title`} className='text-2xl font-semibold tracking-tight'>
 						{section.title}
 					</h2>

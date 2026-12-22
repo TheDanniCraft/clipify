@@ -16,6 +16,23 @@ globalThis.fetch = async (input, init) => {
 		const accepted = /^reported\.[a-f0-9-]{36}@example\.invalid$/.test(String(to));
 		return accepted ? Response.json({ emailId: "isolated-browser-mail" }) : Response.json({ error: { code: "BAD_REQUEST", message: "Mail is not delivered in browser tests" } }, { status: 400 });
 	}
+	// The Automations journey lists the channels of the server its fixture connected.
+	if (url.origin === "https://discord.com") {
+		const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined));
+		if (url.pathname === "/api/v10/guilds/123456789012345678/roles" && headers.get("Authorization") === "Bot isolated-discord-bot")
+			return Response.json([
+				{ id: "123456789012345678", name: "@everyone", position: 0, permissions: "3072", mentionable: true },
+				{ id: "323456789012345678", name: "Clip Fans", position: 3, permissions: "0", mentionable: true },
+				{ id: "423456789012345678", name: "Regulars", position: 2, permissions: "0", mentionable: true },
+				{ id: "523456789012345678", name: "Mods", position: 4, permissions: "0", mentionable: false },
+			]);
+		if (url.pathname === "/api/v10/guilds/123456789012345678/channels" && headers.get("Authorization") === "Bot isolated-discord-bot")
+			return Response.json([
+				{ id: "223456789012345678", type: 0, name: "clips", position: 1 },
+				{ id: "323456789012345678", type: 2, name: "Voice", position: 0 },
+			]);
+		return Response.json({ message: "Unknown Guild", code: 10004 }, { status: 404 });
+	}
 	const ids = url.searchParams.getAll("id");
 	if (url.origin !== "https://api.twitch.tv" || url.pathname !== "/helix/clips" || ids.length !== 1 || !/^SdkBrowser_[a-f0-9-]{36}$/.test(ids[0])) return nativeFetch(input, init);
 	const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined));

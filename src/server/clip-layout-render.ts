@@ -1,5 +1,5 @@
 import "server-only";
-import { encodeForPreset, type ExportPreset, type ExportEncoding } from "@lib/clipExportPreset";
+import { encodeForPreset, exportFrameRate, type ExportFrameRate, type ExportPreset, type ExportEncoding } from "@lib/clipExportPreset";
 import sharp from "sharp";
 import { Input, BufferSource, MP4, Output, BufferTarget, Mp4OutputFormat, Conversion } from "mediabunny";
 import { clipifyWatermarkSvg, clipifyWatermarkExpression, clipifyWatermarkPositions, type CreatorBrand } from "@lib/overlayMetadata";
@@ -54,10 +54,31 @@ async function sourceForPipe(bytes: Uint8Array, signal: AbortSignal) {
 		input.dispose();
 	}
 }
-type RenderContext = { avatar?: string; brand?: CreatorBrand; watermark?: boolean; preset?: ExportPreset };
+type RenderContext = { avatar?: string; brand?: CreatorBrand; watermark?: boolean; preset?: ExportPreset; maxFrameRate?: ExportFrameRate; timeoutMs?: number };
+/** Unreadable media renders at 30 fps, so FFmpeg stays the one that reports it. */
+async function sourceFrameRate(bytes: Uint8Array): Promise<ExportFrameRate> {
+	const input = new Input({ source: new BufferSource(bytes), formats: [MP4] });
+	try {
+		const video = await input.getPrimaryVideoTrack();
+		return exportFrameRate(video ? (await video.computePacketStats()).averagePacketRate : 30, 60);
+	} catch {
+		return 30;
+	} finally {
+		input.dispose();
+	}
+}
 export async function renderClipLayout(bytes: Uint8Array, layout: ClipLayout | ClipComposition, clip: Parameters<typeof clipLayerText>[1], signal: AbortSignal, context?: RenderContext) {
-	if (!context?.preset) return renderClipLayoutOnce(bytes, layout, clip, signal, context);
 	signal.throwIfAborted();
+	const frameRate = context?.maxFrameRate === 60 ? await sourceFrameRate(bytes) : 30;
+	if (!context?.preset) {
+		try {
+			return await renderClipLayoutOnce(bytes, layout, clip, signal, context, undefined, frameRate);
+		} catch (error) {
+			// Without a preset the quality decides the size, so a long clip may only fit with fewer frames.
+			if (frameRate === 30 || !(error instanceof Error) || error.message !== "file_size_limit") throw error;
+			return renderClipLayoutOnce(bytes, layout, clip, signal, context);
+		}
+	}
 	const input = new Input({ source: new BufferSource(bytes), formats: [MP4] });
 	let duration: number;
 	try {
@@ -65,16 +86,16 @@ export async function renderClipLayout(bytes: Uint8Array, layout: ClipLayout | C
 	} finally {
 		input.dispose();
 	}
-	return encodeForPreset(context.preset, duration, signal, (encoding) => renderClipLayoutOnce(bytes, layout, clip, signal, context, encoding));
+	return encodeForPreset(context.preset, duration, signal, (encoding) => renderClipLayoutOnce(bytes, layout, clip, signal, context, encoding, frameRate), undefined, frameRate);
 }
 /** All media travels through bounded pipes; no source, output or widget files are created. */
-async function renderClipLayoutOnce(bytes: Uint8Array, layout: ClipLayout | ClipComposition, clip: Parameters<typeof clipLayerText>[1], signal: AbortSignal, context?: RenderContext, encoding?: ExportEncoding) {
+async function renderClipLayoutOnce(bytes: Uint8Array, layout: ClipLayout | ClipComposition, clip: Parameters<typeof clipLayerText>[1], signal: AbortSignal, context?: RenderContext, encoding?: ExportEncoding, frameRate: ExportFrameRate = 30) {
 	const parsed = layout.version === 2 ? compositionSchema.parse(layout) : convertLegacyClipLayout(clipLayoutSchema.parse(layout));
 	if (activeRenders >= 2) throw new Error("render_busy");
 	signal.throwIfAborted();
 	activeRenders++;
 	try {
-		const { filters, inputs, images, output } = await compositionFilterGraph(parsed, clip, signal, context?.avatar, context?.brand);
+		const { filters, inputs, images, output } = await compositionFilterGraph(parsed, clip, signal, context?.avatar, context?.brand, frameRate);
 		let previous = output;
 		if (context?.watermark) {
 			const { width, height } = compositionDimensions(parsed.format);
@@ -87,7 +108,7 @@ async function renderClipLayoutOnce(bytes: Uint8Array, layout: ClipLayout | Clip
 				fd = 3 + images.length;
 			images.push(await sharp(Buffer.from(clipifyWatermarkSvg())).png().toBuffer());
 			inputs.push("-f", "image2pipe", "-c:v", "png", "-max_pixels", "1000000", "-threads", "1", "-i", `pipe:${fd}`);
-			filters.push(`[${index}:v]format=rgba,tpad=stop_mode=clone:stop=-1[mark]`, `[${previous}][mark]overlay=x='${clipifyWatermarkExpression(0, positions)}':y='${clipifyWatermarkExpression(1, positions)}':shortest=1:eof_action=repeat[branded]`);
+			filters.push(`[${index}:v]scale=out_color_matrix=bt709:out_range=tv,format=yuva420p,setparams=range=tv:colorspace=bt709,tpad=stop_mode=clone:stop=-1[mark]`, `[${previous}][mark]overlay=x='${clipifyWatermarkExpression(0, positions)}':y='${clipifyWatermarkExpression(1, positions)}':shortest=1:eof_action=repeat[branded]`);
 			previous = "branded";
 		}
 		const source = await sourceForPipe(bytes, signal);
@@ -127,7 +148,7 @@ async function renderClipLayoutOnce(bytes: Uint8Array, layout: ClipLayout | Clip
 			"-pix_fmt",
 			"yuv420p",
 			"-r",
-			"30",
+			String(frameRate),
 			"-c:a",
 			"aac",
 			"-b:a",
@@ -144,7 +165,7 @@ async function renderClipLayoutOnce(bytes: Uint8Array, layout: ClipLayout | Clip
 		const chunks: Buffer[] = [];
 		let length = 0;
 		await new Promise<void>((resolve, reject) => {
-			const child = spawn("ffmpeg", args, { stdio: ["pipe", "pipe", "pipe", ...images.map(() => "pipe" as const)], signal, killSignal: "SIGKILL", timeout: 90000 });
+			const child = spawn("ffmpeg", args, { stdio: ["pipe", "pipe", "pipe", ...images.map(() => "pipe" as const)], signal, killSignal: "SIGKILL", timeout: context?.timeoutMs ?? 90000 });
 			let stderr = "",
 				oversized = false;
 			child.stderr?.on("data", (chunk: Buffer) => {

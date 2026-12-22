@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
 import { betterAuth } from "better-auth";
 import { oAuthProxy } from "better-auth/plugins";
-import { autopostAccountProviders, autopostSocialProviders } from "@/auth/autopost-providers";
+import { autopostSocialProviders } from "@/auth/autopost-providers";
 import { createMcpPostgresFixture } from "./postgres";
 
 const PRODUCTION = "https://clipify.us";
@@ -21,6 +21,7 @@ async function main() {
 		DISABLE_BACKGROUND_JOBS: "true",
 		DISCORD_CLIENT_ID: "discord-client",
 		DISCORD_CLIENT_SECRET: "discord-secret",
+		DISCORD_BOT_TOKEN: "discord-bot",
 		TIKTOK_CLIENT_KEY: "tiktok-key",
 		TIKTOK_CLIENT_SECRET: "tiktok-secret",
 	});
@@ -51,17 +52,21 @@ async function main() {
 		const sessionCookie = `${context.authCookies.sessionToken.name}=${encodeURIComponent(`${session.token}.${createHmac("sha256", context.secret).update(session.token).digest("base64")}`)}`;
 		const production = betterAuth({ ...auth.options, baseURL: PRODUCTION, plugins: [oAuthProxy({ currentURL: PRODUCTION, productionURL: PRODUCTION, secret: process.env.OAUTH_PROXY_SECRET, maxAge: 60 })] });
 		const returned: string[] = [];
-		for (const provider of autopostAccountProviders)
+		for (const provider of Object.keys(autopostSocialProviders()))
 			for (const path of ["sign-in/social", "link-social"]) {
 				const signedIn = path === "link-social" ? [sessionCookie] : [];
 				const started = await auth.handler(new Request(`${PREVIEW}/api/auth/${path}`, { method: "POST", headers: { origin: PREVIEW, "content-type": "application/json", cookie: signedIn.join("; ") }, body: JSON.stringify({ provider, callbackURL: "/dashboard", errorCallbackURL: `${PREVIEW}/dashboard` }) }));
 				assert.equal(started.status, 200);
 				const authorize = new URL((await started.json()).url);
-				assert.equal(authorize.searchParams.get("redirect_uri"), `${PRODUCTION}/api/auth/callback/${provider}`);
-				const answered = await production.handler(new Request(`${PRODUCTION}/api/auth/callback/${provider}?${new URLSearchParams({ code: "fixture-code", state: authorize.searchParams.get("state")! })}`));
-				const location = answered.headers.get("location")!;
-				assert(location.startsWith(`${PREVIEW}/api/auth/callback/${provider}/oauth-proxy?`), `${provider} did not return to the preview`);
+				const proxied = provider !== "discord";
+				assert.equal(authorize.searchParams.get("redirect_uri"), `${proxied ? PRODUCTION : PREVIEW}/api/auth/callback/${provider}`);
 				const cookies = [...signedIn, ...started.headers.getSetCookie().map((value) => value.split(";")[0])].join("; ");
+				const answer = `/api/auth/callback/${provider}?${new URLSearchParams({ code: "fixture-code", state: authorize.searchParams.get("state")! })}`;
+				let location = `${PREVIEW}${answer}`;
+				if (proxied) {
+					location = (await production.handler(new Request(`${PRODUCTION}${answer}`))).headers.get("location")!;
+					assert(location.startsWith(`${PREVIEW}/api/auth/callback/${provider}/oauth-proxy?`), `${provider} did not return to the preview`);
+				}
 				const finished = await auth.handler(new Request(location, { headers: { cookie: cookies } }));
 				assert(new URL(finished.headers.get("location")!, PREVIEW).searchParams.get("error"), `${provider} must be refused by ${path}`);
 				if (!returned.includes(provider)) returned.push(provider);
