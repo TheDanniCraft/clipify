@@ -41,7 +41,7 @@ RUN --mount=type=secret,id=SENTRY_DSN,env=SENTRY_DSN,required=true \
 # -------------------------
 # runner (production)
 # -------------------------
-FROM node:26.15.0-bookworm-slim AS runner
+FROM node:26.15.0-trixie-slim AS runner
 WORKDIR /app
 
 ENV NODE_ENV=production
@@ -63,6 +63,8 @@ RUN apt-get update && \
     curl \
     ffmpeg \
     fonts-dejavu-core \
+    fonts-droid-fallback \
+    fonts-noto-color-emoji \
     adduser && \
     ffmpeg -version >/dev/null && \
     ffprobe -version >/dev/null && \

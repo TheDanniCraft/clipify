@@ -28,8 +28,7 @@ test("saved stream exports every filtered clip across pages after Twitch removes
 	await page.getByRole("row", { name: "Tools", exact: true }).click();
 	const automation = page.getByText("Automations", { exact: true });
 	await expect(automation).toBeVisible();
-	await expect(automation.locator('xpath=ancestor::*[@aria-disabled="true"]').first()).toBeVisible();
-	await expect(page.getByText("Coming soon", { exact: true })).toBeVisible();
+	await expect(automation.locator('xpath=ancestor::*[@aria-disabled="true"]')).toHaveCount(0);
 	await tourWorld.fixture.pool.query("INSERT INTO user_content_states(user_id,content_key,state) VALUES($1,'test-videos-removed','true')", [creatorId]);
 	await tourWorld.fixture.pool.query('DELETE FROM "twitchCache" WHERE type=$1 AND starts_with(key,$2)', ["user", `broadcasts:${creatorId}:`]);
 	// The native crawler owner covers provider-field removal; this journey starts from its retained-reference result.

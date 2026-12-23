@@ -1,24 +1,42 @@
+import type { oAuthProxy } from "better-auth/plugins";
+import type { GenericOAuthConfig } from "better-auth/plugins/generic-oauth";
 import type { DiscordProfile, TiktokProfile } from "better-auth/social-providers";
+import type { AutopostProvider } from "@lib/autopost";
+import { isProductionEnvironment } from "../app/lib/appEnvironment";
 import { placeholderEmail } from "./placeholder-email";
 
-/**
- * Accounts Clipify will post to. Providers only return to registered addresses, so production answers
- * them for every preview and hands the result back. They never sign anyone in.
- */
-export const autopostAccountProviders = ["discord", "tiktok"] as const;
+/** Accounts Clipify posts to. Better Auth links them; they never sign anyone in. */
+export const autopostAccountProviders = ["discord", "tiktok", "instagram"] as const;
 export type AutopostAccountProvider = (typeof autopostAccountProviders)[number];
 
 export function isAutopostAccountProvider(providerId: unknown): providerId is AutopostAccountProvider {
 	return autopostAccountProviders.some((provider) => provider === providerId);
 }
 
-const variables = { discord: ["DISCORD_CLIENT_ID", "DISCORD_CLIENT_SECRET"], tiktok: ["TIKTOK_CLIENT_KEY", "TIKTOK_CLIENT_SECRET"] } as const;
+const variables = { discord: ["DISCORD_CLIENT_ID", "DISCORD_CLIENT_SECRET"], tiktok: ["TIKTOK_CLIENT_KEY", "TIKTOK_CLIENT_SECRET"], instagram: ["INSTAGRAM_APP_ID", "INSTAGRAM_APP_SECRET"] } as const;
 
-function configuration(provider: AutopostAccountProvider, environment: Readonly<Record<string, string | undefined>>) {
+export function autopostProviderConfiguration(provider: AutopostAccountProvider, environment: Readonly<Record<string, string | undefined>> = process.env) {
 	const [id, secret] = variables[provider];
 	const clientId = environment[id]?.trim();
 	const clientSecret = environment[secret]?.trim();
-	return clientId && clientSecret ? { clientId, clientSecret } : null;
+	if (!clientId || !clientSecret) return null;
+	const botToken = provider === "discord" ? environment.DISCORD_BOT_TOKEN?.trim() : undefined;
+	if (provider === "discord" && !botToken) return null;
+	return { clientId, clientSecret, botToken };
+}
+
+/** Built and tested on previews, but production waits for Google's quota audit and TikTok's review. */
+const awaitingApproval: readonly AutopostProvider[] = ["youtube", "tiktok"];
+
+/**
+ * Destinations creators can use here. YouTube uses the Runner's Google connection. Production keeps the
+ * TikTok credentials to answer preview callbacks, so credentials alone do not open a destination.
+ */
+export function availableAutopostProviders(environment: Readonly<Record<string, string | undefined>> = process.env): Record<AutopostProvider, boolean> {
+	const production = isProductionEnvironment(environment);
+	const open = (provider: AutopostProvider) => !production || !awaitingApproval.includes(provider);
+	const configured = (provider: AutopostAccountProvider) => open(provider) && Boolean(autopostProviderConfiguration(provider, environment));
+	return { discord: configured("discord"), youtube: open("youtube") && Boolean(environment.YOUTUBE_CLIENT_ID && environment.YOUTUBE_CLIENT_SECRET), tiktok: configured("tiktok"), instagram: configured("instagram") };
 }
 
 /** What a provider callback tells Clipify about the account it may post to. */
@@ -30,12 +48,21 @@ function linkedUser(provider: AutopostAccountProvider, profile: AutopostProfile)
 	return { name: "account" in profile ? profile.account.name : "", email: placeholderEmail(profile.subject, provider), emailVerified: false };
 }
 
+/** Previews use their own Discord app. Production does not have its secret, so Discord returns to the preview itself. */
+export function withoutDiscord(proxy: ReturnType<typeof oAuthProxy>) {
+	for (const hook of [...proxy.hooks.before, ...proxy.hooks.after]) {
+		const matches = hook.matcher;
+		hook.matcher = (context) => matches(context) && context.body?.provider !== "discord";
+	}
+	return proxy;
+}
+
 const accounts = () => import("@/server/autopost/provider-accounts");
 
 /** Better Auth's own Discord and TikTok providers, limited to linking. */
 export function autopostSocialProviders(environment: Readonly<Record<string, string | undefined>> = process.env) {
-	const discord = configuration("discord", environment);
-	const tiktok = configuration("tiktok", environment);
+	const discord = autopostProviderConfiguration("discord", environment);
+	const tiktok = autopostProviderConfiguration("tiktok", environment);
 	return {
 		...(discord
 			? {
@@ -72,4 +99,37 @@ export function autopostSocialProviders(environment: Readonly<Record<string, str
 				}
 			: {}),
 	};
+}
+
+/** Better Auth has no Instagram provider, and Instagram swaps the first token for a long-lived one. */
+export function autopostGenericProviders(environment: Readonly<Record<string, string | undefined>> = process.env): GenericOAuthConfig[] {
+	const config = autopostProviderConfiguration("instagram", environment);
+	if (!config) return [];
+	return [
+		{
+			providerId: "instagram",
+			clientId: config.clientId,
+			clientSecret: config.clientSecret,
+			authorizationUrl: "https://www.instagram.com/oauth/authorize",
+			tokenUrl: "https://api.instagram.com/oauth/access_token",
+			scopes: ["instagram_business_basic", "instagram_business_content_publish"],
+			pkce: false,
+			disableSignUp: true,
+			getToken: async ({ code, redirectURI }) => (await accounts()).exchangeInstagramCode(config, code, redirectURI),
+			getUserInfo: async (tokens) => {
+				const profile = await (await accounts()).readInstagramAccount(tokens);
+				return profile && { id: profile.subject, ...linkedUser("instagram", profile), autopost: profile };
+			},
+		},
+	];
+}
+
+/** Accepts a posting account only as the answer to a connection started on the Automations page. */
+export function admitAutopostAccount(provider: AutopostAccountProvider, source: { action?: string; oauth?: { profile?: Record<string, unknown> } }, state: { link?: unknown; autopostConnectionIntent?: unknown } | null): { error: string; errorDescription: string } | { account: AutopostAccount } {
+	if (source.action !== "link-account" || !state?.link || typeof state.autopostConnectionIntent !== "string") return { error: "autopost_link_only", errorDescription: "This account can only be connected on the Automations page." };
+	// Runs only where the account is saved, so production still answers for previews.
+	if (!availableAutopostProviders()[provider]) return { error: "autopost_unavailable", errorDescription: "This connection is not available yet." };
+	const profile = source.oauth?.profile?.autopost as AutopostProfile | undefined;
+	if (!profile || !("account" in profile)) return { error: profile?.error ?? "unable_to_get_user_info", errorDescription: "The account could not be connected." };
+	return { account: profile.account };
 }

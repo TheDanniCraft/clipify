@@ -3,6 +3,8 @@ import type { TwitchClip } from "@types";
 export type CreatorClipSort = "most_viewed" | "newest";
 export type CreatorClipQuery = { sort?: CreatorClipSort; start?: Date | null; end?: Date | null; cursor?: string | null; pageSize?: number };
 
+export const creatorPageUrl = (username: string) => `https://clipify.us/creators/${encodeURIComponent(username.toLowerCase())}`;
+
 export function resolveCreatorPageMetadata(username: string, socialTitle?: string | null, socialDescription?: string | null) {
 	const fallbackDescription = `Watch the newest and most-viewed Twitch clips from ${username}.`;
 	return {

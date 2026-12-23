@@ -2361,5 +2361,94 @@
 		"twitchSnapshotAgeSeconds": 10,
 		"connectedCreators": 1,
 		"onlineUsingClipify": 1
+	},
+	"autopost": {
+		"automations": {
+			"total": 5,
+			"enabled": 3
+		},
+		"streams": {
+			"waiting": 1,
+			"finished24h": 2,
+			"failed24h": 0
+		},
+		"queue": {
+			"waiting": 4,
+			"scheduled": 2,
+			"paused": 1,
+			"working": 1,
+			"stalled": 0,
+			"processing": 1,
+			"awaitingApproval": 3,
+			"oldestWaitSeconds": 95
+		},
+		"posts": {
+			"posted24h": 6,
+			"failed24h": 2,
+			"postedTotal": 20,
+			"averageDelaySeconds": 42
+		},
+		"renders": {
+			"started": 9,
+			"succeeded": 7,
+			"failed": 1,
+			"active": 1,
+			"averageSeconds": 14.5,
+			"lastSeconds": 12,
+			"longestSeconds": 31
+		},
+		"workers": {
+			"connected": 1,
+			"capacity": 4,
+			"active": 1,
+			"succeeded": 5,
+			"failed": 0
+		},
+		"youtube": {
+			"postedToday": 2,
+			"quotaPaused": 0
+		},
+		"byProvider": {
+			"discord": {
+				"places": 3,
+				"automaticPlaces": 2,
+				"waiting": 4,
+				"awaitingApproval": 0,
+				"posted24h": 4,
+				"failed24h": 1,
+				"postedTotal": 15
+			},
+			"youtube": {
+				"places": 1,
+				"automaticPlaces": 0,
+				"waiting": 0,
+				"awaitingApproval": 3,
+				"posted24h": 2,
+				"failed24h": 1,
+				"postedTotal": 5
+			},
+			"tiktok": {
+				"places": 0,
+				"automaticPlaces": 0,
+				"waiting": 0,
+				"awaitingApproval": 0,
+				"posted24h": 0,
+				"failed24h": 0,
+				"postedTotal": 0
+			},
+			"instagram": {
+				"places": 0,
+				"automaticPlaces": 0,
+				"waiting": 0,
+				"awaitingApproval": 0,
+				"posted24h": 0,
+				"failed24h": 0,
+				"postedTotal": 0
+			}
+		},
+		"failureReasons24h": {
+			"discord_missing_permission": 1,
+			"clip_unavailable": 1
+		}
 	}
 }

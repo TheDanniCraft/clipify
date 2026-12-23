@@ -16,7 +16,8 @@ test("admin and authenticated instance health share guide completion metrics", a
 		const response = await request.get("/internal/health/instance", { headers: { Authorization: `Bearer ${process.env.INSTANCE_HEALTH_TOKEN}` } });
 		expect(response.status()).toBe(200);
 		expect(response.headers()["cache-control"]).toBe("no-store");
-		const { onboarding } = await response.json();
+		const { onboarding, autopost } = await response.json();
+		expect(autopost).toMatchObject({ queue: { waiting: 0, oldestWaitSeconds: 0 }, posts: { posted24h: 0 }, byProvider: { discord: { places: 0 } } });
 		expect(onboarding).toMatchObject({ trackedAccounts: 1, completedAccounts: 1, completionRate: 1, averageProgress: 1 });
 		expect(JSON.stringify(onboarding)).not.toContain(owner.fixture.creatorId);
 		await page.goto("/admin");
@@ -26,6 +27,8 @@ test("admin and authenticated instance health share guide completion metrics", a
 		await expect(panel.getByRole("grid", { name: "Onboarding completion by guide section" })).toBeVisible();
 		for (const section of journeys) await expect(panel.getByText(section.title, { exact: true })).toBeVisible();
 		await expect(panel.getByText("100.0%", { exact: true }).first()).toBeVisible();
+		const automations = page.getByRole("region", { name: "Automations", exact: true });
+		await expect(automations.getByRole("grid", { name: "Automations by platform" })).toBeVisible();
 		for (const theme of ["dark", "light"]) {
 			await page.evaluate((value) => {
 				document.documentElement.classList.remove("dark", "light");
@@ -47,6 +50,7 @@ test("admin and authenticated instance health share guide completion metrics", a
 						element.scrollLeft = 0;
 					});
 				}
+				await automations.screenshot({ path: info.outputPath(`automations-${theme}-${width}.png`) });
 			}
 		}
 	} finally {
