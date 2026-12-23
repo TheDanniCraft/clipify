@@ -7,6 +7,6 @@ it("opens every configured destination outside production", () => {
 	expect(availableAutopostProviders({ APP_ENV: "development" })).toEqual({ discord: false, youtube: false, tiktok: false, instagram: false });
 });
 
-it("keeps YouTube and TikTok closed in production until they are approved", () => {
-	expect(availableAutopostProviders({ ...credentials, APP_ENV: "production" })).toEqual({ discord: true, youtube: false, tiktok: false, instagram: false });
+it("opens YouTube in production and keeps TikTok closed until it is approved", () => {
+	expect(availableAutopostProviders({ ...credentials, APP_ENV: "production" })).toEqual({ discord: true, youtube: true, tiktok: false, instagram: false });
 });

@@ -25,8 +25,8 @@ export function autopostProviderConfiguration(provider: AutopostAccountProvider,
 	return { clientId, clientSecret, botToken };
 }
 
-/** Built and tested on previews, but production waits for Google's quota audit and TikTok's review. */
-const awaitingApproval: readonly AutopostProvider[] = ["youtube", "tiktok"];
+/** Built and tested on previews, but production waits for TikTok's review. */
+const awaitingApproval: readonly AutopostProvider[] = ["tiktok"];
 
 /**
  * Destinations creators can use here. YouTube uses the Runner's Google connection. Production keeps the
