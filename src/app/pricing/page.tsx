@@ -10,9 +10,7 @@ import BasicNavbar from "@components/LandingPage/basicNavbar";
 import Footer from "@components/footer";
 import PricingComparison from "@components/Pricing/comparison";
 import { getActiveCampaignOffer } from "@lib/campaignOffers";
-import { resolveBillingCatalog } from "@/server/billingCatalog";
-import { BillingProduct } from "@types";
-import { FrequencyEnum, type RuntimePricing } from "@components/Pricing/pricing-types";
+import { resolvePublicPricing } from "@/server/publicPricing";
 
 export const dynamic = "force-dynamic";
 
@@ -48,13 +46,7 @@ export default async function PricingPage({ searchParams }: { searchParams?: Pro
 	const checkoutStatus = parameters?.checkout;
 	const recoveryStatus = checkoutStatus === "cancelled" || checkoutStatus === "unavailable" ? checkoutStatus : null;
 	const intent = recoveryStatus ? await readCheckoutIntent() : null;
-	const [campaignOffer, catalog] = await Promise.all([getActiveCampaignOffer(), resolveBillingCatalog()]);
-	const pricing: RuntimePricing = {
-		pro: {
-			[FrequencyEnum.Monthly]: catalog[BillingProduct.Pro].monthly,
-			[FrequencyEnum.Yearly]: catalog[BillingProduct.Pro].yearly,
-		},
-	};
+	const [campaignOffer, pricing] = await Promise.all([getActiveCampaignOffer(), resolvePublicPricing()]);
 
 	return (
 		<div className='min-h-screen bg-background'>
