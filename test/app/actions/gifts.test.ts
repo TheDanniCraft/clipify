@@ -1,0 +1,113 @@
+/** @jest-environment node */
+let user: Record<string, unknown> | false;
+const mocks = { owns: jest.fn(), limit: jest.fn(), products: jest.fn(), checkout: jest.fn(), capture: jest.fn(), free: jest.fn(), redeem: jest.fn(), list: jest.fn(), unpaid: jest.fn(), open: jest.fn(), check: jest.fn(), message: jest.fn() };
+jest.mock("@actions/auth", () => ({ validateAuth: async () => user }));
+jest.mock("@actions/rateLimit", () => ({ tryRateLimit: (...args: unknown[]) => mocks.limit(...args) }));
+jest.mock("@actions/utils", () => ({ getBaseUrl: async () => new URL("https://clipify.us") }));
+jest.mock("@/auth/creator-ownership", () => ({ ownsCreator: (...args: unknown[]) => mocks.owns(...args) }));
+jest.mock("@/server/creem/catalog", () => ({ resolveCreemGifts: () => mocks.products(), resolveCreemProduct: async () => ({ productId: "prod_monthly" }) }));
+jest.mock("@/server/creem/client", () => ({ createCreemCheckout: (...args: unknown[]) => mocks.checkout(...args) }));
+jest.mock("@/server/gifts", () => ({ listFreeGifts: (...args: unknown[]) => mocks.free(...args), redeemFreeGift: (...args: unknown[]) => mocks.redeem(...args), listSentGifts: (...args: unknown[]) => mocks.list(...args), createUnpaidGift: (...args: unknown[]) => mocks.unpaid(...args), openGift: (...args: unknown[]) => mocks.open(...args), setGiftMessage: (...args: unknown[]) => mocks.message(...args), checkCardGift: (...args: unknown[]) => mocks.check(...args) }));
+jest.mock("@lib/sentryServer", () => ({ captureUnexpectedError: (...args: unknown[]) => mocks.capture(...args) }));
+
+jest.mock("@lib/campaignOffers", () => ({ getActiveGiftCampaign: async () => ({ theme: "valentine", title: null, text: null }) }));
+
+import { buyGift, createFreeGift, getOwnGifts, openGiftAction, saveGiftMessage, startCardGift } from "@actions/gifts";
+
+const code = "ABCD-EFGH-JKMN";
+const grantId = "7d2f6e0a-3f0b-4d56-9d0f-0a7a3d1f2b11";
+describe("gift actions", () => {
+	beforeEach(() => {
+		jest.resetAllMocks();
+		user = { id: "me", username: "Me", email: "me@example.com", plan: "free" };
+		mocks.owns.mockResolvedValue(true);
+		mocks.limit.mockResolvedValue({ success: true });
+		mocks.products.mockResolvedValue([{ months: 3, productId: "prod_3", formatted: "€8.97" }]);
+		mocks.checkout.mockResolvedValue({ checkoutUrl: "https://creem.io/pay" });
+		mocks.list.mockResolvedValue([{ code, months: 1, theme: "christmas", message: null, uses: 0 }]);
+		mocks.free.mockResolvedValue([{ id: grantId, months: 1, theme: null }]);
+		mocks.redeem.mockResolvedValue({ code, months: 1, theme: "classic", message: null, uses: 0 });
+		mocks.unpaid.mockResolvedValue({ id: "gift-1", code, months: 3 });
+		mocks.open.mockResolvedValue({ ok: true, period: null });
+	});
+
+	it("shows someone their gifts, their free ones and what they can buy", async () => {
+		const sent = { url: `https://clipify.us/gift/${code}`, months: 1, message: "", theme: "christmas", isClaimed: false };
+		expect(await getOwnGifts()).toEqual({ free: [{ id: grantId, months: 1, theme: null }], gifts: [sent], options: [{ months: 3, formatted: "€8.97" }], campaign: { theme: "valentine", title: null, text: null } });
+		mocks.products.mockRejectedValue(new Error("creem"));
+		mocks.list.mockResolvedValue([{ code, months: 1, theme: "gone", message: "Hi", uses: 1 }]);
+		expect(await getOwnGifts()).toMatchObject({ gifts: [{ theme: "classic", message: "Hi", isClaimed: true }], options: [] });
+	});
+
+	it("turns a free gift into a link", async () => {
+		expect(await createFreeGift(grantId, "christmas")).toMatchObject({ url: `https://clipify.us/gift/${code}`, isClaimed: false });
+		expect(mocks.redeem).toHaveBeenCalledWith("me", grantId, "christmas");
+		expect(await createFreeGift("nope", "christmas")).toBeNull();
+		expect(await createFreeGift(grantId, "nope")).toBeNull();
+		expect(mocks.redeem).toHaveBeenCalledTimes(1);
+		mocks.redeem.mockResolvedValueOnce(null).mockRejectedValueOnce(new Error("database"));
+		expect(await createFreeGift(grantId, "classic")).toBeNull();
+		expect(await createFreeGift(grantId, "classic")).toBeNull();
+		expect(mocks.capture).toHaveBeenCalledTimes(1);
+	});
+
+	it.each([
+		["visitors", () => (user = false)],
+		["admins viewing the account", () => (user = { ...(user as object), adminView: { active: true } })],
+		["team members", () => mocks.owns.mockResolvedValue(false)],
+	])("gives %s nothing to see, buy or open", async (_, change) => {
+		change();
+		expect(await getOwnGifts()).toEqual({ free: [], gifts: [], options: [], campaign: null });
+		expect(await buyGift(3, "classic")).toEqual({ ok: false });
+		expect(await createFreeGift(grantId, "classic")).toBeNull();
+		expect(mocks.redeem).not.toHaveBeenCalled();
+		expect(await saveGiftMessage(code, "Hi")).toBe(false);
+		expect(mocks.message).not.toHaveBeenCalled();
+		expect(await openGiftAction(code)).toMatchObject({ ok: false });
+		expect(await startCardGift(code)).toMatchObject({ ok: false });
+		expect(mocks.checkout).not.toHaveBeenCalled();
+		expect(mocks.open).not.toHaveBeenCalled();
+	});
+
+	it("opens a one-time checkout that names the gift", async () => {
+		expect(await buyGift(3, "classic")).toEqual({ ok: true, url: "https://creem.io/pay" });
+		expect(mocks.checkout).toHaveBeenCalledWith(expect.objectContaining({ productId: "prod_3", successUrl: `https://clipify.us/gift/${code}`, metadata: { product: "pro_gift", giftId: "gift-1", userId: "me" } }));
+		expect(await buyGift(5, "classic")).toEqual({ ok: false });
+		mocks.checkout.mockResolvedValue({});
+		expect(await buyGift(3, "classic")).toEqual({ ok: false });
+		expect(mocks.capture).toHaveBeenCalledTimes(1);
+	});
+
+	it("saves a short message for the sender's own gift", async () => {
+		mocks.message.mockResolvedValue(true);
+		expect(await saveGiftMessage(code, " Have fun ")).toBe(true);
+		expect(mocks.message).toHaveBeenCalledWith(code, "me", "Have fun");
+		expect(await saveGiftMessage(code, "x".repeat(201))).toBe(false);
+		mocks.message.mockRejectedValue(new Error("database"));
+		expect(await saveGiftMessage(code, "Hi")).toBe(false);
+		expect(mocks.message).toHaveBeenCalledTimes(2);
+	});
+
+	it("opens a gift, and explains a failure", async () => {
+		expect(await openGiftAction(code)).toEqual({ ok: true, period: null });
+		expect(await openGiftAction(7 as never)).toEqual({ ok: false, code: "NOT_FOUND" });
+		mocks.open.mockRejectedValue(new Error("database"));
+		expect(await openGiftAction(code)).toEqual({ ok: false, code: "FAILED" });
+		mocks.limit.mockResolvedValue({ success: false });
+		expect(await openGiftAction(code)).toEqual({ ok: false, code: "FAILED" });
+		expect(await startCardGift(code)).toEqual({ ok: false, code: "FAILED" });
+	});
+
+	it("starts a free trial for a gift that needs a card", async () => {
+		mocks.check.mockResolvedValue({ ok: true, gift: { id: "gift-1", months: 2, requiresCard: true } });
+		expect(await startCardGift(code)).toEqual({ ok: true, url: "https://creem.io/pay" });
+		expect(mocks.checkout).toHaveBeenCalledWith(expect.objectContaining({ productId: "prod_monthly", trialPeriodDays: 60, metadata: expect.objectContaining({ cardGiftId: "gift-1", userId: "me" }) }));
+		mocks.check.mockResolvedValue({ ok: true, gift: { id: "gift-1", months: 2, requiresCard: false } });
+		expect(await startCardGift(code)).toEqual({ ok: false, code: "FAILED" });
+		mocks.check.mockResolvedValue({ ok: false, code: "ALREADY_PRO" });
+		expect(await startCardGift(code)).toEqual({ ok: false, code: "ALREADY_PRO" });
+		mocks.check.mockRejectedValue(new Error("database"));
+		expect(await startCardGift(code)).toEqual({ ok: false, code: "FAILED" });
+		expect(await startCardGift("x".repeat(41))).toEqual({ ok: false, code: "NOT_FOUND" });
+	});
+});

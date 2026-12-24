@@ -77,3 +77,11 @@ test("retired Runner subscriptions never queue countdown notices", async () => {
 	await queueSubscriptionCancellationReminders({ subscriptionId: "sub", userId: "alex", endsAt, benefit: "runner" });
 	expect(values).not.toHaveBeenCalled();
 });
+test("the right to give one gift away never announces or revokes Pro", async () => {
+	const { queueGrantRevocation } = await import("@/server/notifications/benefit-events");
+	await queueGrantEmails({ ...grant, entitlement: "free_gift", source: "promo" });
+	await queueGrantRevocation({ ...grant, entitlement: "free_gift", revokedAt: startsAt });
+	expect(values).not.toHaveBeenCalled();
+	await queueGrantRevocation({ ...grant, revokedAt: startsAt });
+	expect(values).toHaveBeenCalledTimes(1);
+});

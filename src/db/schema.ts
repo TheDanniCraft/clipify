@@ -705,6 +705,8 @@ export const entitlementGrantsTable = pgTable(
 		source: entitlementGrantSourceEnum("source").$type<EntitlementGrantSource>().notNull().default(EntitlementGrantSourceEnumValues.System),
 		reason: varchar("reason"),
 		externalReference: varchar("external_reference"),
+		/** Only for "free_gift": what the gift is worth, its fixed theme, and whether it is only for people who pay. */
+		gift: jsonb("gift").$type<{ months?: number; theme?: string; plan?: "pro" }>(),
 		startsAt: timestamp("starts_at", { withTimezone: true }).defaultNow().notNull(),
 		endsAt: timestamp("ends_at", { withTimezone: true }),
 		revokedAt: timestamp("revoked_at", { withTimezone: true }),
@@ -712,6 +714,57 @@ export const entitlementGrantsTable = pgTable(
 		updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
 	},
 	(t) => [index("entitlement_grants_user_lookup_idx").on(t.userId, t.entitlement, t.startsAt, t.endsAt), index("entitlement_grants_global_lookup_idx").on(t.entitlement, t.startsAt, t.endsAt), uniqueIndex("entitlement_grants_external_ref_unique").on(t.source, t.externalReference, t.entitlement)],
+);
+
+/** A link that gives Pro to whoever opens it. */
+export const giftLinksTable = pgTable(
+	"gift_links",
+	{
+		id: uuid("id").notNull().defaultRandom().primaryKey(),
+		code: varchar("code").notNull().unique(),
+		kind: varchar("kind").$type<"free" | "bought" | "admin">().notNull(),
+		senderId: varchar("sender_id").references(() => usersTable.id, { onDelete: "set null" }),
+		/** Who an admin link says it is from. Other links show the sender's current username. */
+		senderName: varchar("sender_name"),
+		/** A few personal words, shown when the gift is opened. */
+		message: varchar("message"),
+		months: integer("months").notNull(),
+		/** 0 means no limit. */
+		maxUses: integer("max_uses").notNull().default(1),
+		uses: integer("uses").notNull().default(0),
+		/** Opening it starts a Creem trial that renews, instead of Pro time that simply ends. */
+		requiresCard: boolean("requires_card").notNull().default(false),
+		/** How the present looks, see GIFT_THEMES. */
+		theme: varchar("theme").notNull().default("classic"),
+		/** The "free_gift" entitlement this link was made from. Each person can use it once. */
+		grantId: uuid("grant_id").references(() => entitlementGrantsTable.id, { onDelete: "set null" }),
+		/** Empty while the checkout of a bought gift is still open. */
+		paidAt: timestamp("paid_at", { withTimezone: true }),
+		creemCheckoutId: varchar("creem_checkout_id").unique(),
+		creemOrderId: varchar("creem_order_id"),
+		expiresAt: timestamp("expires_at", { withTimezone: true }),
+		revokedAt: timestamp("revoked_at", { withTimezone: true }),
+		createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+		updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+	},
+	(t) => [uniqueIndex("gift_links_grant_sender_unique").on(t.grantId, t.senderId), index("gift_links_sender_idx").on(t.senderId, t.createdAt), index("gift_links_order_idx").on(t.creemOrderId), check("gift_links_months_range", sql`${t.months} BETWEEN 1 AND 12`), check("gift_links_uses_valid", sql`${t.uses} >= 0 AND ${t.maxUses} >= 0`)],
+);
+
+/** Who opened a gift link. While someone pays for Pro, their gift is saved: it has no start and no grant yet. */
+export const giftOpeningsTable = pgTable(
+	"gift_openings",
+	{
+		giftId: uuid("gift_id")
+			.notNull()
+			.references(() => giftLinksTable.id, { onDelete: "cascade" }),
+		userId: varchar("user_id")
+			.notNull()
+			.references(() => usersTable.id, { onDelete: "cascade" }),
+		grantId: uuid("grant_id").references(() => entitlementGrantsTable.id, { onDelete: "set null" }),
+		openedAt: timestamp("opened_at", { withTimezone: true }).defaultNow().notNull(),
+		startedAt: timestamp("started_at", { withTimezone: true }),
+	},
+	(t) => [primaryKey({ columns: [t.giftId, t.userId] }), index("gift_openings_user_idx").on(t.userId, t.startedAt)],
 );
 
 export const adminImpersonationSessionsTable = pgTable(

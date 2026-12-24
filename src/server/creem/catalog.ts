@@ -1,7 +1,7 @@
 import "server-only";
 
 import { BillingProduct } from "@types";
-import { CREEM_PRODUCTS, creemProductSpec, creemSpecForExternalId, EARLY_SUPPORTER_DISCOUNT_MINOR, type BillingCycle, type CreemProductSpec } from "@lib/creemCatalog";
+import { CREEM_GIFT_PRODUCTS, CREEM_PRODUCTS, creemProductSpec, creemSpecForExternalId, EARLY_SUPPORTER_DISCOUNT_MINOR, type BillingCycle, type CreemProductSpec } from "@lib/creemCatalog";
 import { findCreemProductByExternalId, isCreemConfigured } from "@/server/creem/client";
 
 export type ResolvedCreemProduct = CreemProductSpec & { productId: string; amount: number; formatted: string };
@@ -49,6 +49,24 @@ export async function resolveCreemDisplayPrices(tier: "standard" | "early_suppor
 	return { monthly: entry("monthly"), yearly: entry("yearly") };
 }
 
+export type GiftProduct = { months: number; productId: string; formatted: string };
+let giftCache: { expiresAt: number; products: GiftProduct[] } | null = null;
+
+/** The gifts that can be bought right now. Empty until their products exist in Creem. */
+export async function resolveCreemGifts(): Promise<GiftProduct[]> {
+	if (!isCreemConfigured()) return [];
+	if (giftCache && giftCache.expiresAt > Date.now()) return giftCache.products;
+	const found = await Promise.all(
+		CREEM_GIFT_PRODUCTS.map(async (spec) => {
+			const product = await findCreemProductByExternalId(spec.externalId);
+			return product ? { months: spec.months, productId: product.id, formatted: format(product.price, product.currency || spec.currency) } : null;
+		}),
+	);
+	const products = found.filter((product) => product !== null);
+	giftCache = { expiresAt: Date.now() + CACHE_MS, products };
+	return products;
+}
+
 /** Maps a Creem product (ID or external ID) back to our catalog. Unknown products are refused, never guessed. */
 export async function resolveCreemProductKey(product: { id: string; externalId?: string | null; billingPeriod?: string | null }) {
 	const byExternalId = creemSpecForExternalId(product.externalId);
@@ -59,4 +77,5 @@ export async function resolveCreemProductKey(product: { id: string; externalId?:
 
 export function clearCreemCatalogCacheForTests() {
 	cache = null;
+	giftCache = null;
 }

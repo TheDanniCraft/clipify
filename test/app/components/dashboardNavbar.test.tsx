@@ -66,6 +66,8 @@ jest.mock("@components/confirmModal", () => ({
 		) : null,
 }));
 
+jest.mock("@components/gift/giftButton", () => ({ __esModule: true, default: () => <button>Give a present</button> }));
+
 jest.mock("@components/logo", () => ({
 	__esModule: true,
 	default: () => <div>logo</div>,

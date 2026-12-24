@@ -200,6 +200,8 @@ export enum StreamState {
 
 export enum Entitlement {
 	ProAccess = "pro_access",
+	/** One present to give to a friend. It gives its owner no Pro access. */
+	FreeGift = "free_gift",
 }
 
 export enum EntitlementGrantSource {

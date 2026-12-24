@@ -342,4 +342,14 @@ describe("lib/campaignOffers selectActiveCampaignOffer", () => {
 
 		consoleWarn.mockRestore();
 	});
+
+	it("reads the gift theme, without letting a campaign that is only about gifts hide a sale", async () => {
+		getPocketBaseAuthToken.mockResolvedValue("token");
+		const quiet = { showFloatingBanner: false, showDashboardBanner: false, showPricingCard: false };
+		const records = [makeRecord({ id: "sale", priority: 1 }), makeRecord({ id: "love", priority: 9, giftTheme: "valentine", giftText: " Until Sunday ", ...quiet }), makeRecord({ id: "typo", priority: 10, giftTheme: "nope", ...quiet })];
+		global.fetch = jest.fn(async () => ({ ok: true, status: 200, json: async () => makeListResponse(records) })) as never;
+		const mod = await loadCampaignOffersModule();
+		await expect(mod.getActiveGiftCampaign()).resolves.toEqual({ theme: "valentine", title: null, text: "Until Sunday" });
+		await expect(mod.getActiveCampaignOffer()).resolves.toMatchObject({ id: "sale" });
+	});
 });

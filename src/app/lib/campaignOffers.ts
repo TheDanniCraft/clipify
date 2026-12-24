@@ -2,6 +2,7 @@ import "server-only";
 
 import { unstable_cache } from "next/cache";
 import type { CampaignOffer } from "@types";
+import { toGiftTheme, type GiftCampaign } from "@lib/gifts";
 import { getPocketBaseAuthToken, getPocketBaseUrl, invalidatePocketBaseAuthToken } from "@lib/pocketbaseAuth";
 
 type PocketBaseListResponse<T> = {
@@ -39,8 +40,15 @@ type PocketBaseCampaignOfferRecord = {
 	pricingMonthlyPromo?: number | null;
 	pricingYearlyPromo?: number | null;
 	icon?: string;
+	/** A theme from GIFT_THEMES. While the campaign runs, presents can be bought with it. */
+	giftTheme?: string;
+	giftTitle?: string;
+	giftText?: string;
 	updated?: string;
 };
+
+type ActiveCampaigns = { offer: CampaignOffer | null; gift: GiftCampaign | null };
+const NO_CAMPAIGNS: ActiveCampaigns = { offer: null, gift: null };
 
 const COLLECTION_NAME = "campaign_offers";
 const CACHE_TTL_SECONDS = 60;
@@ -135,15 +143,25 @@ function mapRecordToOffer(baseUrl: string, record: PocketBaseCampaignOfferRecord
 	};
 }
 
-function selectMappableCampaignOffer(baseUrl: string, records: PocketBaseCampaignOfferRecord[], now: Date): CampaignOffer | null {
-	const active = records.filter((record) => isRecordActive(record, now));
+/** A campaign that is only about gifts has no offer to show, so it must not hide a sale that runs at the same time. */
+const isOnlyForGifts = (record: PocketBaseCampaignOfferRecord) => Boolean(record.giftTheme && !record.offerCode && !record.showFloatingBanner && !record.showDashboardBanner && !record.showPricingCard && !record.showPricingTierPromo);
 
-	for (const record of sortCampaignOffers(active)) {
-		const offer = mapRecordToOffer(baseUrl, record);
-		if (offer) return offer;
+function toGiftCampaign(record: PocketBaseCampaignOfferRecord): GiftCampaign | null {
+	const theme = toGiftTheme(record.giftTheme?.trim());
+	return theme && { theme, title: record.giftTitle?.trim() || null, text: record.giftText?.trim() || null };
+}
+
+function firstMatch<T>(records: PocketBaseCampaignOfferRecord[], map: (record: PocketBaseCampaignOfferRecord) => T | null): T | null {
+	for (const record of records) {
+		const match = map(record);
+		if (match) return match;
 	}
-
 	return null;
+}
+
+function selectActiveCampaigns(baseUrl: string, records: PocketBaseCampaignOfferRecord[], now: Date): ActiveCampaigns {
+	const active = sortCampaignOffers(records.filter((record) => isRecordActive(record, now)));
+	return { offer: firstMatch(active, (record) => (isOnlyForGifts(record) ? null : mapRecordToOffer(baseUrl, record))), gift: firstMatch(active, toGiftCampaign) };
 }
 
 function buildCampaignOffersRequestUrl(pocketBaseUrl: string, options?: { includeFilter?: boolean; includeSort?: boolean }): URL {
@@ -201,14 +219,14 @@ async function fetchCampaignOfferRecordsWithFallback(pocketBaseUrl: string, auth
 	return { response: unsortedResponse, requestUrl: unsortedRequestUrl };
 }
 
-async function fetchCampaignOffersFromPocketBase(): Promise<CampaignOffer | null> {
+async function fetchCampaignOffersFromPocketBase(): Promise<ActiveCampaigns> {
 	const pocketBaseUrl = getPocketBaseUrl();
-	if (!pocketBaseUrl) return null;
+	if (!pocketBaseUrl) return NO_CAMPAIGNS;
 
 	try {
 		const now = new Date();
 		const authToken = await getPocketBaseAuthToken();
-		if (!authToken) return null;
+		if (!authToken) return NO_CAMPAIGNS;
 
 		const { response, requestUrl } = await fetchCampaignOfferRecordsWithFallback(pocketBaseUrl, authToken);
 
@@ -220,30 +238,34 @@ async function fetchCampaignOffersFromPocketBase(): Promise<CampaignOffer | null
 					const { response: retryResponse } = await fetchCampaignOfferRecordsWithFallback(pocketBaseUrl, retryToken);
 					if (retryResponse.ok) {
 						const retryPayload = (await retryResponse.json()) as PocketBaseListResponse<PocketBaseCampaignOfferRecord>;
-						return selectMappableCampaignOffer(pocketBaseUrl, retryPayload.items ?? [], now);
+						return selectActiveCampaigns(pocketBaseUrl, retryPayload.items ?? [], now);
 					}
 				}
 			}
 
 			const errorText = await response.text();
 			console.warn("[campaign_offers] failed to fetch records", { status: response.status, error: errorText, url: requestUrl.toString() });
-			return null;
+			return NO_CAMPAIGNS;
 		}
 
 		const payload = (await response.json()) as PocketBaseListResponse<PocketBaseCampaignOfferRecord>;
-		return selectMappableCampaignOffer(pocketBaseUrl, payload.items ?? [], now);
+		return selectActiveCampaigns(pocketBaseUrl, payload.items ?? [], now);
 	} catch (error) {
 		console.warn("[campaign_offers] failed to load records", {
 			error: error instanceof Error ? error.message : String(error),
 		});
-		return null;
+		return NO_CAMPAIGNS;
 	}
 }
 
-const getCachedActiveCampaignOffer = unstable_cache(async () => fetchCampaignOffersFromPocketBase(), ["campaign-offers-active"], {
+const getCachedActiveCampaigns = unstable_cache(async () => fetchCampaignOffersFromPocketBase(), ["campaigns-active"], {
 	revalidate: CACHE_TTL_SECONDS,
 });
 
 export async function getActiveCampaignOffer(): Promise<CampaignOffer | null> {
-	return getCachedActiveCampaignOffer();
+	return (await getCachedActiveCampaigns()).offer;
+}
+
+export async function getActiveGiftCampaign(): Promise<GiftCampaign | null> {
+	return (await getCachedActiveCampaigns()).gift;
 }

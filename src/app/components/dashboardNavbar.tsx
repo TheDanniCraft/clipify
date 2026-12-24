@@ -10,6 +10,7 @@ import DashboardUtilityPortal from "@components/dashboardUtilityPortal";
 import Logo from "@components/logo";
 import { notify } from "@lib/toast";
 import { DashboardNavigationContext, DashboardNavigationControls, DashboardBreadcrumbs } from "@components/dashboardNavigation";
+import GiftButton from "@components/gift/giftButton";
 import CountdownTimer from "@components/countdownTimer";
 import DashboardUserAvatar from "@components/dashboardUserAvatar";
 import { DashboardNoticeContext } from "@components/dashboardNotice";
@@ -338,6 +339,7 @@ export default function DashboardNavbar({ children, user, title, tagline, organi
 					</NextLink>
 					<DashboardNavigationControls />
 					{inShell ? <div className='min-w-0 flex-1'>{!navigation?.current || (navigation.current.href === (navigation.homeHref ?? "/dashboard") && !navigation.current.detail) ? <span className='text-sm font-medium'>{navigation?.current?.title ?? title}</span> : <DashboardBreadcrumbs />}</div> : null}
+					{inShell && !isImpersonating ? <GiftButton /> : null}
 					{inShell ? themeControl : null}
 					<AccountControlsContainer {...(inShell ? { slot: "account" as const } : {})}>
 						<ul data-dashboard-account-controls className={inShell ? "flex w-full flex-col items-stretch gap-2" : "order-2 ml-auto flex h-12 max-w-fit items-center gap-0 sm:order-3"}>

@@ -2450,5 +2450,32 @@
 			"discord_missing_permission": 1,
 			"clip_unavailable": 1
 		}
+	},
+	"gifts": {
+		"links": {
+			"total": 5,
+			"active": 3,
+			"unopened": 1
+		},
+		"opened": {
+			"total": 3,
+			"last24h": 2,
+			"saved": 1,
+			"withCard": 1
+		},
+		"byKind": {
+			"free": {
+				"links": 1,
+				"opened": 1
+			},
+			"bought": {
+				"links": 1,
+				"opened": 0
+			},
+			"admin": {
+				"links": 3,
+				"opened": 2
+			}
+		}
 	}
 }
