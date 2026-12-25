@@ -49,6 +49,13 @@ export function migrationCheckoutPricing(offer: { legacyPrice: boolean; cycle: B
 	return { externalId, discountCode };
 }
 
+/** Gifts are paid once and never renew. The buyer gets a gift link, see src/server/gifts.ts. */
+export const CREEM_GIFT_PRODUCTS = [
+	{ externalId: "clipify_pro_gift_1_month", months: 1, name: "Clipify Pro gift (1 month)", description: "One month of Clipify Pro for someone you like. One-time payment, nothing renews.", price: 299, currency: "EUR" },
+	{ externalId: "clipify_pro_gift_3_months", months: 3, name: "Clipify Pro gift (3 months)", description: "Three months of Clipify Pro for someone you like. One-time payment, nothing renews.", price: 749, currency: "EUR" },
+	{ externalId: "clipify_pro_gift_12_months", months: 12, name: "Clipify Pro gift (12 months)", description: "Twelve months of Clipify Pro for someone you like. One-time payment, nothing renews.", price: 2999, currency: "EUR" },
+] as const;
+
 export function creemSpecForExternalId(externalId: string | null | undefined) {
 	return externalId ? (CREEM_PRODUCTS.find((entry) => entry.externalId === externalId) ?? null) : null;
 }

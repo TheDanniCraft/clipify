@@ -362,6 +362,15 @@ describe("gallery actions", () => {
 		expect(revalidatePath).toHaveBeenCalledWith("/dashboard");
 	});
 
+	const PUBLIC_GALLERY_ID = "3f2b8c1e-4a5d-4e6f-8a7b-9c0d1e2f3a4b";
+
+	it("returns null for malformed public gallery ids without querying the database", async () => {
+		const { getPublicGallery, getPublicGalleryPlayer } = await loadActions();
+		await expect(getPublicGallery("gallery-one")).resolves.toBeNull();
+		await expect(getPublicGalleryPlayer("gallery-one", "clip-one")).resolves.toBeNull();
+		expect(resolveUserEntitlements).not.toHaveBeenCalled();
+	});
+
 	it.each([
 		[[], null],
 		[[{ gallery: gallery({ published: false }), owner: { id: "owner", username: "Alice", avatar: null, disabled: false, plan: "free" } }], null],
@@ -369,18 +378,18 @@ describe("gallery actions", () => {
 	])("rejects unavailable public galleries", async (rows, expected) => {
 		const { getPublicGallery } = await loadActions();
 		queueSelect(rows);
-		await expect(getPublicGallery("gallery-1")).resolves.toBe(expected);
+		await expect(getPublicGallery(PUBLIC_GALLERY_ID)).resolves.toBe(expected);
 	});
 
 	it("serves public Free and Pro gallery bundles with correct attribution", async () => {
 		const { getPublicGallery } = await loadActions();
 		const owner = { id: "owner", username: "Alice", avatar: null, disabled: false, plan: "free" };
 		queueSelect([{ gallery: gallery({ liveResultLimit: 99 }), owner }]);
-		await expect(getPublicGallery("gallery-1")).resolves.toMatchObject({ showAttribution: true, gallery: { liveResultLimit: 50 } });
+		await expect(getPublicGallery(PUBLIC_GALLERY_ID)).resolves.toMatchObject({ showAttribution: true, gallery: { liveResultLimit: 50 } });
 
 		queueSelect([{ gallery: gallery({ source: "curated", playlistId: "playlist" }), owner: { ...owner, plan: "partner" } }]);
 		resolveUserEntitlements.mockResolvedValueOnce({ effectivePlan: "pro" });
-		await expect(getPublicGallery("gallery-1")).resolves.toMatchObject({ showAttribution: false, clips: [{ id: "playlist" }] });
+		await expect(getPublicGallery(PUBLIC_GALLERY_ID)).resolves.toMatchObject({ showAttribution: false, clips: [{ id: "playlist" }] });
 	});
 
 	it("returns only public member clips and handles playback URL failures", async () => {
@@ -388,23 +397,23 @@ describe("gallery actions", () => {
 		const owner = { id: "owner", username: "Alice", avatar: null, disabled: false, plan: "pro" };
 		queueSelect([{ gallery: gallery(), owner }]);
 		resolveUserEntitlements.mockResolvedValueOnce({ effectivePlan: "pro" });
-		await expect(getPublicGalleryPlayer("gallery-1", "missing")).resolves.toBeNull();
+		await expect(getPublicGalleryPlayer(PUBLIC_GALLERY_ID, "missing")).resolves.toBeNull();
 
 		queueSelect([{ gallery: gallery(), owner }]);
 		resolveUserEntitlements.mockResolvedValueOnce({ effectivePlan: "pro" });
 		getTwitchClipPlaybackUrl.mockResolvedValueOnce(null);
-		await expect(getPublicGalleryPlayer("gallery-1", "b")).resolves.toMatchObject({ selectedIndex: 1, playbackUrl: null });
+		await expect(getPublicGalleryPlayer(PUBLIC_GALLERY_ID, "b")).resolves.toMatchObject({ selectedIndex: 1, playbackUrl: null });
 
 		queueSelect([{ gallery: gallery(), owner }]);
 		resolveUserEntitlements.mockResolvedValueOnce({ effectivePlan: "pro" });
 		getTwitchClipPlaybackUrl.mockRejectedValueOnce(new Error("failed"));
-		await expect(getPublicGalleryPlayer("gallery-1", "a")).resolves.toMatchObject({ playbackUrl: null });
+		await expect(getPublicGalleryPlayer(PUBLIC_GALLERY_ID, "a")).resolves.toMatchObject({ playbackUrl: null });
 	});
 
 	it("returns null when the public gallery bundle is unavailable", async () => {
 		const { getPublicGalleryPlayer } = await loadActions();
 		queueSelect([]);
-		await expect(getPublicGalleryPlayer("gallery-1", "a")).resolves.toBeNull();
+		await expect(getPublicGalleryPlayer(PUBLIC_GALLERY_ID, "a")).resolves.toBeNull();
 	});
 
 	it("resolves published gallery playback through the shared budgeted resolver", async () => {
@@ -414,8 +423,8 @@ describe("gallery actions", () => {
 		resolveUserEntitlements.mockResolvedValueOnce({ effectivePlan: "pro" });
 		getTwitchClipPlaybackUrl.mockResolvedValueOnce("https://video.example/clip.mp4");
 
-		await expect(getPublicGalleryPlayer("gallery-1", "a")).resolves.toMatchObject({ playbackUrl: "https://video.example/clip.mp4" });
-		expect(getTwitchClipPlaybackUrl).toHaveBeenCalledWith("a", "owner", { kind: "gallery", galleryId: "gallery-1" });
+		await expect(getPublicGalleryPlayer(PUBLIC_GALLERY_ID, "a")).resolves.toMatchObject({ playbackUrl: "https://video.example/clip.mp4" });
+		expect(getTwitchClipPlaybackUrl).toHaveBeenCalledWith("a", "owner", { kind: "gallery", galleryId: PUBLIC_GALLERY_ID });
 	});
 });
 

@@ -200,6 +200,8 @@ export enum StreamState {
 
 export enum Entitlement {
 	ProAccess = "pro_access",
+	/** One present to give to a friend. It gives its owner no Pro access. */
+	FreeGift = "free_gift",
 }
 
 export enum EntitlementGrantSource {
@@ -495,35 +497,6 @@ export enum RatingValueEnum {
 	GREAT = "great",
 	EXCELLENT = "excellent",
 }
-
-export type CampaignOffer = {
-	id: string;
-	name: string;
-	slug: string;
-	isEnabled: boolean;
-	startAt: string;
-	endAt: string | null;
-	priority: number;
-	showFloatingBanner: boolean;
-	showDashboardBanner?: boolean;
-	showPricingCard: boolean;
-	title: string;
-	subtitle: string | null;
-	badgeText: string | null;
-	floatingTitle?: string | null;
-	floatingSubtitle?: string | null;
-	ctaLabel: string;
-	floatingCtaLabel: string | null;
-	ctaHref: string;
-	offerCode: string | null;
-	utmCampaign: string;
-	autoApplyAtCheckout?: boolean;
-	showPricingTierPromo: boolean;
-	pricingMonthlyPromo: number | null;
-	pricingYearlyPromo: number | null;
-	iconUrl: string | null;
-	updated: string | null;
-};
 
 export type EventSubSubscription = {
 	type: string;

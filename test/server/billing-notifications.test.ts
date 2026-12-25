@@ -14,6 +14,8 @@ const chain = (result: unknown = []) => {
 	return q;
 };
 jest.mock("@/db/client", () => ({ db: { transaction: async (operation: any) => operation({ select: () => chain(previous ? [previous] : []), insert: () => chain(applied ? [{ id: "sub-1" }] : []), delete: () => chain() }), select: () => chain([]), update: () => chain(), insert: () => chain(), query: { usersTable: { findFirst: async () => ({ id: "alex" }) } } } }));
+const startSavedGifts = jest.fn();
+jest.mock("@/server/gifts", () => ({ startSavedGifts: (...args: unknown[]) => startSavedGifts(...args) }));
 jest.mock("@/server/billingCatalog", () => ({ resolveBillingProductForPrice: async (price: any) => price.metadata.key }));
 jest.mock("@lib/entitlements", () => ({ reconcileUserEntitlements: (...args: unknown[]) => reconcile(...args) }));
 jest.mock("@/server/notifications/benefit-events", () => ({ queueCancellationEmail: (...args: unknown[]) => queue(...args), queueSubscriptionCancellationReminders: (...args: unknown[]) => reminders(...args) }));
