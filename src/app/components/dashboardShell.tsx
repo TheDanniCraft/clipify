@@ -3,17 +3,19 @@ import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode, type
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Sidebar, Command, useSidebar } from "@heroui-pro/react";
 import { Button, Kbd, Link } from "@heroui/react";
-import { IconBolt, IconPalette, IconHome, IconLayoutCollage, IconVideo, IconScissors, IconLayoutGrid, IconPlaylist, IconPhoto, IconDeviceDesktop, IconTools, IconSettings, IconFolder, IconSearch, IconHelpCircle, IconUserCircle, IconPlug, IconId, IconCreditCard, IconUsers, IconPlayerPlay, IconAward, IconBuildingCommunity, IconSparkles } from "@tabler/icons-react";
+import { IconBolt, IconPalette, IconHome, IconLayoutCollage, IconVideo, IconScissors, IconLayoutGrid, IconPlaylist, IconPhoto, IconDeviceDesktop, IconTools, IconSettings, IconFolder, IconSearch, IconHelpCircle, IconUserCircle, IconPlug, IconId, IconCreditCard, IconGift, IconUsers, IconPlayerPlay, IconAward, IconBuildingCommunity, IconSparkles, IconListCheck } from "@tabler/icons-react";
 import NextLink from "next/link";
 import { ClipExportProvider, ExportQueueLauncher } from "./creator/clipExportQueue";
 import AdminNavigation from "./adminNavigation";
 import Logo from "./logo";
+import { listedAutopostPlatforms } from "@components/automations/autopostPlatforms";
+import type { AutopostProvider } from "@lib/autopost";
 import { settingsSections, settingsSection, toolSections } from "@lib/dashboardSections";
 import { searchCreatorLibrary } from "@actions/creatorLibrary";
 import { DashboardNavigationContext } from "./dashboardNavigation";
 import { isEmbeddedRoute } from "@lib/embeddedRoutes";
 import type { Permission } from "@/auth/permissions";
-type Destination = { title: string; href: string; permission: Permission | null; icon?: typeof IconHome; tour?: string };
+type Destination = { title: string; href: string; permission: Permission | null; icon?: typeof IconHome; tour?: string; comingSoon?: boolean };
 const destinations: Destination[] = [
 	{ title: "Home", href: "/dashboard", permission: "creator:read", icon: IconHome, tour: "dashboard-home" },
 	{ title: "Streams", href: "/dashboard/streams", permission: "creator:read", icon: IconVideo, tour: "streams-tab" },
@@ -30,12 +32,12 @@ type SearchClip = Extract<Awaited<ReturnType<typeof searchCreatorLibrary>>, { ok
 function markUtilityHostReady(node: HTMLDivElement | null) {
 	node?.setAttribute("data-dashboard-utilities-ready", "true");
 }
-function NavigationFrame({ children, creatorId, permissions, open, setOpen, isAdmin = false, showClipped = false }: { children: ReactNode; creatorId: string; permissions: Permission[]; open: boolean; setOpen: (open: boolean) => void; isAdmin?: boolean; showClipped?: boolean }) {
+function NavigationFrame({ children, creatorId, permissions, open, setOpen, isAdmin = false, showClipped = false, automationProviders = [] }: { children: ReactNode; creatorId: string; permissions: Permission[]; open: boolean; setOpen: (open: boolean) => void; isAdmin?: boolean; showClipped?: boolean; automationProviders?: AutopostProvider[] }) {
 	const router = useRouter();
 	const path = usePathname();
 	const params = useSearchParams();
 	const section = settingsSection(params);
-	const activeGroup = path.startsWith("/dashboard/settings") || path === "/dashboard/member-card" ? "settings" : path === "/dashboard/tools" ? "tools" : undefined;
+	const activeGroup = path.startsWith("/dashboard/settings") || path === "/dashboard/member-card" ? "settings" : path === "/dashboard/tools" ? "tools" : path.startsWith("/dashboard/automations") ? "automations" : undefined;
 	const commandKey = useSyncExternalStore(
 		() => () => undefined,
 		() => /Mac|iPhone|iPad/.test(navigator.platform),
@@ -54,20 +56,30 @@ function NavigationFrame({ children, creatorId, permissions, open, setOpen, isAd
 	const homeHref = permissions.length ? "/dashboard" : "/dashboard/agency";
 	const canSearchClips = permissions.includes("creator:read");
 	const searchLabel = canSearchClips ? "Search clips and tools" : "Search pages";
-	const settingsIcons = { brand: IconPalette, settings: IconUserCircle, connections: IconPlug, creator: IconId, billing: IconCreditCard, team: IconUsers };
+	const settingsIcons = { brand: IconPalette, settings: IconUserCircle, connections: IconPlug, creator: IconId, billing: IconCreditCard, gifts: IconGift, team: IconUsers };
 	const settingsItems: Destination[] = settingsSections.filter((item) => permissions.includes(item.permission)).map((item) => ({ ...item, icon: settingsIcons[item.key] }));
 	if (permissions.includes("account:read")) settingsItems.push({ title: "Badges", href: "/dashboard/member-card", permission: "account:read", icon: IconAward });
 	if (showClipped) settingsItems.push({ title: "Clipped", href: "/recap", permission: null, icon: IconSparkles });
 	const toolItems: Destination[] = permissions.length ? toolSections.map((item) => ({ ...item, permission: null, icon: item.title === "Clip Player" ? IconPlayerPlay : IconPhoto, tour: item.title === "Clip Player" ? "nav-tools" : undefined })) : [];
+	const automationItems: Destination[] = canSearchClips ? [{ title: "Overview", href: "/dashboard/automations", permission: "creator:read", icon: IconListCheck, tour: "automations-tab" }, ...listedAutopostPlatforms((id) => automationProviders.includes(id)).map((platform) => ({ title: platform.name, href: `/dashboard/automations/${platform.id}`, permission: "creator:read" as const, icon: platform.icon, comingSoon: platform.comingSoon }))] : [];
 	const allowed = [...(!permissions.length ? [{ title: "Agency", href: "/dashboard/agency", permission: null, icon: IconBuildingCommunity }] : []), ...destinations].filter((item) => (item.title === "Settings" ? settingsItems.length > 0 : item.title === "Tools" ? toolItems.length > 0 : item.permission === null || permissions.includes(item.permission)));
-	const searchable = [...new Map([...settingsItems, ...toolItems, ...allowed].map((item) => [item.href, item])).values()];
+	const searchable = [...new Map([...settingsItems, ...toolItems, ...automationItems.filter((item) => !item.comingSoon).map((item) => (item.title === "Overview" ? { ...item, title: "Automations", icon: IconBolt } : item)), ...allowed].map((item) => [item.href, item])).values()];
 	const resources = allowed.filter((item) => ["Overlays", "Playlists", "Galleries", "Runner", "Clip layouts"].includes(item.title));
-	const currentChild = activeGroup === "settings" && path === "/dashboard/settings" ? settingsItems.find((item) => item.href === settingsSections.find((candidate) => candidate.key === section)?.href) : activeGroup === "settings" && path.startsWith("/dashboard/settings/migration") ? settingsItems.find((item) => item.href === settingsSections.find((candidate) => candidate.key === "billing")?.href) : activeGroup === "tools" ? toolItems[params.get("tool") === "gallery" ? 1 : 0] : undefined;
+	const currentChild =
+		activeGroup === "settings" && path === "/dashboard/settings"
+			? settingsItems.find((item) => item.href === settingsSections.find((candidate) => candidate.key === section)?.href)
+			: activeGroup === "settings" && path.startsWith("/dashboard/settings/migration")
+				? settingsItems.find((item) => item.href === settingsSections.find((candidate) => candidate.key === "billing")?.href)
+				: activeGroup === "automations"
+					? automationItems.find((item) => item.href === path)
+					: activeGroup === "tools"
+						? toolItems[params.get("tool") === "gallery" ? 1 : 0]
+						: undefined;
 	let active = path;
 	if (path.startsWith("/dashboard/overlay/")) active = "/dashboard/overlays";
 	if (path.startsWith("/dashboard/playlist/")) active = "/dashboard/playlists";
 	if (path.startsWith("/dashboard/runner/")) active = "/dashboard/runners";
-	const current = path === "/dashboard/member-card" ? { title: "Badges", href: "/dashboard/member-card", permission: null } : allowed.find((item) => active === item.href || (item.href !== "/dashboard" && active.startsWith(item.href + "/")));
+	const current = path === "/dashboard/member-card" ? { title: "Badges", href: "/dashboard/member-card", permission: null } : activeGroup === "automations" && automationItems.length ? { title: "Automations", href: "/dashboard/automations", permission: null } : allowed.find((item) => active === item.href || (item.href !== "/dashboard" && active.startsWith(item.href + "/")));
 	useEffect(() => {
 		if (!isMobileOpen) return;
 		const closeForUtility = (event: MouseEvent) => {
@@ -81,6 +93,23 @@ function NavigationFrame({ children, creatorId, permissions, open, setOpen, isAd
 	useEffect(() => {
 		setMobileOpen(false);
 	}, [navigationKey, setMobileOpen]);
+
+	// The menu can be taller than the window; the page someone is on must not hide below the fold.
+	useEffect(() => {
+		// The open group unfolds first, so its entries have no final position right away.
+		const timer = setTimeout(() => {
+			for (const item of document.querySelectorAll<HTMLElement>('.clipify-creator-navigation [aria-current="page"]')) {
+				let box = item.parentElement;
+				while (box && !(box.scrollHeight > box.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(box).overflowY))) box = box.parentElement;
+				if (!box || box === document.documentElement || box === document.body) continue;
+				const entry = item.getBoundingClientRect();
+				const view = box.getBoundingClientRect();
+				// The list fades out at its edges.
+				if (entry.top < view.top + 24 || entry.bottom > view.bottom - 40) box.scrollTop += entry.top - view.top - (view.height - entry.height) / 2;
+			}
+		}, 350);
+		return () => clearTimeout(timer);
+	}, [navigationKey, isMobileOpen]);
 
 	const toggle = () => (isMobile ? setMobileOpen(!isMobileOpen) : setOpen(!open));
 	const showSearch = () => {
@@ -144,13 +173,25 @@ function NavigationFrame({ children, creatorId, permissions, open, setOpen, isAd
 		};
 	}, [creatorId, query, searchOpen, retry, canSearchClips]);
 	const menuItem = (item: Destination) => (
-		<Sidebar.MenuItem key={item.href} id={item.href} href={item.href} isCurrent={(currentChild?.href ?? current?.href) === item.href} render={(props) => <div {...props} aria-current={(currentChild?.href ?? current?.href) === item.href ? "page" : undefined} />} aria-current={(currentChild?.href ?? current?.href) === item.href ? "page" : undefined} textValue={item.title} data-tour={item.tour} data-guide-navigation>
+		<Sidebar.MenuItem
+			key={item.href}
+			id={item.href}
+			href={item.comingSoon ? undefined : item.href}
+			isDisabled={item.comingSoon}
+			isCurrent={(currentChild?.href ?? current?.href) === item.href}
+			render={(props) => <div {...props} aria-current={(currentChild?.href ?? current?.href) === item.href ? "page" : undefined} />}
+			aria-current={(currentChild?.href ?? current?.href) === item.href ? "page" : undefined}
+			textValue={item.comingSoon ? `${item.title}, coming soon` : item.title}
+			data-tour={item.tour}
+			data-guide-navigation
+		>
 			{item.icon ? (
 				<Sidebar.MenuIcon>
 					<item.icon className='size-4' />
 				</Sidebar.MenuIcon>
 			) : null}
 			<Sidebar.MenuLabel>{item.title}</Sidebar.MenuLabel>
+			{item.comingSoon ? <Sidebar.MenuChip>Soon</Sidebar.MenuChip> : null}
 		</Sidebar.MenuItem>
 	);
 	const navigation = (
@@ -190,6 +231,7 @@ function NavigationFrame({ children, creatorId, permissions, open, setOpen, isAd
 							</Sidebar.MenuItem>
 						) : null}
 						{[
+							{ id: "automations", title: "Automations", icon: IconBolt, items: automationItems },
 							{ id: "tools", title: "Tools", icon: IconTools, items: toolItems },
 							{ id: "settings", title: "Settings", icon: IconSettings, items: settingsItems },
 						]
@@ -203,18 +245,7 @@ function NavigationFrame({ children, creatorId, permissions, open, setOpen, isAd
 									<Sidebar.MenuTrigger>
 										<Sidebar.MenuIndicator />
 									</Sidebar.MenuTrigger>
-									<Sidebar.Submenu>
-										{group.items.map(menuItem)}
-										{group.id === "tools" && canSearchClips ? (
-											<Sidebar.MenuItem id='automations' textValue='Automations, coming soon' isDisabled tooltip='Automations — coming soon'>
-												<Sidebar.MenuIcon>
-													<IconBolt className='size-4' />
-												</Sidebar.MenuIcon>
-												<Sidebar.MenuLabel>Automations</Sidebar.MenuLabel>
-												<Sidebar.MenuChip>Coming soon</Sidebar.MenuChip>
-											</Sidebar.MenuItem>
-										) : null}
-									</Sidebar.Submenu>
+									<Sidebar.Submenu>{group.items.map(menuItem)}</Sidebar.Submenu>
 								</Sidebar.MenuItem>
 							))}
 					</Sidebar.Menu>
@@ -262,7 +293,7 @@ function NavigationFrame({ children, creatorId, permissions, open, setOpen, isAd
 					? {
 							href: current.href,
 							title: current.title,
-							detail: Boolean(currentChild) || path !== current.href,
+							detail: (Boolean(currentChild) && (activeGroup !== "automations" || currentChild?.href !== current.href)) || path !== current.href,
 							detailLabel:
 								(path.startsWith("/dashboard/settings/migration") ? "Move subscription" : undefined) ??
 								currentChild?.title ??
@@ -373,7 +404,7 @@ function NavigationFrame({ children, creatorId, permissions, open, setOpen, isAd
 		</DashboardNavigationContext.Provider>
 	);
 }
-export default function DashboardShell({ children, creatorId, permissions, isAdmin = false, showClipped = false }: { children: ReactNode; creatorId: string; permissions: Permission[]; isAdmin?: boolean; showClipped?: boolean }) {
+export default function DashboardShell({ children, creatorId, permissions, isAdmin = false, showClipped = false, automationProviders = [] }: { children: ReactNode; creatorId: string; permissions: Permission[]; isAdmin?: boolean; showClipped?: boolean; automationProviders?: AutopostProvider[] }) {
 	const router = useRouter();
 	const path = usePathname();
 	const [open, setOpen] = useState(true);
@@ -381,7 +412,7 @@ export default function DashboardShell({ children, creatorId, permissions, isAdm
 	return (
 		<Sidebar.Provider open={open} onOpenChange={setOpen} navigate={router.push} toggleShortcut={false}>
 			<ClipExportProvider key={creatorId} creatorId={creatorId}>
-				<NavigationFrame isAdmin={isAdmin} showClipped={showClipped} creatorId={creatorId} permissions={permissions} open={open} setOpen={setOpen}>
+				<NavigationFrame automationProviders={automationProviders} isAdmin={isAdmin} showClipped={showClipped} creatorId={creatorId} permissions={permissions} open={open} setOpen={setOpen}>
 					{children}
 				</NavigationFrame>
 			</ClipExportProvider>

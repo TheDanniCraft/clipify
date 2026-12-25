@@ -27,6 +27,7 @@ import { getUpgradeCopy } from "@lib/upgradeCopy";
 import UpgradeModal from "@components/upgradeModal";
 import BrandSettingsPanel from "@components/settings/BrandSettingsPanel";
 import BillingPanel from "./billing-panel";
+import GiftsPanel from "./gifts-panel";
 import ChatwootData from "@components/chatwootData";
 import ControlledModal from "@components/controlledModal";
 import CreatorAnalyticsCard from "@components/creator/CreatorAnalyticsCard";
@@ -380,6 +381,8 @@ export default function SettingsPage() {
 							<TeamSettingsPanel embedded />
 						) : sectionTab === "billing" ? (
 							<BillingPanel user={user} />
+						) : sectionTab === "gifts" ? (
+							<GiftsPanel />
 						) : sectionTab === "connections" ? (
 							<div className='mt-4 space-y-4'>
 								<LinkedAccountsPanel />

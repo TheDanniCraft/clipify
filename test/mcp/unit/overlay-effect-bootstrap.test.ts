@@ -11,8 +11,10 @@ jest.mock("@lib/operationalHealth", () => ({ startOperationalHealthPublisher: je
 jest.mock("@lib/accountLifecycleScheduler", () => ({ startAccountLifecycleScheduler: jest.fn() }));
 jest.mock("@/server/mcp/cleanup-scheduler", () => ({ startMcpCleanupScheduler: jest.fn() }));
 jest.mock("@/server/resources/overlay-effect-scheduler", () => ({ startOverlayEffectScheduler: jest.fn() }));
+jest.mock("@/server/autopost/scheduler", () => ({ startAutopostScheduler: jest.fn() }));
 import { register } from "@/instrumentation";
 import { startOverlayEffectScheduler } from "@/server/resources/overlay-effect-scheduler";
+import { startAutopostScheduler } from "@/server/autopost/scheduler";
 import { startMcpCleanupScheduler } from "@/server/mcp/cleanup-scheduler";
 const original = { ...process.env };
 beforeEach(() => {
@@ -29,6 +31,7 @@ test("TDD-OVERLAY-EFFECT-009 Node bootstrap starts private effects even without 
 	await register();
 	expect(startOverlayEffectScheduler).toHaveBeenCalledTimes(1);
 	expect(startMcpCleanupScheduler).toHaveBeenCalledTimes(1);
+	expect(startAutopostScheduler).toHaveBeenCalledTimes(1);
 });
 test.each(["edge", "unspecified", "disabled"])("private effects are not started for %s bootstrap", async (mode) => {
 	if (mode === "edge") process.env.NEXT_RUNTIME = "edge";
@@ -40,4 +43,5 @@ test.each(["edge", "unspecified", "disabled"])("private effects are not started 
 	await register();
 	expect(startOverlayEffectScheduler).not.toHaveBeenCalled();
 	expect(startMcpCleanupScheduler).not.toHaveBeenCalled();
+	expect(startAutopostScheduler).not.toHaveBeenCalled();
 });

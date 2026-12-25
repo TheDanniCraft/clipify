@@ -3,17 +3,17 @@
 import { useEffect, useState } from "react";
 import { trackEvent } from "@lib/analytics";
 
-import type { CampaignOffer } from "@types";
+import type { Campaign } from "@lib/campaigns";
 import BasicNavbar from "@components/LandingPage/basicNavbar";
 import { Accordion, Link, Card } from "@heroui/react";
 import { buttonVariants } from "@heroui/styles";
-import Image from "next/image";
 
 import { IconArrowRight, IconBrandTwitch, IconChevronDown, IconUsersGroup } from "@tabler/icons-react";
 import TiersComponent from "@components/Pricing";
 import faqs from "@components/LandingPage/faqs";
 import CommunityTeaser from "@components/LandingPage/communityTeaser";
 import Footer from "@components/footer";
+import CampaignIcon from "@components/campaignIcon";
 import FloatingBanner from "@components/floatingBanner";
 import DemoPlayer from "@components/DemoPlayer";
 import ProductImage from "@components/LandingPage/productImage";
@@ -22,30 +22,15 @@ import { getPublicCommunityTeaserAction } from "@actions/community";
 import type { CommunityTeaserPayload } from "@lib/community-types";
 import type { RuntimePricing } from "@components/Pricing/pricing-types";
 
-export function buildCampaignOfferHref(ctaHref: string, utmCampaign?: string | null): string {
-	if (!utmCampaign) return ctaHref;
-
-	try {
-		const url = new URL(ctaHref, "https://clipify.local");
-		if (url.pathname !== "/redeem" || url.searchParams.has("campaign")) return ctaHref;
-		url.searchParams.set("campaign", utmCampaign);
-		const isAbsolute = /^[a-zA-Z][a-zA-Z\d+\-.]*:/.test(ctaHref);
-		return isAbsolute ? url.toString() : `${url.pathname}${url.search}${url.hash}`;
-	} catch {
-		return ctaHref;
-	}
-}
-
 type HomePageClientProps = {
-	campaignOffer: CampaignOffer | null;
+	/** Floats over the page. */
+	banner: Campaign | null;
+	/** Stands above the plans. */
+	campaign: Campaign | null;
 	pricing: RuntimePricing;
 };
 
-export default function HomePageClient({ campaignOffer, pricing }: HomePageClientProps) {
-	const campaignOfferHref = campaignOffer ? buildCampaignOfferHref(campaignOffer.ctaHref, campaignOffer.utmCampaign) : null;
-	const floatingCtaLabel = campaignOffer?.floatingCtaLabel ?? campaignOffer?.ctaLabel;
-	const floatingTitle = campaignOffer?.floatingTitle ?? campaignOffer?.badgeText ?? campaignOffer?.title;
-	const floatingSubtitle = campaignOffer?.floatingSubtitle ?? campaignOffer?.subtitle ?? campaignOffer?.title;
+export default function HomePageClient({ banner, campaign, pricing }: HomePageClientProps) {
 	const [communityPreview, setCommunityPreview] = useState<CommunityTeaserPayload | null>(null);
 	const communityStreamers = communityPreview?.streamers ?? [];
 
@@ -67,15 +52,20 @@ export default function HomePageClient({ campaignOffer, pricing }: HomePageClien
 		};
 	}, []);
 
-	const floatingBannerCta = campaignOffer ? (
-		<Link href={campaignOfferHref ?? campaignOffer.ctaHref} className={buttonVariants({ variant: "primary", size: "sm", className: "bg-accent-foreground text-accent hover:bg-accent-foreground/90" })}>
-			{floatingCtaLabel}
-		</Link>
-	) : undefined;
-
 	return (
 		<>
-			{campaignOffer && campaignOffer.showFloatingBanner ? <FloatingBanner icon={campaignOffer.iconUrl ? <Image unoptimized alt={`${campaignOffer.title} Icon`} src={campaignOffer.iconUrl} width={50} height={50} className='h-[50px] w-[50px] shrink-0 rounded-none object-contain' /> : undefined} title={floatingTitle ?? campaignOffer.title} text={floatingSubtitle ?? campaignOffer.title} cta={floatingBannerCta} /> : null}
+			{banner ? (
+				<FloatingBanner
+					icon={banner.icon ? <CampaignIcon icon={banner.icon} className='text-4xl' /> : undefined}
+					title={banner.title}
+					text={banner.text}
+					cta={
+						<Link href={banner.href} className={buttonVariants({ variant: "primary", size: "sm", className: "bg-accent-foreground text-accent hover:bg-accent-foreground/90" })}>
+							{banner.buttonLabel}
+						</Link>
+					}
+				/>
+			) : null}
 			<main id='home'>
 				<div className='bg-background text-foreground'>
 					<BasicNavbar classNames={{ wrapper: "max-w-7xl" }} />
@@ -235,45 +225,43 @@ export default function HomePageClient({ campaignOffer, pricing }: HomePageClien
 							</h2>
 							<p className='mt-4 text-base leading-relaxed text-foreground/75'>Get your first clip playlist on stream for free. No card required.</p>
 						</div>
-						{campaignOffer && campaignOffer.showPricingCard ? (
-							<div className='mx-auto w-full max-w-md mt-12'>
+						{campaign ? (
+							<div className='mx-auto mb-6 mt-12 w-full max-w-md'>
 								<div className='relative'>
 									<div className='absolute -inset-1 rounded-xl bg-gradient-to-r from-purple-600 to-indigo-600 blur-2xl opacity-60'></div>
 
 									<Card className='relative bg-gradient-to-r from-purple-600 to-indigo-600 text-white rounded-xl shadow-lg'>
 										<Card.Header className='p-4 pb-2'>
 											<div className='flex items-center gap-2 rounded-none'>
-												{campaignOffer.iconUrl ? <Image unoptimized alt={`${campaignOffer.title} Icon`} className='rounded-none' src={campaignOffer.iconUrl} width={28} height={28} /> : null}
-												<h2 className='text-[17px] md:text-[18px] font-semibold leading-[1.1] tracking-tight'>{campaignOffer.title}</h2>
+												<CampaignIcon icon={campaign.icon} className='text-3xl' />
+												<h2 className='text-[17px] md:text-[18px] font-semibold leading-[1.1] tracking-tight'>{campaign.title}</h2>
 											</div>
 										</Card.Header>
 
 										<Card.Content className='px-4 pb-4 space-y-3'>
 											<p className='text-base'>
-												{campaignOffer.offerCode ? (
+												{campaign.text}
+												{campaign.code ? (
 													<>
-														Use <span className='font-bold bg-white text-purple-700 px-2 py-0.5 rounded'>{campaignOffer.offerCode}</span>
-														{campaignOffer.subtitle ? ` ${campaignOffer.subtitle}` : ""}
+														{campaign.text ? " " : ""}Use the code <span className='font-bold bg-white text-purple-700 px-2 py-0.5 rounded'>{campaign.code}</span>
 													</>
-												) : (
-													(campaignOffer.subtitle ?? campaignOffer.badgeText ?? campaignOffer.title)
-												)}
+												) : null}
 											</p>
-											{campaignOffer?.endAt ? (
+											{campaign.endAt ? (
 												<div className='flex justify-center'>
-													<CountdownTimer endAt={campaignOffer.endAt} tone='light' showSeconds className='pt-1' />
+													<CountdownTimer endAt={campaign.endAt} tone='light' showSeconds className='pt-1 max-sm:gap-1' boxClassName='max-sm:h-7 max-sm:min-w-4 max-sm:px-0.5 max-sm:text-sm' />
 												</div>
 											) : null}
 
-											<Link href={campaignOfferHref ?? campaignOffer.ctaHref} className={buttonVariants({ variant: "primary", fullWidth: true, className: "bg-accent-foreground text-accent hover:bg-accent-foreground/90" })}>
-												{campaignOffer.ctaLabel}
+											<Link href={campaign.href} className={buttonVariants({ variant: "primary", fullWidth: true, className: "bg-accent-foreground text-accent hover:bg-accent-foreground/90" })}>
+												{campaign.buttonLabel}
 											</Link>
 										</Card.Content>
 									</Card>
 								</div>
 							</div>
 						) : null}
-						<TiersComponent source='homepage' campaignOffer={campaignOffer} pricing={pricing} showRunner={false} />
+						<TiersComponent source='homepage' campaign={campaign} pricing={pricing} showRunner={false} />
 					</section>
 
 					<section id='faq' aria-labelledby='faq-heading' className='scroll-mt-20 border-t border-border'>

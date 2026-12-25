@@ -1,10 +1,8 @@
 import { socialPreview } from "@lib/socialPreview";
 import HomePageClient from "./HomePageClient";
 import type { Metadata } from "next";
-import { getActiveCampaignOffer } from "@lib/campaignOffers";
-import { resolveBillingCatalog } from "@/server/billingCatalog";
-import { BillingProduct } from "@types";
-import { FrequencyEnum, type RuntimePricing } from "@components/Pricing/pricing-types";
+import { getActiveCampaigns } from "@/server/campaigns";
+import { resolvePublicPricing } from "@/server/publicPricing";
 
 export const dynamic = "force-dynamic";
 
@@ -20,10 +18,7 @@ export const metadata: Metadata = {
 };
 
 export default async function Home() {
-	const [campaignOffer, catalog] = await Promise.all([getActiveCampaignOffer(), resolveBillingCatalog()]);
-	const pricing: RuntimePricing = {
-		pro: { [FrequencyEnum.Monthly]: catalog[BillingProduct.Pro].monthly, [FrequencyEnum.Yearly]: catalog[BillingProduct.Pro].yearly },
-	};
+	const [campaigns, pricing] = await Promise.all([getActiveCampaigns(), resolvePublicPricing()]);
 
-	return <HomePageClient campaignOffer={campaignOffer} pricing={pricing} />;
+	return <HomePageClient banner={campaigns.landing} campaign={campaigns.pricing} pricing={pricing} />;
 }

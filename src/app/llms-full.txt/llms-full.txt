@@ -29,7 +29,7 @@ This reference describes the current application and pricing catalog. Planned ro
 - One output downloads as MP4; multiple outputs download as a ZIP of videos without a metadata sidecar. The export queue shows progress, skipped-file reasons, cancellation and retry. Keep the browser tab open while processing.
 - General, YouTube, TikTok, Instagram Reels, Reddit, Discord and custom-size presets prepare downloadable files. Discord options distinguish upload allowances. A preset is not an automatic upload or a guarantee that a platform will accept a file.
 - Composed exports depend on browser/device capabilities. Unsupported conversion, authorization failures and size constraints have local recovery feedback. Retry does not require rebuilding the whole clip selection.
-- Start at https://clipify.us/features#exports, then Clip Inventory, a stream's clips, or Clip layouts in the dashboard. Automated social publishing and social-post scheduling are not included.
+- Start at https://clipify.us/features#exports, then Clip Inventory, a stream's clips, or Clip layouts in the dashboard. Automations can post the best clips of a finished stream to the creator's Discord server. Free posts one clip per stream to one destination; Pro posts up to 10. Publishing to other platforms and scheduled posts are not included.
 
 ## Browser-source overlays and playback
 

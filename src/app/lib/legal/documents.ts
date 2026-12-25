@@ -25,9 +25,9 @@ export const legalDocumentRoutes = {
 } as const;
 
 export const legalDocuments: readonly LegalDocumentManifestEntry[] = [
-	{ id: "privacy", route: legalDocumentRoutes.privacy, title: "Privacy Policy", description: "How Clipify collects, uses, shares, and protects personal data.", ...initialPolicyMetadata, version: "1.5.0", effectiveDate: "2026-12-15", updatedDate: "2026-12-15" },
+	{ id: "privacy", route: legalDocumentRoutes.privacy, title: "Privacy Policy", description: "How Clipify collects, uses, shares, and protects personal data.", ...initialPolicyMetadata, version: "1.6.0", effectiveDate: "2026-12-22", updatedDate: "2026-12-22" },
 	{ id: "cookies", route: legalDocumentRoutes.cookies, title: "Cookie Policy", description: "Which services and browser storage Clipify uses, and how you can manage optional choices.", ...initialPolicyMetadata, version: "1.4.0", effectiveDate: "2026-11-14", updatedDate: "2026-11-14" },
-	{ id: "terms", route: legalDocumentRoutes.terms, title: "Terms of Service", description: "The rules that apply when you use Clipify and the self-hosted Runner.", ...initialPolicyMetadata, version: "1.2.0", effectiveDate: "2026-12-15", updatedDate: "2026-12-15" },
+	{ id: "terms", route: legalDocumentRoutes.terms, title: "Terms of Service", description: "The rules that apply when you use Clipify and the self-hosted Runner.", ...initialPolicyMetadata, version: "1.3.0", effectiveDate: "2026-12-22", updatedDate: "2026-12-22" },
 	{ id: "privacy-requests", route: legalDocumentRoutes.privacyRequests, title: "Privacy Requests", description: "How to exercise your privacy rights and what to expect after contacting us.", ...initialPolicyMetadata },
 	{ id: "imprint", route: legalDocumentRoutes.imprint, title: "Imprint", description: "Provider and contact information for Clipify.", ...initialPolicyMetadata },
 ];
@@ -57,6 +57,9 @@ export const privacyPolicySections: readonly LegalDocumentSection[] = [
 			"Account and Twitch data, including your Twitch user ID, login name, display name, profile image, email address, OAuth scopes and tokens, channel information, and account creation date.",
 			"Clipify configuration and content, including overlays, playlists, clip references, playback rules, themes, commands, moderation queues, creator-page settings, and self-hosted Runner configuration.",
 			"Twitch interaction data needed for enabled features, including clips, channel events, rewards, chat messages and commands, moderator status, and EventSub delivery metadata.",
+			"Discord data if you connect a server for Automations, including the ID and name of the server and the channel you choose, the ID of a role you choose to mention, the Discord user ID of the person who added Clipify, and for each post the message ID and link, the clip, its text, the Twitch names of the viewers who created it, and the delivery status.",
+			"YouTube data if you connect your Google account and use it for Automations, including the ID and name of your channel, access and refresh tokens, your upload settings, and for each upload the video ID and link, its title and description, and the processing status.",
+			"TikTok data if you connect your account for Automations, including your TikTok ID and display name, access and refresh tokens, the posting options TikTok reports for your account, the choices you make before each post, and for each post its ID, link, caption, and status.",
 			"Billing data, including plan, subscription status, customer, checkout and subscription references from Creem and, for subscriptions started before the move to Creem, Stripe, invoices, payment status, and tax-related records. Clipify does not store complete card numbers.",
 			"Communications and preferences, including support messages, newsletter subscriptions, product-update choices, feedback, privacy choices, and privacy requests.",
 			"Technical and security data, including IP and network metadata, browser and device information, request and error details, timestamps, rate-limit data, audit records, and performance measurements.",
@@ -68,7 +71,7 @@ export const privacyPolicySections: readonly LegalDocumentSection[] = [
 		title: "3. Why we process information",
 		summary: "We process personal data only for a defined purpose and with an applicable legal basis.",
 		items: [
-			"To create and operate your account, connect Twitch, provide overlays, process clips, apply your settings, and deliver paid features: performance of a contract or steps requested before entering one (Article 6(1)(b) GDPR).",
+			"To create and operate your account, connect Twitch, provide overlays, process clips, post clips to the destinations you connect, apply your settings, and deliver paid features: performance of a contract or steps requested before entering one (Article 6(1)(b) GDPR).",
 			"To process subscriptions, invoices, refunds, accounting, and legally required records: performance of a contract and compliance with legal obligations (Articles 6(1)(b) and 6(1)(c) GDPR).",
 			"To secure Clipify, prevent abuse and fraud, diagnose backend failures, enforce our Terms, and establish or defend legal claims: our legitimate interests in operating a safe and reliable service (Article 6(1)(f) GDPR).",
 			"To load optional support chat, browser performance monitoring, profiling, or Session Replay: your consent (Article 6(1)(a) GDPR), which you can withdraw for the future in Cookie preferences.",
@@ -88,7 +91,14 @@ export const privacyPolicySections: readonly LegalDocumentSection[] = [
 		id: "twitch-integrations",
 		title: "5. Clip, overlay, chat, and channel features",
 		summary: "Clipify processes the Twitch content and channel events required to run the features you configure.",
-		details: ["This may include retrieving and caching clips, resolving playback URLs, receiving EventSub notifications, reacting to channel-point rewards or chat commands, displaying creator information, and delivering browser-source overlays. Clipify does not claim ownership of Twitch or creator content.", "Public overlays, galleries, and creator pages can disclose content and profile information that you choose to publish. Review those settings before sharing a public URL."],
+		details: [
+			"This may include retrieving and caching clips, resolving playback URLs, receiving EventSub notifications, reacting to channel-point rewards or chat commands, displaying creator information, and delivering browser-source overlays. Clipify does not claim ownership of Twitch or creator content.",
+			"Public overlays, galleries, and creator pages can disclose content and profile information that you choose to publish. Review those settings before sharing a public URL.",
+			"If you turn on Automations for Discord, Clipify selects clips after your stream ends, renders them as videos, and sends the video or a preview image with its title, text, and links to the Discord channel you chose. The text can contain the Twitch name of the viewer who created the clip. Posts stay in Discord until they are deleted there.",
+			"To let you choose a channel and a role, Clipify reads the channels it can see and the roles that everyone may mention. Clipify does not read messages or member lists in your server. When someone uses the /clips command, Discord sends us the command, its options, the server, and details of the person who used it. We answer with public clip information and do not store who used the command.",
+			"If you turn on Automations for YouTube, Clipify uses YouTube API Services to read the name of your channel, upload the videos with the title, description, and visibility you set, and check whether YouTube has processed them. We do not use this data for advertising and do not sell it. The Google Privacy Policy (http://www.google.com/policies/privacy) applies to YouTube. You can disconnect Google in Settings → Connections or revoke access in your Google security settings (https://security.google.com/settings/security/permissions).",
+			"If you turn on Automations for TikTok, Clipify reads your display name and the posting options available to you, and sends a video with its caption and your choices only after you approve that post. You can disconnect TikTok in Automations or remove Clipify in the TikTok app.",
+		],
 	},
 	{
 		id: "payments",
@@ -135,6 +145,9 @@ export const privacyPolicySections: readonly LegalDocumentSection[] = [
 		summary: "We disclose personal data only where needed to provide Clipify, comply with law, protect rights, or complete a transaction you request.",
 		items: [
 			"Twitch Interactive, Inc. for authentication, channel data, clips, chat, rewards, and connected Twitch functionality.",
+			"Discord Inc. for connecting your server, posting clips, and answering commands in the servers and channels you select.",
+			"Google Ireland Limited and Google LLC (YouTube) for connecting your channel and uploading the videos you choose to post.",
+			"TikTok Technology Limited and affiliated TikTok companies for connecting your account and publishing the videos you approve.",
 			"Armitage Labs OÜ (Creem), Estonia, as merchant of record for checkout, subscriptions, payments, fraud prevention, invoices, and tax handling.",
 			"Stripe group companies for subscriptions started before the move to Creem, and for refunds, disputes, and records of earlier payments.",
 			"Cloudflare, Inc. for Turnstile abuse prevention and network security on protected flows.",
@@ -146,6 +159,10 @@ export const privacyPolicySections: readonly LegalDocumentSection[] = [
 		linkHeading: "Provider privacy notices",
 		links: [
 			{ label: "Twitch Privacy Notice", href: "https://www.twitch.tv/p/en/legal/privacy-notice/" },
+			{ label: "Discord Privacy Policy", href: "https://discord.com/privacy" },
+			{ label: "Google Privacy Policy", href: "http://www.google.com/policies/privacy" },
+			{ label: "Google security settings", href: "https://security.google.com/settings/security/permissions" },
+			{ label: "TikTok Privacy Policy", href: "https://www.tiktok.com/legal/page/eea/privacy-policy/en" },
 			{ label: "Creem Privacy Policy", href: "https://www.creem.io/privacy" },
 			{ label: "Stripe Privacy Policy", href: "https://stripe.com/privacy" },
 			{ label: "Cloudflare Privacy Policy", href: "https://www.cloudflare.com/privacypolicy/" },
@@ -165,6 +182,8 @@ export const privacyPolicySections: readonly LegalDocumentSection[] = [
 		items: [
 			"Authentication nonces normally expire after ten minutes and active account-session cookies after two hours.",
 			"Consent choices are retained for six months before renewal is requested.",
+			"Discord connections, the chosen channel, and the list of posts are kept until you remove the destination, disconnect the server, or your account is deleted. Automation settings and records of processed streams are kept until your account is deleted.",
+			"YouTube and TikTok tokens are deleted when you disconnect the account or your Clipify account is deleted. The list of posts is kept until you remove the destination, disconnect the account, or your Clipify account is deleted.",
 			"Support conversations are kept until resolved or deletion is requested, unless a legal or dispute-related need requires longer retention.",
 			"Billing, invoice, and transaction records are retained for applicable tax and commercial-law periods.",
 			"Operational logs, diagnostics, caches, and backups are rotated according to their purpose, risk, and configured retention. Sentry data follows the configured project retention period.",

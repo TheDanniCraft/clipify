@@ -117,6 +117,18 @@ exported by the collector. Cloud import/deployment is separate from local
 acceptance; new crawler/outbox/fallback fields appear after the app is released
 and the existing collector scrapes that version.
 
+## Automations
+
+`autopost` contains counts only: queue state, results of the last 24 hours, failure
+codes and totals per platform come from the database and are the same on every
+replica. `autopost.renders` counts per server process since its last start, video
+previews included, wherever they were rendered. `autopost.workers` shows the render
+workers connected to that process, their places and the clips they took. A post counts as waiting only while its place and automation are
+on; otherwise it is paused. `youtube.postedToday` follows midnight Pacific Time, when
+YouTube resets its daily limit. The same numbers appear on the admin page and in the
+"Automations" and "Automation history" rows of the dashboard. They stay "No data yet"
+until the release that exports them is scraped.
+
 ## Onboarding guides
 
 `onboarding` is a fresh, single SQL aggregate over saved account guide records.
@@ -233,3 +245,7 @@ Existing per-tool failure counters distinguish missing scopes and plan restricti
 Umami's optional events remain behind statistics consent: `connected_app_authorized` has `stage=code_issued`; `connected_app_handoff_clicked` records a return-link click; `mcp_authenticated_request` records an authenticated `initialize` or `tools_list` request; `mcp_tool_result` records bounded tool/outcome/reason/result-state labels. Requests are not unique users. An authenticated request proves an accepted token and grant, not successful initialization or completion of the user's task. `first_playback` and verified payments remain separate outcomes. No callback URLs, OAuth codes, prompts or clip titles are included.
 
 Native SDK tests establish protocol behavior, not acceptance in the ChatGPT host UI. This change does not modify the plugin package, store listing or dashboard configuration.
+
+## Gifts
+
+The health response includes `gifts`, flattened as `gifts_*`. `links` counts gift links without unpaid ones, `active` the links that can still be opened, and `unopened` the active links nobody opened yet. `opened` counts openings, so one admin link can add many. `saved` are gifts of people who still pay, which start when their paid plan ends. The values are aggregates without names or codes, and stay unavailable until the release with this change is deployed and scraped.

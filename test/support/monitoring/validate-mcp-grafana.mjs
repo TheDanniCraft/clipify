@@ -32,7 +32,7 @@ function flattenNumbers(value, path) {
 	if (typeof value === "number") fields[path] = value;
 	else if (value && typeof value === "object") for (const [key, child] of Object.entries(value)) flattenNumbers(child, `${path}_${key}`);
 }
-for (const key of ["crawler", "notifications", "clips", "onboarding", "conversion", "billing", "analyticsCache", "presence"]) flattenNumbers(sample[key], key);
+for (const key of ["crawler", "notifications", "clips", "onboarding", "conversion", "billing", "analyticsCache", "presence", "autopost", "gifts"]) flattenNumbers(sample[key], key);
 const healthFixture = { ...sample, mcpClients: { ...sample.mcpClients, items: Array.from({ length: 25 }, (_, index) => ({ name: index === 0 ? "Meta MCP" : `Custom ${index + 1}`, registeredClients: 1, authorizedClients: 1, activeConnections: 1, activeClients30d: 1, calls30d: 4 })) } };
 let healthReads = 0;
 const fixture = createServer((request, response) => {
@@ -233,6 +233,12 @@ assert(JSON.stringify(namedApplications).includes("Custom 25"), "Every applicati
 assert(healthReads > 0, "Named applications are read through the authenticated health datasource");
 assert(values("normal", "Oldest overdue email").every((value) => value === 30));
 assert(values("normal", "Crawler wait time").includes(45));
+assert(values("normal", "Longest wait").every((value) => value === 95));
+assert(
+	values("replicas", "Posts waiting").every((value) => value === 4),
+	"The shared queue must not double across replicas",
+);
+assert.equal(values("normal", "Failure reasons in 24 hours").length > 0, true);
 assert.deepEqual(values("normal", "Twitch creators online"), [2]);
 assert.deepEqual(values("normal", "Twitch creators offline"), [3]);
 assert.deepEqual(values("replicas", "Twitch creators online"), [2], "Shared Twitch counts must not double across replicas");

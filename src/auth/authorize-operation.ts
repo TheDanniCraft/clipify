@@ -254,7 +254,7 @@ export async function resolveCreatorMemberPermissions(input: { creatorId: string
 }
 
 /** Whether the auth user is linked to an active, enabled Clipify admin account. */
-async function isActiveClipifyAdmin(authUserId: string, client: QueryClient) {
+export async function isActiveClipifyAdmin(authUserId: string, client: QueryClient) {
 	const [admin] = await client.select({ role: usersTable.role, disabled: usersTable.disabled, status: creatorAccountsTable.status }).from(creatorIdentityLinksTable).innerJoin(usersTable, eq(usersTable.id, creatorIdentityLinksTable.creatorId)).innerJoin(creatorAccountsTable, eq(creatorAccountsTable.creatorId, creatorIdentityLinksTable.creatorId)).where(eq(creatorIdentityLinksTable.authUserId, authUserId)).limit(1);
 	return !!admin && admin.role === Role.Admin && !admin.disabled && admin.status === "active";
 }

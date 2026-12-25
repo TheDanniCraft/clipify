@@ -3,8 +3,8 @@ import React from "react";
 import { render, screen } from "@testing-library/react";
 import PricingPage, { dynamic, metadata } from "@/app/pricing/page";
 import { BillingProduct } from "@types";
-const getActiveCampaignOffer = jest.fn();
-const resolveBillingCatalog = jest.fn();
+const getActiveCampaigns = jest.fn();
+const resolvePublicPricing = jest.fn();
 const comparisonProps = jest.fn();
 const readCheckoutIntent = jest.fn();
 const recoveryProps = jest.fn();
@@ -17,8 +17,8 @@ jest.mock("@components/Pricing/CheckoutRecovery", () => ({
 		return <aside aria-label='Checkout recovery'>{props.status}</aside>;
 	},
 }));
-jest.mock("@lib/campaignOffers", () => ({ getActiveCampaignOffer: () => getActiveCampaignOffer() }));
-jest.mock("@/server/billingCatalog", () => ({ resolveBillingCatalog: () => resolveBillingCatalog() }));
+jest.mock("@/server/campaigns", () => ({ getActiveCampaigns: () => getActiveCampaigns() }));
+jest.mock("@/server/publicPricing", () => ({ resolvePublicPricing: () => resolvePublicPricing() }));
 jest.mock("@components/LandingPage/basicNavbar", () => ({ __esModule: true, default: () => <nav aria-label='Public navigation' /> }));
 jest.mock("@components/footer", () => ({ __esModule: true, default: () => <footer>Clipify footer</footer> }));
 jest.mock("@components/Pricing/comparison", () => ({
@@ -41,8 +41,8 @@ describe("public pricing server page and FAQ boundary", () => {
 	});
 	beforeEach(() => {
 		jest.clearAllMocks();
-		getActiveCampaignOffer.mockResolvedValue(null);
-		resolveBillingCatalog.mockResolvedValue({ [BillingProduct.Pro]: { monthly: null, yearly: null } });
+		getActiveCampaigns.mockResolvedValue({ landing: null, pricing: null, dashboard: null, giftThemes: [] });
+		resolvePublicPricing.mockResolvedValue({ pro: { monthly: null, yearly: null } });
 		readCheckoutIntent.mockResolvedValue(null);
 	});
 	test.each(["cancelled", "unavailable"] as const)("shows %s recovery with a retry only when the signed selection survives", async (status) => {
@@ -69,10 +69,10 @@ describe("public pricing server page and FAQ boundary", () => {
 		const campaign = { title: "Current offer" };
 		const proMonthly = { amount: 4, currency: "EUR", formatted: "4 EUR" };
 		const proYearly = { amount: 40, currency: "EUR", formatted: "40 EUR" };
-		getActiveCampaignOffer.mockResolvedValue(campaign);
-		resolveBillingCatalog.mockResolvedValue({ [BillingProduct.Pro]: { monthly: proMonthly, yearly: proYearly } });
+		getActiveCampaigns.mockResolvedValue({ pricing: campaign });
+		resolvePublicPricing.mockResolvedValue({ pro: { monthly: proMonthly, yearly: proYearly } });
 		render(await PricingPage());
-		expect(comparisonProps).toHaveBeenCalledWith({ campaignOffer: campaign, pricing: { pro: { monthly: proMonthly, yearly: proYearly } } });
+		expect(comparisonProps).toHaveBeenCalledWith({ campaign, pricing: { pro: { monthly: proMonthly, yearly: proYearly } } });
 		expect(screen.getByRole("navigation", { name: "Public navigation" })).toBeInTheDocument();
 		expect(screen.getByRole("heading", { name: "Pricing questions" })).toBeInTheDocument();
 		for (const question of ["Can I use Clipify for free?", "Can I try Pro without a card?", "Do I need to keep my computer running?", "Can I switch between monthly and yearly billing?", "What happens if I stop using Pro?"]) expect(screen.getByRole("button", { name: question })).toBeInTheDocument();
@@ -85,8 +85,8 @@ describe("public pricing server page and FAQ boundary", () => {
 		expect(screen.getByText("Clipify footer")).toBeInTheDocument();
 	});
 	test("propagates unavailable billing lookup instead of inventing a payable price", async () => {
-		getActiveCampaignOffer.mockResolvedValue(null);
-		resolveBillingCatalog.mockRejectedValue(new Error("BILLING_UNAVAILABLE"));
+		getActiveCampaigns.mockResolvedValue({ landing: null, pricing: null, dashboard: null, giftThemes: [] });
+		resolvePublicPricing.mockRejectedValue(new Error("BILLING_UNAVAILABLE"));
 		await expect(PricingPage()).rejects.toThrow("BILLING_UNAVAILABLE");
 		expect(comparisonProps).not.toHaveBeenCalled();
 	});

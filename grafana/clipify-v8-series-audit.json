@@ -612,6 +612,126 @@
 			"title": "Clipify usage over time",
 			"policy": "single-instance-presence",
 			"queryChanged": true
+		},
+		{
+			"id": 800,
+			"title": "Posts waiting",
+			"policy": "shared-gauge",
+			"queryChanged": true
+		},
+		{
+			"id": 801,
+			"title": "Longest wait",
+			"policy": "shared-gauge",
+			"queryChanged": true
+		},
+		{
+			"id": 802,
+			"title": "Posts waiting for approval",
+			"policy": "shared-gauge",
+			"queryChanged": true
+		},
+		{
+			"id": 803,
+			"title": "Automations on",
+			"policy": "shared-gauge",
+			"queryChanged": true
+		},
+		{
+			"id": 804,
+			"title": "Posted in 24 hours",
+			"policy": "shared-gauge",
+			"queryChanged": true
+		},
+		{
+			"id": 805,
+			"title": "Failed in 24 hours",
+			"policy": "shared-gauge",
+			"queryChanged": true
+		},
+		{
+			"id": 806,
+			"title": "Average render time",
+			"policy": "sampled-instance-gauge",
+			"queryChanged": true
+		},
+		{
+			"id": 807,
+			"title": "YouTube uploads today",
+			"policy": "shared-gauge",
+			"queryChanged": true
+		},
+		{
+			"id": 810,
+			"title": "Automation queue",
+			"policy": "shared-gauge",
+			"queryChanged": true
+		},
+		{
+			"id": 811,
+			"title": "Automation wait time",
+			"policy": "shared-gauge",
+			"queryChanged": true
+		},
+		{
+			"id": 812,
+			"title": "Videos rendered (observed increase)",
+			"policy": "single-instance-counter",
+			"queryChanged": true
+		},
+		{
+			"id": 813,
+			"title": "Render time and running renders",
+			"policy": "sampled-instance-gauge",
+			"queryChanged": true
+		},
+		{
+			"id": 814,
+			"title": "Posted in 24 hours by platform",
+			"policy": "shared-gauge",
+			"queryChanged": true
+		},
+		{
+			"id": 815,
+			"title": "Failure reasons in 24 hours",
+			"policy": "shared-gauge",
+			"queryChanged": true
+		},
+		{
+			"id": 820,
+			"title": "Gift links",
+			"policy": "shared-gauge",
+			"queryChanged": true
+		},
+		{
+			"id": 821,
+			"title": "Gift links that can be opened",
+			"policy": "shared-gauge",
+			"queryChanged": true
+		},
+		{
+			"id": 822,
+			"title": "Gifts not opened yet",
+			"policy": "shared-gauge",
+			"queryChanged": true
+		},
+		{
+			"id": 823,
+			"title": "Gifts opened",
+			"policy": "shared-gauge",
+			"queryChanged": true
+		},
+		{
+			"id": 824,
+			"title": "Gifts opened in 24 hours",
+			"policy": "shared-gauge",
+			"queryChanged": true
+		},
+		{
+			"id": 825,
+			"title": "Gifts saved for later",
+			"policy": "shared-gauge",
+			"queryChanged": true
 		}
 	]
 }

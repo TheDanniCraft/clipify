@@ -25,7 +25,7 @@ jest.mock("better-auth/next-js", () => ({ nextCookies: () => ({ id: "next-cookie
 jest.mock("better-auth/plugins/generic-oauth", () => ({ genericOAuth: (options: unknown) => ({ id: "generic-oauth", options }) }));
 jest.mock("@/server/runner/provider-connections", () => ({ recordStreamingAccount: jest.fn(), disconnectStreamingConnectionsForAuthAccount: jest.fn() }));
 jest.mock("better-auth/adapters/drizzle", () => ({ drizzleAdapter: jest.fn(() => ({})) }));
-jest.mock("better-auth/plugins", () => ({ magicLink: (options: unknown) => ({ id: "magic-link", options }), emailOTP: (options: unknown) => ({ id: "email-otp", options }), oAuthProxy: (options: unknown) => ({ id: "oauth-proxy", options }), organization: (options: unknown) => ({ id: "organization", options }) }));
+jest.mock("better-auth/plugins", () => ({ magicLink: (options: unknown) => ({ id: "magic-link", options }), emailOTP: (options: unknown) => ({ id: "email-otp", options }), oAuthProxy: (options: unknown) => ({ id: "oauth-proxy", options, hooks: { before: [{ matcher: () => true }], after: [{ matcher: () => true }] } }), organization: (options: unknown) => ({ id: "organization", options }) }));
 jest.mock("@better-auth/passkey", () => ({ passkey: (options: unknown) => ({ id: "passkey", options }) }));
 jest.mock("@/db/client", () => ({ db: { select: jest.fn(), update: jest.fn() } }));
 jest.mock("@/auth/organization-access", () => ({ clipifyAccessControl: {}, betterAuthOrganizationRoles: { owner: {}, operations: {}, "content-manager": {}, analyst: {}, "billing-manager": {} } }));
@@ -132,6 +132,12 @@ test("provider configuration uses native MCP grant options", () => {
 	expect(options.session.cookieCache.enabled).toBe(false);
 	expect(plugin("oauth-proxy").productionURL).toBe("http://localhost:3000");
 	expect(plugin("oauth-proxy").currentURL).toBe("http://localhost:3000");
+	const { hooks } = options.plugins.find((value: any) => value.id === "oauth-proxy");
+	for (const { matcher } of [...hooks.before, ...hooks.after]) {
+		expect(matcher({ body: { provider: "discord" } })).toBe(false);
+		expect(matcher({ body: { provider: "twitch" } })).toBe(true);
+		expect(matcher({})).toBe(true);
+	}
 	expect(plugin("passkey")).toMatchObject({ rpID: "localhost", origin: "http://localhost:3000" });
 	expect(plugin("native-mcp")).toEqual({ origin: "http://localhost:3000", options: providerGrantOptions });
 });
@@ -361,7 +367,7 @@ test("expected missing grants complete as a recoverable connection failure; unex
 // The sign-in decisions run against a real database in twitch-email-verification and team-member-twitch.
 test("Twitch never hands Better Auth an address to match logins by", async () => {
 	expect(await options.socialProviders.twitch.mapProfileToUser({ sub: "42", email: "person@example.invalid", email_verified: true })).toEqual({ email: "twitch-42@unconfirmed.invalid", emailVerified: false });
-	expect(options.account.accountLinking).toMatchObject({ disableImplicitLinking: true, trustedProviders: ["twitch"] });
+	expect(options.account.accountLinking).toMatchObject({ disableImplicitLinking: true, trustedProviders: ["twitch", "discord", "tiktok", "instagram"] });
 });
 test("ordinary login without a saved streaming grant keeps normal credential updates", async () => {
 	await options.user.validateUserInfo({ user: { id: "actor", emailVerified: true }, source: { action: "create-user", method: "oauth", oauth: { providerId: "twitch", profile: { sub: "42" } } } });

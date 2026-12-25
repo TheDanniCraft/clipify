@@ -46,7 +46,7 @@ Install the Clipify plugin in Claude Code, then run `/mcp` to sign in and choose
 ## Pricing
 
 - **Free:** Unlimited clips, one overlay, all core features.
-- **Pro:** 2€/month - Multiple overlays, playlists, remote control panel, editor access, channel points integration, priority support, and more.
+- **Pro:** 2.99€/month - Multiple overlays, playlists, remote control panel, editor access, channel points integration, priority support, and more.
 
 You can upgrade to Pro directly on [clipify.us](https://clipify.us).
 

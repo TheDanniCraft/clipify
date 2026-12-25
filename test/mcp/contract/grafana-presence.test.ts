@@ -19,7 +19,7 @@ test("v8 remains a complete dashboard and adds compact presence metrics without 
 		expect(panel.data.spec.transformations).toEqual(oldElement.spec.data.spec.transformations);
 		if (!audit.policies.find((row: any) => row.id === panel.id).queryChanged) expect(panel.data.spec.queries).toEqual(oldElement.spec.data.spec.queries);
 	}
-	expect(Object.keys(dashboard.spec.elements)).toHaveLength(102);
+	expect(Object.keys(dashboard.spec.elements)).toHaveLength(122);
 	const rows = dashboard.spec.layout.spec.rows;
 	expect(rows.slice(0, 3).map((row: any) => row.spec.title)).toEqual(["Executive Summary", "Creator presence", "Creator presence history"]);
 	const references: string[] = [];

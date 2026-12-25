@@ -20,7 +20,7 @@ const features = [
 		label: "Clip exports & reusable layouts",
 		title: "One highlight. The versions you need.",
 		text: "Find highlights in your clip inventory or past streams, select the clips you want, and download them. Save layouts for landscape and vertical video with your gameplay, camera, text and logo arranged for each format.",
-		detail: "Free includes Original downloads, Desktop (16:9) and Mobile (9:16) exports. Free Desktop and Mobile exports include a Clipify watermark; Pro can remove it. Original downloads remain untouched. Choose sharing presets for YouTube, TikTok, Instagram Reels, Reddit or Discord, then upload the files yourself.",
+		detail: "Free includes Original downloads, Desktop (16:9) and Mobile (9:16) exports. Free Desktop and Mobile exports include a Clipify watermark; Pro can remove it. Original downloads remain untouched. Choose sharing presets for YouTube, TikTok, Instagram Reels, Reddit or Discord, then upload the files yourself. Automations can also post your best clips to your Discord server after every stream.",
 		image: "exports",
 		href: "/login?returnUrl=%2Fdashboard%2Fclips",
 		action: "Start exporting clips",

@@ -9,10 +9,11 @@ import { notify as addToast } from "@lib/toast";
 import { getUpgradeCopy } from "@lib/upgradeCopy";
 import { generateCheckout, getBillingProductOptions } from "@actions/subscription";
 import type { BillingCycle, BillingProductOption, PaywallSource } from "@actions/subscription";
-import { getActiveCampaignOfferAction } from "@actions/campaignOffers";
+import { getActiveCampaignsAction } from "@actions/campaigns";
+import { campaignPrice, type Campaign } from "@lib/campaigns";
 import { frequencies, tiers } from "@components/Pricing/pricing-tiers";
 import { FrequencyEnum, TiersEnum } from "@components/Pricing/pricing-types";
-import { BillingProduct, type AuthenticatedUser, type CampaignOffer } from "@types";
+import { BillingProduct, type AuthenticatedUser } from "@types";
 import { trackProductEvent } from "@lib/analytics";
 import { trackPaywallEvent } from "@lib/paywallTracking";
 import { getTrialDaysLeft, isReverseTrialActive } from "@lib/featureAccess";
@@ -32,19 +33,6 @@ type UpgradeModalProps = {
 	primaryProduct?: BillingProduct;
 };
 
-function formatPromoPrice(value?: string | number | null) {
-	if (!value) return value;
-	const normalized = String(value).trim();
-	return /\bEUR\b/.test(normalized) ? normalized : `${normalized} EUR`;
-}
-
-function formatOriginalPrice(value?: string | number | null) {
-	if (!value) return value;
-	return String(value)
-		.replace(/\s*EUR\b/g, "")
-		.trim();
-}
-
 export default function UpgradeModal({ isOpen, onOpenChange, user, title, description, ctaLabel, returnUrl, source = "upgrade_modal", feature = "unknown", initialBillingCycle = "yearly", primaryProduct }: UpgradeModalProps) {
 	const contextualCopy = getUpgradeCopy(feature);
 	const effectivePlan = user.entitlements?.effectivePlan ?? user.plan;
@@ -56,20 +44,12 @@ export default function UpgradeModal({ isOpen, onOpenChange, user, title, descri
 	const [checkoutError, setCheckoutError] = useState<string | null>(null);
 	const [confirmingEmail, setConfirmingEmail] = useState(false);
 	const [productCycles, setProductCycles] = useState<Map<BillingProduct, BillingCycle>>(new Map());
-	const [campaignOffer, setCampaignOffer] = useState<CampaignOffer | null>(null);
+	const [campaign, setCampaign] = useState<Campaign | null>(null);
 	const proTier = useMemo(() => tiers.find((t) => t.key === TiersEnum.Pro), []);
 	const proFeatures = proTier?.summaryFeatures ?? [];
 	const proBillingOption = billingOptions.find((option) => option.key === BillingProduct.Pro);
-	const pricingPromoByFrequency = {
-		[FrequencyEnum.Monthly]: campaignOffer?.showPricingTierPromo ? campaignOffer.pricingMonthlyPromo : null,
-		[FrequencyEnum.Yearly]: campaignOffer?.showPricingTierPromo ? campaignOffer.pricingYearlyPromo : null,
-	};
-	const monthly = proBillingOption?.prices.monthly.formatted;
-	const yearly = proBillingOption?.prices.yearly.formatted;
-	const monthlyDiscount = pricingPromoByFrequency[FrequencyEnum.Monthly];
-	const yearlyDiscount = pricingPromoByFrequency[FrequencyEnum.Yearly];
-	const monthlyHasSale = Boolean(campaignOffer?.showPricingTierPromo && monthly && monthlyDiscount);
-	const yearlyHasSale = Boolean(campaignOffer?.showPricingTierPromo && yearly && yearlyDiscount);
+	const price = proBillingOption?.prices[billingCycle];
+	const promo = campaignPrice(campaign, price, billingCycle);
 	const yearlySuffix = frequencies.find((f) => f.key === FrequencyEnum.Yearly)?.priceSuffix ?? "per year";
 	const monthlySuffix = frequencies.find((f) => f.key === FrequencyEnum.Monthly)?.priceSuffix ?? "per month";
 	const inTrial = isReverseTrialActive(user);
@@ -104,10 +84,10 @@ export default function UpgradeModal({ isOpen, onOpenChange, user, title, descri
 		let cancelled = false;
 		const load = async () => {
 			try {
-				const offer = await getActiveCampaignOfferAction();
-				if (!cancelled) setCampaignOffer((offer as CampaignOffer | null) ?? null);
+				const { pricing } = await getActiveCampaignsAction();
+				if (!cancelled) setCampaign(pricing);
 			} catch {
-				if (!cancelled) setCampaignOffer(null);
+				if (!cancelled) setCampaign(null);
 			}
 		};
 
@@ -164,10 +144,10 @@ export default function UpgradeModal({ isOpen, onOpenChange, user, title, descri
 						</Modal.Header>
 						<Modal.Body className='space-y-5 pb-3'>
 							<p className='text-sm text-muted'>{description ?? contextualCopy?.description ?? "More ways to play, customize, and share your clips."}</p>
-							{campaignOffer?.showPricingTierPromo ? (
+							{campaign?.discount ? (
 								<div className='rounded-xl border border-brand-secondary/25 bg-brand-secondary/10 px-4 py-3 text-sm text-foreground'>
-									<div className='font-semibold text-brand-secondary'>{campaignOffer.badgeText ?? campaignOffer.title}</div>
-									<div className='mt-1 text-muted'>{campaignOffer.subtitle ?? "Campaign pricing is applied automatically at checkout."}</div>
+									<div className='font-semibold text-brand-secondary'>{campaign.title}</div>
+									<div className='mt-1 text-muted'>{campaign.text || "The discount is applied at checkout."}</div>
 								</div>
 							) : null}
 
@@ -177,10 +157,11 @@ export default function UpgradeModal({ isOpen, onOpenChange, user, title, descri
 										<>
 											<p className='text-sm text-muted'>{billingCycle === "yearly" ? "Billed yearly" : "Billed monthly"}</p>
 											<div className='mt-1 flex flex-wrap items-baseline gap-2'>
-												{(billingCycle === "yearly" ? yearlyHasSale : monthlyHasSale) && <span className='text-sm text-muted line-through'>{formatOriginalPrice(billingCycle === "yearly" ? yearly : monthly)}</span>}
-												<span className='text-3xl font-semibold'>{(billingCycle === "yearly" ? yearlyHasSale : monthlyHasSale) ? formatPromoPrice(billingCycle === "yearly" ? yearlyDiscount : monthlyDiscount) : billingCycle === "yearly" ? yearly : monthly}</span>
+												{promo ? <span className='text-sm text-muted line-through'>{price?.formatted}</span> : null}
+												<span className='text-3xl font-semibold'>{promo?.formatted ?? price?.formatted}</span>
 												<span className='text-sm text-muted'>{billingCycle === "yearly" ? yearlySuffix : monthlySuffix}</span>
 											</div>
+											{promo?.note ? <p className='text-sm text-muted'>{promo.note}</p> : null}
 										</>
 									) : priceLoadError ? (
 										<div>

@@ -8,6 +8,10 @@ const queueProPaymentEmail = jest.fn();
 const queueBillingMigrationEmail = jest.fn();
 const recordProductOutcome = jest.fn();
 const updateWhere = jest.fn();
+const markGiftPaid = jest.fn();
+const recordCardGift = jest.fn();
+const takeBackRefundedGift = jest.fn();
+jest.mock("@/server/gifts", () => ({ markGiftPaid: (...a: unknown[]) => markGiftPaid(...a), recordCardGift: (...a: unknown[]) => recordCardGift(...a), takeBackRefundedGift: (...a: unknown[]) => takeBackRefundedGift(...a) }));
 
 jest.mock("@/server/billing-migration/service", () => ({ findMigrationForCreem: (...a: unknown[]) => findMigrationForCreem(...a), recordMigrationCheckoutCompleted: (...a: unknown[]) => recordMigrationCheckoutCompleted(...a), applyMigrationOnCreemStart: (...a: unknown[]) => applyMigrationOnCreemStart(...a) }));
 jest.mock("@/server/creem/sync", () => ({ ...jest.requireActual("@/server/creem/sync"), syncCreemSubscription: (...a: unknown[]) => syncCreemSubscription(...a) }));
@@ -87,5 +91,26 @@ describe("Creem event handling", () => {
 		expect(recordMigrationCheckoutCompleted).toHaveBeenCalledWith(migration, { creemSubscriptionId: "sub_c1", creemCustomerId: "cust_1", checkoutId: "ch_1" });
 		expect(getCreemSubscription).toHaveBeenCalledWith("sub_c1");
 		expect(syncCreemSubscription).toHaveBeenCalledWith(expect.objectContaining({ metadata: expect.objectContaining({ migrationId: migration.id }) }), expect.any(Number), "user-1");
+	});
+
+	it("marks a bought gift as paid without touching subscriptions", async () => {
+		await processCreemEvent(event("checkout.completed", { id: "ch_1", order: { id: "ord_1" }, metadata: { product: "pro_gift", giftId: "gift-1", userId: "user-1" } }));
+		expect(markGiftPaid).toHaveBeenCalledWith({ giftId: "gift-1", checkoutId: "ch_1", orderId: "ord_1" }, expect.any(Date));
+		expect(syncCreemSubscription).not.toHaveBeenCalled();
+	});
+
+	it("counts a card gift after its subscription is saved", async () => {
+		findMigrationForCreem.mockResolvedValue(null);
+		await processCreemEvent(event("checkout.completed", { id: "ch_2", customer: "cust_1", subscription: subscription("trialing"), metadata: { cardGiftId: "gift-2", userId: "user-1" } }));
+		expect(syncCreemSubscription).toHaveBeenCalled();
+		expect(recordCardGift).toHaveBeenCalledWith("gift-2", "user-1", expect.any(Date));
+	});
+
+	it.each([
+		[299, true],
+		[100, false],
+	])("takes a gift back only after a full refund (%i cents)", async (refundAmount, isFull) => {
+		await processCreemEvent(event("refund.created", { id: "ref_1", refundAmount, order: "ord_1", transaction: { amount: 299, amountPaid: 299 } }));
+		expect(takeBackRefundedGift).toHaveBeenCalledWith({ checkoutId: null, orderId: "ord_1", isFull });
 	});
 });

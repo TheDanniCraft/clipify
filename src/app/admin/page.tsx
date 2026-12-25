@@ -6,6 +6,8 @@ import { getMcpClientStats } from "@/server/mcp/client-stats";
 import AdminUserTourStats from "@components/adminUserTourStats";
 import AdminMcpMetrics from "@components/adminMcpMetrics";
 import AdminHealthCharts from "@components/adminHealthCharts";
+import AdminGiftStats from "@components/adminGiftStats";
+import AdminAutopostStats from "@components/adminAutopostStats";
 import AdminUserExplorer from "@components/adminUserExplorer";
 import DashboardNavbar from "@components/dashboardNavbar";
 import { Alert, Card, CardContent, CardHeader, Chip } from "@components/heroui-client";
@@ -64,6 +66,8 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
 		<DashboardNavbar user={adminUser} title='Admin' tagline='Operational telemetry and account entry points'>
 			<div className='mt-5 flex flex-col gap-4'>
 				<AdminUserTourStats stats={health.onboarding} />
+				<AdminAutopostStats stats={health.autopost} />
+				<AdminGiftStats stats={health.gifts} />
 				<AdminMcpMetrics metrics={health.mcp} />
 				<AdminMcpClients stats={clientStats} />
 				<Card>

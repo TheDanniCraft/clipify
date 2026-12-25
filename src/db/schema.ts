@@ -35,7 +35,7 @@ import { sql } from "drizzle-orm";
 import { badgeSlugs } from "@lib/badgeCatalog";
 import type { StreamDetails } from "@/app/lib/runnerProviderDetails";
 import type { Permission } from "@/auth/permissions";
-import { organization as authOrganizationTable, user as authUserTable, oauthClient as authOauthClientTable } from "./auth-schema";
+import { account as authAccountTable, organization as authOrganizationTable, user as authUserTable, oauthClient as authOauthClientTable } from "./auth-schema";
 
 function enumToPgEnum<T extends Record<string, unknown>>(myEnum: T): [T[keyof T], ...T[keyof T][]] {
 	return Object.values(myEnum).map((value: unknown) => `${value}`) as [T[keyof T], ...T[keyof T][]];
@@ -705,6 +705,8 @@ export const entitlementGrantsTable = pgTable(
 		source: entitlementGrantSourceEnum("source").$type<EntitlementGrantSource>().notNull().default(EntitlementGrantSourceEnumValues.System),
 		reason: varchar("reason"),
 		externalReference: varchar("external_reference"),
+		/** Only for "free_gift": what the gift is worth, and whether it is only for people who pay. */
+		gift: jsonb("gift").$type<{ months?: number; plan?: "pro" }>(),
 		startsAt: timestamp("starts_at", { withTimezone: true }).defaultNow().notNull(),
 		endsAt: timestamp("ends_at", { withTimezone: true }),
 		revokedAt: timestamp("revoked_at", { withTimezone: true }),
@@ -712,6 +714,57 @@ export const entitlementGrantsTable = pgTable(
 		updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
 	},
 	(t) => [index("entitlement_grants_user_lookup_idx").on(t.userId, t.entitlement, t.startsAt, t.endsAt), index("entitlement_grants_global_lookup_idx").on(t.entitlement, t.startsAt, t.endsAt), uniqueIndex("entitlement_grants_external_ref_unique").on(t.source, t.externalReference, t.entitlement)],
+);
+
+/** A link that gives Pro to whoever opens it. */
+export const giftLinksTable = pgTable(
+	"gift_links",
+	{
+		id: uuid("id").notNull().defaultRandom().primaryKey(),
+		code: varchar("code").notNull().unique(),
+		kind: varchar("kind").$type<"free" | "bought" | "admin">().notNull(),
+		senderId: varchar("sender_id").references(() => usersTable.id, { onDelete: "set null" }),
+		/** Who an admin link says it is from. Other links show the sender's current username. */
+		senderName: varchar("sender_name"),
+		/** A few personal words, shown when the gift is opened. */
+		message: varchar("message"),
+		months: integer("months").notNull(),
+		/** 0 means no limit. */
+		maxUses: integer("max_uses").notNull().default(1),
+		uses: integer("uses").notNull().default(0),
+		/** Opening it starts a Creem trial that renews, instead of Pro time that simply ends. */
+		requiresCard: boolean("requires_card").notNull().default(false),
+		/** How the present looks, see GIFT_THEMES. */
+		theme: varchar("theme").notNull().default("classic"),
+		/** The "free_gift" entitlement this link was made from. Each person can use it once. */
+		grantId: uuid("grant_id").references(() => entitlementGrantsTable.id, { onDelete: "set null" }),
+		/** Empty while the checkout of a bought gift is still open. */
+		paidAt: timestamp("paid_at", { withTimezone: true }),
+		creemCheckoutId: varchar("creem_checkout_id").unique(),
+		creemOrderId: varchar("creem_order_id"),
+		expiresAt: timestamp("expires_at", { withTimezone: true }),
+		revokedAt: timestamp("revoked_at", { withTimezone: true }),
+		createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+		updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+	},
+	(t) => [uniqueIndex("gift_links_grant_sender_unique").on(t.grantId, t.senderId), index("gift_links_sender_idx").on(t.senderId, t.createdAt), index("gift_links_order_idx").on(t.creemOrderId), check("gift_links_months_range", sql`${t.months} BETWEEN 1 AND 12`), check("gift_links_uses_valid", sql`${t.uses} >= 0 AND ${t.maxUses} >= 0`)],
+);
+
+/** Who opened a gift link. While someone pays for Pro, their gift is saved: it has no start and no grant yet. */
+export const giftOpeningsTable = pgTable(
+	"gift_openings",
+	{
+		giftId: uuid("gift_id")
+			.notNull()
+			.references(() => giftLinksTable.id, { onDelete: "cascade" }),
+		userId: varchar("user_id")
+			.notNull()
+			.references(() => usersTable.id, { onDelete: "cascade" }),
+		grantId: uuid("grant_id").references(() => entitlementGrantsTable.id, { onDelete: "set null" }),
+		openedAt: timestamp("opened_at", { withTimezone: true }).defaultNow().notNull(),
+		startedAt: timestamp("started_at", { withTimezone: true }),
+	},
+	(t) => [primaryKey({ columns: [t.giftId, t.userId] }), index("gift_openings_user_idx").on(t.userId, t.startedAt)],
 );
 
 export const adminImpersonationSessionsTable = pgTable(
@@ -1262,4 +1315,143 @@ export const connectedAppGrantsTable = pgTable(
 		createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 	},
 	(table) => [index("connected_app_creator_idx").on(table.creatorId)],
+);
+
+/** Creator Automation "post the best clips after every stream". One per creator. */
+export const autopostAutomationsTable = pgTable(
+	"autopost_automations",
+	{
+		id: uuid("id").defaultRandom().primaryKey(),
+		creatorId: varchar("creator_id")
+			.notNull()
+			.references(() => usersTable.id, { onDelete: "cascade" }),
+		enabled: boolean("enabled").notNull().default(false),
+		settings: jsonb("settings").$type<Record<string, unknown>>().notNull().default({}),
+		revision: integer("revision").notNull().default(1),
+		createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+		updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+	},
+	(table) => [unique("autopost_automations_creator").on(table.creatorId), check("autopost_automations_revision_positive", sql`${table.revision} > 0`)],
+);
+
+/** Accounts Clipify posts to that are not Runner channels: a Discord server, a TikTok or an Instagram account. */
+export const autopostConnectionsTable = pgTable(
+	"autopost_connections",
+	{
+		id: uuid("id").defaultRandom().primaryKey(),
+		ownerId: varchar("owner_id")
+			.notNull()
+			.references(() => usersTable.id, { onDelete: "cascade" }),
+		provider: varchar("provider", { length: 20 }).notNull(),
+		externalId: varchar("external_id", { length: 128 }).notNull(),
+		name: varchar("name", { length: 120 }).notNull(),
+		/** Better Auth keeps the tokens. Unlinking the account leaves a connection that asks to reconnect. */
+		authAccountId: text("auth_account_id").references(() => authAccountTable.id, { onDelete: "set null" }),
+		createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+		updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+	},
+	(table) => [unique("autopost_connections_owner_account").on(table.ownerId, table.provider, table.externalId), check("autopost_connections_provider_valid", sql`${table.provider} IN ('discord','tiktok','instagram')`)],
+);
+
+/** Binds a connection started on the Automations page to its creator and session. */
+export const autopostConnectionStatesTable = pgTable("autopost_connection_states", {
+	digest: varchar("digest", { length: 64 }).primaryKey(),
+	ownerId: varchar("owner_id")
+		.notNull()
+		.references(() => usersTable.id, { onDelete: "cascade" }),
+	authUserId: varchar("auth_user_id").notNull(),
+	sessionId: varchar("session_id").notNull(),
+	provider: varchar("provider", { length: 20 }).notNull(),
+	expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+});
+
+export const autopostDestinationsTable = pgTable(
+	"autopost_destinations",
+	{
+		id: uuid("id").defaultRandom().primaryKey(),
+		automationId: uuid("automation_id")
+			.notNull()
+			.references(() => autopostAutomationsTable.id, { onDelete: "cascade" }),
+		provider: varchar("provider", { length: 20 }).notNull(),
+		mode: varchar("mode", { length: 20 }).notNull().default("approve"),
+		enabled: boolean("enabled").notNull().default(true),
+		connectionId: uuid("connection_id").references(() => autopostConnectionsTable.id, { onDelete: "cascade" }),
+		runnerConnectionId: uuid("runner_connection_id").references(() => runnerProviderConnectionsTable.id, { onDelete: "cascade" }),
+		/** Discord channel id; unused elsewhere. */
+		target: varchar("target", { length: 64 }),
+		targetName: varchar("target_name", { length: 120 }),
+		privacy: varchar("privacy", { length: 20 }).notNull().default("public"),
+		createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+		updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+	},
+	(table) => [
+		unique("autopost_destinations_provider").on(table.automationId, table.provider),
+		check("autopost_destinations_provider_valid", sql`${table.provider} IN ('discord','youtube','tiktok','instagram')`),
+		check("autopost_destinations_mode_valid", sql`${table.mode} IN ('automatic','approve') AND (${table.provider} <> 'tiktok' OR ${table.mode} = 'approve')`),
+		check("autopost_destinations_privacy_valid", sql`${table.privacy} IN ('public','unlisted','private')`),
+		check("autopost_destinations_account", sql`(${table.provider} = 'youtube' AND ${table.runnerConnectionId} IS NOT NULL AND ${table.connectionId} IS NULL) OR (${table.provider} <> 'youtube' AND ${table.connectionId} IS NOT NULL AND ${table.runnerConnectionId} IS NULL)`),
+	],
+);
+
+/** One run per stream; the stream start makes a missed or repeated offline signal idempotent. */
+export const autopostRunsTable = pgTable(
+	"autopost_runs",
+	{
+		id: uuid("id").defaultRandom().primaryKey(),
+		automationId: uuid("automation_id")
+			.notNull()
+			.references(() => autopostAutomationsTable.id, { onDelete: "cascade" }),
+		creatorId: varchar("creator_id")
+			.notNull()
+			.references(() => usersTable.id, { onDelete: "cascade" }),
+		streamStartedAt: timestamp("stream_started_at", { withTimezone: true }).notNull(),
+		streamEndedAt: timestamp("stream_ended_at", { withTimezone: true }).notNull(),
+		dueAt: timestamp("due_at", { withTimezone: true }).notNull(),
+		status: varchar("status", { length: 20 }).notNull().default("pending"),
+		claimedBy: uuid("claimed_by"),
+		claimExpiresAt: timestamp("claim_expires_at", { withTimezone: true }),
+		attempts: integer("attempts").notNull().default(0),
+		candidateCount: integer("candidate_count").notNull().default(0),
+		lastError: varchar("last_error", { length: 80 }),
+		createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+		updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+	},
+	(table) => [unique("autopost_runs_stream").on(table.automationId, table.streamStartedAt), index("autopost_runs_due_idx").on(table.status, table.dueAt), index("autopost_runs_creator_idx").on(table.creatorId, table.streamEndedAt), check("autopost_runs_status_valid", sql`${table.status} IN ('pending','claimed','done','failed')`)],
+);
+
+/** One clip to one destination. A clip is never posted twice to the same destination. */
+export const autopostPostsTable = pgTable(
+	"autopost_posts",
+	{
+		id: uuid("id").defaultRandom().primaryKey(),
+		runId: uuid("run_id")
+			.notNull()
+			.references(() => autopostRunsTable.id, { onDelete: "cascade" }),
+		destinationId: uuid("destination_id")
+			.notNull()
+			.references(() => autopostDestinationsTable.id, { onDelete: "cascade" }),
+		creatorId: varchar("creator_id")
+			.notNull()
+			.references(() => usersTable.id, { onDelete: "cascade" }),
+		clipId: varchar("clip_id", { length: 200 }).notNull(),
+		clipTitle: varchar("clip_title", { length: 255 }).notNull(),
+		clipThumbnailUrl: text("clip_thumbnail_url"),
+		clippers: jsonb("clippers").$type<string[]>().notNull().default([]),
+		rank: integer("rank").notNull(),
+		title: varchar("title", { length: 255 }).notNull().default(""),
+		caption: text("caption").notNull().default(""),
+		options: jsonb("options").$type<Record<string, unknown>>().notNull().default({}),
+		status: varchar("status", { length: 20 }).notNull(),
+		scheduledAt: timestamp("scheduled_at", { withTimezone: true }).defaultNow().notNull(),
+		claimedBy: uuid("claimed_by"),
+		claimExpiresAt: timestamp("claim_expires_at", { withTimezone: true }),
+		attempts: integer("attempts").notNull().default(0),
+		externalId: varchar("external_id", { length: 128 }),
+		externalUrl: text("external_url"),
+		lastError: varchar("last_error", { length: 80 }),
+		postedAt: timestamp("posted_at", { withTimezone: true }),
+		createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+		updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+	},
+	(table) => [unique("autopost_posts_clip_destination").on(table.destinationId, table.clipId), index("autopost_posts_due_idx").on(table.status, table.scheduledAt), index("autopost_posts_run_idx").on(table.runId), index("autopost_posts_creator_idx").on(table.creatorId, table.createdAt), check("autopost_posts_status_valid", sql`${table.status} IN ('awaiting_approval','queued','claimed','processing','posted','failed','dismissed')`)],
 );

@@ -295,6 +295,20 @@
       "when": 1797329507968,
       "tag": "0041_damp_tempest",
       "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "7",
+      "when": 1797985941891,
+      "tag": "0042_hard_supreme_intelligence",
+      "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1798164985324,
+      "tag": "0043_bouncy_khan",
+      "breakpoints": true
     }
   ]
 }

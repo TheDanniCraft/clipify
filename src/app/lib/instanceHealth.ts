@@ -1,3 +1,5 @@
+import { getGiftHealth, type GiftHealth } from "@/server/gifts-health";
+import { getAutopostHealth, type AutopostHealth } from "@/server/autopost/health";
 import { getConversionHealth } from "@/server/conversion-health";
 import { getCreatorPresenceHealth, type CreatorPresenceHealth } from "@/server/creator-presence-health";
 import { getCacheHealthCounts } from "./cacheHealth";
@@ -93,6 +95,8 @@ export function recordTwitchRateLimit(log: TwitchRateLimitLog) {
 }
 
 export type InstanceHealthSnapshot = {
+	autopost: AutopostHealth;
+	gifts: GiftHealth;
 	presence: CreatorPresenceHealth;
 	conversion: Awaited<ReturnType<typeof getConversionHealth>>;
 	onboarding: UserTourStats;
@@ -345,7 +349,7 @@ async function buildInstanceHealthSnapshot<TExclude extends keyof InstanceHealth
 	const activeGrantUsersResult = await db
 		.select({ count: countDistinct(entitlementGrantsTable.userId) })
 		.from(entitlementGrantsTable)
-		.where(and(isNull(entitlementGrantsTable.revokedAt), lte(entitlementGrantsTable.startsAt, sql`now()`), grantAccessNotExpired(sql`now()`), isNotNull(entitlementGrantsTable.userId)))
+		.where(and(eq(entitlementGrantsTable.entitlement, Entitlement.ProAccess), isNull(entitlementGrantsTable.revokedAt), lte(entitlementGrantsTable.startsAt, sql`now()`), grantAccessNotExpired(sql`now()`), isNotNull(entitlementGrantsTable.userId)))
 		.execute();
 	const activeGrantUsers = Number(activeGrantUsersResult[0]?.count ?? 0);
 
@@ -353,7 +357,7 @@ async function buildInstanceHealthSnapshot<TExclude extends keyof InstanceHealth
 		.select({ count: countDistinct(entitlementGrantsTable.userId) })
 		.from(entitlementGrantsTable)
 		.innerJoin(usersTable, eq(entitlementGrantsTable.userId, usersTable.id))
-		.where(and(isNull(entitlementGrantsTable.revokedAt), lte(entitlementGrantsTable.startsAt, sql`now()`), grantAccessNotExpired(sql`now()`), isNotNull(entitlementGrantsTable.userId), eq(usersTable.plan, Plan.Free)))
+		.where(and(eq(entitlementGrantsTable.entitlement, Entitlement.ProAccess), isNull(entitlementGrantsTable.revokedAt), lte(entitlementGrantsTable.startsAt, sql`now()`), grantAccessNotExpired(sql`now()`), isNotNull(entitlementGrantsTable.userId), eq(usersTable.plan, Plan.Free)))
 		.execute();
 	const activeGrantUsersOnFree = Number(activeGrantUsersOnFreeResult[0]?.count ?? 0);
 	const activeGrantCount = activeGrants.reduce((sum, row) => sum + Number(row.count ?? 0), 0);
@@ -577,6 +581,8 @@ async function buildInstanceHealthSnapshot<TExclude extends keyof InstanceHealth
 	const onboarding = await getUserTourHealthStats(db, usersTotal);
 	const conversion = await getConversionHealth(db, now);
 	const presence = await getCreatorPresenceHealth(db, usersTotal - disabledUsers);
+	const autopost = await getAutopostHealth(db, now);
+	const gifts = await getGiftHealth(db, now);
 	const healthAggregationMs = Date.now() - started;
 
 	let status: HealthStatus = "ok";
@@ -584,6 +590,8 @@ async function buildInstanceHealthSnapshot<TExclude extends keyof InstanceHealth
 	if (dbPingMs > 5000 || healthAggregationMs > 5000) status = "down";
 
 	const health = {
+		autopost,
+		gifts,
 		presence,
 		conversion,
 		onboarding,

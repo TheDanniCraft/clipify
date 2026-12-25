@@ -25,6 +25,8 @@ export async function register() {
 			startMcpCleanupScheduler();
 			const { startOverlayEffectScheduler } = await import("@/server/resources/overlay-effect-scheduler");
 			startOverlayEffectScheduler();
+			const { startAutopostScheduler } = await import("@/server/autopost/scheduler");
+			startAutopostScheduler();
 		}
 	}
 	if (process.env.NEXT_RUNTIME === "edge") {
