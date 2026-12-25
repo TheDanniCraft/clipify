@@ -49,7 +49,7 @@ export async function resolveCreemDisplayPrices(tier: "standard" | "early_suppor
 	return { monthly: entry("monthly"), yearly: entry("yearly") };
 }
 
-export type GiftProduct = { months: number; productId: string; formatted: string; perMonth: string; savings: number };
+export type GiftProduct = { months: number; productId: string; formatted: string; regular: string | null; savings: number };
 let giftCache: { expiresAt: number; products: GiftProduct[] } | null = null;
 
 /** The gifts that can be bought right now. Empty until their products exist in Creem. */
@@ -59,12 +59,16 @@ export async function resolveCreemGifts(): Promise<GiftProduct[]> {
 	const found = await Promise.all(
 		CREEM_GIFT_PRODUCTS.map(async (spec) => {
 			const product = await findCreemProductByExternalId(spec.externalId);
-			return product ? { months: spec.months, productId: product.id, price: product.price, formatted: format(product.price, product.currency || spec.currency), perMonth: format(Math.round(product.price / spec.months), product.currency || spec.currency) } : null;
+			return product ? { months: spec.months, productId: product.id, price: product.price, formatted: format(product.price, product.currency || spec.currency), currency: product.currency || spec.currency } : null;
 		}),
 	);
 	const sold = found.filter((product) => product !== null);
 	const monthly = sold.find((product) => product.months === 1)?.price;
-	const products = sold.map(({ price, ...product }) => ({ ...product, savings: monthly ? Math.max(0, Math.floor((1 - price / (monthly * product.months)) * 100)) : 0 }));
+	const products = sold.map(({ price, currency, ...product }) => {
+		const regular = (monthly ?? 0) * product.months;
+		const isCheaper = price < regular;
+		return { ...product, regular: isCheaper ? format(regular, currency) : null, savings: isCheaper ? Math.floor((1 - price / regular) * 100) : 0 };
+	});
 	giftCache = { expiresAt: Date.now() + CACHE_MS, products };
 	return products;
 }

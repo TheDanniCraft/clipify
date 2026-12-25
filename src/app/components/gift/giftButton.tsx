@@ -32,8 +32,13 @@ function LengthPicker({ options, value, onChange }: { options: GiftOption[]; val
 								</Chip>
 							) : null}
 							<span className='ml-auto flex flex-col items-end'>
-								{option.formatted}
-								{saving ? <span className='text-xs font-normal text-muted'>{option.perMonth} a month</span> : null}
+								<span className='text-lg leading-tight text-foreground'>{option.formatted}</span>
+								{option.regular ? (
+									<span className='text-sm font-medium leading-tight text-danger'>
+										<span className='sr-only'>instead of </span>
+										<s>{option.regular}</s>
+									</span>
+								) : null}
 							</span>
 						</Radio.Content>
 					</Radio>

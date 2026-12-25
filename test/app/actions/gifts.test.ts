@@ -22,7 +22,7 @@ describe("gift actions", () => {
 		user = { id: "me", username: "Me", email: "me@example.com", plan: "free" };
 		mocks.owns.mockResolvedValue(true);
 		mocks.limit.mockResolvedValue({ success: true });
-		mocks.products.mockResolvedValue([{ months: 3, productId: "prod_3", formatted: "€8.97", perMonth: "€2.99", savings: 0 }]);
+		mocks.products.mockResolvedValue([{ months: 3, productId: "prod_3", formatted: "€7.49", regular: "€8.97", savings: 16 }]);
 		mocks.checkout.mockResolvedValue({ checkoutUrl: "https://creem.io/pay" });
 		mocks.list.mockResolvedValue([{ code, months: 1, theme: "christmas", message: null, uses: 0 }]);
 		mocks.free.mockResolvedValue([{ id: grantId, months: 1 }]);
@@ -33,7 +33,7 @@ describe("gift actions", () => {
 
 	it("shows someone their gifts, their free ones and what they can buy", async () => {
 		const sent = { code, url: `https://clipify.us/gift/${code}`, months: 1, message: "", theme: "christmas", isClaimed: false };
-		expect(await getOwnGifts()).toEqual({ free: [{ id: grantId, months: 1 }], gifts: [sent], options: [{ months: 3, formatted: "€8.97", perMonth: "€2.99", savings: 0 }], themes: ["christmas", "christmas-fireplace", "classic"] });
+		expect(await getOwnGifts()).toEqual({ free: [{ id: grantId, months: 1 }], gifts: [sent], options: [{ months: 3, formatted: "€7.49", regular: "€8.97", savings: 16 }], themes: ["christmas", "christmas-fireplace", "classic"] });
 		mocks.products.mockRejectedValue(new Error("creem"));
 		mocks.list.mockResolvedValue([{ code, months: 1, theme: "gone", message: "Hi", uses: 1 }]);
 		expect(await getOwnGifts()).toMatchObject({ gifts: [{ theme: "gone", message: "Hi", isClaimed: true }], options: [] });

@@ -22,9 +22,9 @@ const period = { startsAt: "2026-12-25T10:00:00Z", endsAt: "2027-01-25T10:00:00Z
 const present = { code: "ABCD-EFGH-JKMN", url, months: 1, message: "", theme: "christmas", isClaimed: false };
 const freeGift = { id: "grant-1", months: 1 };
 const options = [
-	{ months: 1, formatted: "€2.99", perMonth: "€2.99", savings: 0 },
-	{ months: 3, formatted: "€8.97", perMonth: "€2.99", savings: 0 },
-	{ months: 12, formatted: "€29.99", perMonth: "€2.50", savings: 16 },
+	{ months: 1, formatted: "€2.99", regular: null, savings: 0 },
+	{ months: 3, formatted: "€7.49", regular: "€8.97", savings: 16 },
+	{ months: 12, formatted: "€29.99", regular: "€35.88", savings: 16 },
 ];
 const writeText = jest.fn();
 /** Packing takes a moment before the link appears. */
@@ -117,15 +117,17 @@ describe("giving Pro", () => {
 		buy.mockResolvedValue({ ok: false });
 		await openDialog({ options, themes: ["valentine", "classic"] }, "Gift now");
 		expect(screen.getByText("Give your +1 Clipify Pro")).toBeInTheDocument();
-		expect(screen.getAllByText(/ off$/)).toHaveLength(1);
+		expect(screen.getAllByText(/ off$/)).toHaveLength(2);
 		expect(screen.getByText("2 months off")).toBeInTheDocument();
-		expect(screen.getByText(/€2.50/)).toBeInTheDocument();
+		expect(screen.getByText("2 weeks off")).toBeInTheDocument();
 		expect(giftSaving({ months: 3, savings: 10 })).toBe("Save 10%");
+		expect(screen.getByText("€35.88").tagName).toBe("S");
+		expect(giftSaving({ months: 1, savings: 0 })).toBeNull();
 		next();
 		expect(screen.getByText("Choose the look")).toBeInTheDocument();
 		next();
 		expect(screen.getByText(/^After paying, you pack the gift/)).toBeInTheDocument();
-		fireEvent.click(screen.getByRole("button", { name: "Pay €8.97" }));
+		fireEvent.click(screen.getByRole("button", { name: "Pay €7.49" }));
 		expect(await screen.findByRole("alert")).toBeInTheDocument();
 		expect(buy).toHaveBeenLastCalledWith(3, "valentine", "");
 	});
@@ -158,10 +160,10 @@ describe("giving Pro", () => {
 	it("shows the price of three months first and explains a failed checkout", async () => {
 		buy.mockResolvedValue({ ok: false });
 		await openDialog({ gifts: [], options }, "Gift now");
-		expect(screen.getByText("€8.97")).toBeInTheDocument();
+		expect(screen.getByText("€7.49")).toBeInTheDocument();
 		next();
 		next();
-		fireEvent.click(screen.getByRole("button", { name: "Pay €8.97" }));
+		fireEvent.click(screen.getByRole("button", { name: "Pay €7.49" }));
 		expect(await screen.findByRole("alert")).toHaveTextContent("didn't open");
 		expect(buy).toHaveBeenCalledWith(3, "christmas", "");
 	});

@@ -2,10 +2,13 @@
 export const GIFT_MESSAGE_LENGTH = 200;
 export const giftLength = (months: number) => (months === 1 ? "1 month" : `${months} months`);
 
-/** What a longer gift saves: whole months where they add up, for example 12 months for the price of 10, otherwise percent. */
+/** What a longer gift saves: in months or two weeks where that adds up, otherwise in percent. */
 export function giftSaving({ months, savings }: Pick<GiftOption, "months" | "savings">) {
-	const off = Math.round((months * savings) / 100);
-	return off ? `${giftLength(off)} off` : savings ? `Save ${savings}%` : null;
+	const off = (months * savings) / 100;
+	const whole = Math.round(off);
+	if (whole && Math.abs(off - whole) < 0.1) return `${giftLength(whole)} off`;
+	if (Math.abs(off - 0.5) < 0.05) return "2 weeks off";
+	return savings ? `Save ${savings}%` : null;
 }
 
 export type GiftPeriod = { startsAt: string; endsAt: string };
@@ -13,7 +16,7 @@ export type GiftPeriod = { startsAt: string; endsAt: string };
 export type SentGift = { code: string; url: string; months: number; message: string; theme: string; isClaimed: boolean };
 /** A free gift someone may still give. */
 export type FreeGift = { id: string; months: number };
-export type GiftOption = { months: number; formatted: string; perMonth: string; /** Percent less than the same time bought month by month. */ savings: number };
+export type GiftOption = { months: number; formatted: string; /** What the same time costs month by month, when that is more. */ regular: string | null; /** Percent less than the same time bought month by month. */ savings: number };
 export type OwnGifts = { free: FreeGift[]; gifts: SentGift[]; options: GiftOption[]; /** The themes to choose from. The first one is chosen at the start. */ themes: string[] };
 export type OpenGiftProblem = "SIGNED_OUT" | "NOT_FOUND" | "OWN_GIFT" | "NOT_PAID" | "ENDED" | "ALREADY_OPENED" | "ALREADY_PRO" | "ONE_PER_PERSON" | "NOT_ALLOWED" | "FAILED";
 
