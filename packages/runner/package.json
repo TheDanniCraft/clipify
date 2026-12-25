@@ -13,8 +13,8 @@
 		"@napi-rs/keyring": "^2.1.2",
 		"@puppeteer/browsers": "^3.3.1",
 		"@internationalized/date": "3.12.4",
-		"puppeteer-core": "^25.19.0",
-		"puppeteer-stream": "^3.0.23"
+		"puppeteer-core": "^26.3.0",
+		"puppeteer-stream": "^4.0.0"
 	},
 	"devDependencies": {
 		"@yao-pkg/pkg": "6.26.1",
@@ -33,8 +33,6 @@
 		]
 	},
 	"patchedDependencies": {
-		"puppeteer-stream@3.0.23": "patches/puppeteer-stream.patch",
-		"puppeteer-core@24.43.1": "patches/puppeteer-core-24.patch",
 		"@yao-pkg/pkg@6.26.1": "patches/yao-pkg-qemu.patch"
 	},
 	"overrides": {
