@@ -2,105 +2,53 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Button, Chip, Label, Link, Radio, RadioGroup } from "@heroui/react";
-import { IconCheck, IconCopy, IconGift, IconGiftFilled } from "@tabler/icons-react";
-import { buyGift, createFreeGift, getOwnGifts, renewGiftLink } from "@actions/gifts";
+import { IconGift, IconGiftFilled } from "@tabler/icons-react";
+import { buyGift, createFreeGift, getOwnGifts } from "@actions/gifts";
 import ControlledModal from "@components/controlledModal";
-import { giftLength, type GiftOption, type OwnGifts, type SentGift } from "@lib/gifts";
-import { themeById, type GiftTheme } from "@lib/giftThemes";
-import CopyGiftLink, { useCopy } from "./copyGiftLink";
+import { GIFTS_CHANGED_EVENT, giftLength, giftSaving, OPEN_GIFT_WINDOW_EVENT, type GiftOption, type OwnGifts, type SentGift } from "@lib/gifts";
+import { themeById } from "@lib/giftThemes";
+import CopyGiftLink from "./copyGiftLink";
 import GiftMessage, { PackedMessage } from "./giftMessage";
 import { GiftStage, PACKING, PACKED_TIME, type PackStep } from "./giftBox";
-import GiftScene, { groundButtonStyle, skyStyle, windowStyle } from "./giftScene";
+import { groundButtonStyle, windowStyle } from "./giftScene";
 import GiftThemePicker from "./giftThemePicker";
 
 function LengthPicker({ options, value, onChange }: { options: GiftOption[]; value: number; onChange: (months: number) => void }) {
 	return (
 		<RadioGroup value={String(value)} onChange={(months) => onChange(Number(months))} variant='secondary' className='w-full'>
 			<Label className='mb-1'>How long?</Label>
-			{options.map(({ months, formatted, savings }) => (
-				<Radio key={months} value={String(months)} className='mt-0!'>
-					<Radio.Content className={`flex w-full items-center gap-2 rounded-xl border-2 px-4 py-4 font-semibold transition-colors ${months === value ? "border-accent bg-accent/10" : "border-separator text-muted"}`}>
-						<Radio.Control className='sr-only'>
-							<Radio.Indicator />
-						</Radio.Control>
-						{giftLength(months)}
-						{savings ? (
-							<Chip size='sm' color='success' variant='soft'>
-								Save {savings}%
-							</Chip>
-						) : null}
-						<span className='ml-auto'>{formatted}</span>
-					</Radio.Content>
-				</Radio>
-			))}
+			{options.map((option) => {
+				const saving = giftSaving(option);
+				return (
+					<Radio key={option.months} value={String(option.months)} className='mt-0!'>
+						<Radio.Content className={`flex min-h-16 w-full items-center gap-2 rounded-xl border-2 px-4 py-2 font-semibold transition-colors ${option.months === value ? "border-accent bg-accent/10" : "border-separator text-muted"}`}>
+							<Radio.Control className='sr-only'>
+								<Radio.Indicator />
+							</Radio.Control>
+							{giftLength(option.months)}
+							{saving ? (
+								<Chip size='sm' color='success' variant='primary'>
+									{saving}
+								</Chip>
+							) : null}
+							<span className='ml-auto flex flex-col items-end'>
+								{option.formatted}
+								{saving ? <span className='text-xs font-normal text-muted'>{option.perMonth} a month</span> : null}
+							</span>
+						</Radio.Content>
+					</Radio>
+				);
+			})}
 		</RadioGroup>
-	);
-}
-
-const rowClass = "flex items-center gap-3 py-3";
-const Thumbnail = ({ theme }: { theme: GiftTheme }) => (
-	<span aria-hidden='true' className='relative h-12 w-16 shrink-0 overflow-hidden rounded-lg' style={skyStyle(theme)}>
-		<GiftScene theme={theme} />
-	</span>
-);
-
-function GiftRow({ gift, onReplace }: { gift: SentGift; onReplace: (gift: SentGift) => void }) {
-	const { copied, copy } = useCopy();
-	const [state, setState] = useState<"idle" | "asking" | "replacing" | "replaced" | "failed">("idle");
-	async function replace() {
-		setState("replacing");
-		const renewed = await renewGiftLink(gift.code).catch(() => null);
-		setState(renewed ? "replaced" : "failed");
-		if (renewed) onReplace(renewed);
-	}
-	const isAsking = state === "asking" || state === "replacing";
-	const status = gift.isClaimed ? "Claimed" : copied === "failed" ? "Copying didn't work, try again" : isAsking ? "The old link stops working." : state === "replaced" ? "New link is ready" : state === "failed" ? "That didn't work. Maybe it was just opened." : "Not claimed yet";
-	return (
-		<li className={rowClass}>
-			<Thumbnail theme={themeById(gift.theme)} />
-			<div className='min-w-0 flex-1'>
-				<p className='font-medium'>{giftLength(gift.months)}</p>
-				<p role='status' className='text-sm text-muted'>
-					{status}
-				</p>
-				{gift.isClaimed || isAsking ? null : (
-					<div className='mt-1 flex gap-3'>
-						<Link href={gift.url} target='_blank' className='text-sm'>
-							View
-						</Link>
-						<Link className='text-sm' onPress={() => setState("asking")}>
-							New link
-						</Link>
-					</div>
-				)}
-				{isAsking ? (
-					<div className='mt-2 flex gap-2'>
-						<Button size='sm' isPending={state === "replacing"} onPress={() => void replace()}>
-							Replace link
-						</Button>
-						<Button size='sm' variant='tertiary' isDisabled={state === "replacing"} onPress={() => setState("idle")}>
-							Keep it
-						</Button>
-					</div>
-				) : null}
-			</div>
-			{gift.isClaimed || isAsking ? null : (
-				<Button size='sm' variant='secondary' className='shrink-0' onPress={() => void copy(gift.url)}>
-					{copied === "yes" ? <IconCheck aria-hidden='true' className='size-4' /> : <IconCopy aria-hidden='true' className='size-4' />}
-					{copied === "yes" ? "Copied" : "Copy link"}
-				</Button>
-			)}
-		</li>
 	);
 }
 
 /** One thing at a time: how long (only when buying), the look, and the words. */
 type Page = "length" | "theme" | "message";
 
-/** What the window shows: giving a free gift, buying one, or everything the sender has. */
-type View = "free" | "buy" | "list";
+type View = "free" | "buy";
 
-/** Lets creators give Pro away: a free gift they have, or one they buy. The address "?gift=1" opens it directly. */
+/** Lets creators give Pro away: a free gift they have, or one they buy. What they gave is listed in the settings. The address "?gift=1" opens it directly. */
 export default function GiftButton() {
 	const [own, setOwn] = useState<OwnGifts | null>(null);
 	const [isOpen, setIsOpen] = useState(false);
@@ -115,6 +63,15 @@ export default function GiftButton() {
 	const [message, setMessage] = useState("");
 	const [months, setMonths] = useState(3);
 	const [chosenTheme, setChosenTheme] = useState<string | null>(null);
+
+	function show(target: View | null, freeGift: string | null = null) {
+		setCreated(null);
+		setPackStep("write");
+		setProblem("");
+		setPageIndex(0);
+		setChosenView(target);
+		setChosenFree(freeGift);
+	}
 
 	useEffect(() => {
 		let current = true;
@@ -135,27 +92,29 @@ export default function GiftButton() {
 		};
 	}, []);
 
-	if (!own || (!own.free.length && !own.gifts.length && !own.options.length)) return null;
-	const { free, gifts, options, themes } = own;
+	useEffect(() => {
+		const open = (event: Event) => {
+			show(null, (event as CustomEvent<{ freeGiftId?: string }>).detail?.freeGiftId ?? null);
+			setIsOpen(true);
+		};
+		window.addEventListener(OPEN_GIFT_WINDOW_EVENT, open);
+		return () => window.removeEventListener(OPEN_GIFT_WINDOW_EVENT, open);
+	}, []);
+
+	if (!own || (!own.free.length && !own.options.length && !created)) return null;
+	const { free, options, themes } = own;
 	const next = free.find(({ id }) => id === chosenFree) ?? free[0];
-	const view = chosenView ?? (next ? "free" : gifts.length ? "list" : "buy");
-	const step = created ? "created" : view === "free" && next ? "free" : view === "buy" && options.length ? "buy" : "list";
+	const view = chosenView ?? (next ? "free" : "buy");
+	const step = created ? "created" : (view === "free" || !options.length) && next ? "free" : "buy";
 	const theme = themeById(created?.theme ?? chosenTheme ?? themes[0]);
 	const packing = step === "free" ? PACKING[packStep] : undefined;
 	const { words } = theme;
 	const selected = options.find((option) => option.months === months) ?? options[0];
-	const label = next ? "Give a present" : options.length ? "Gift Pro" : "Your gifts";
+	const label = "Gift now";
 
 	const pages: Page[] = [...(step === "buy" ? (["length"] as const) : []), ...(themes.length > 1 ? (["theme"] as const) : []), "message"];
-	const page = step === "free" || step === "buy" ? pages[pageIndex] : undefined;
+	const page = created ? undefined : pages[pageIndex];
 
-	function show(target: View | null) {
-		setCreated(null);
-		setPackStep("write");
-		setProblem("");
-		setPageIndex(0);
-		setChosenView(target);
-	}
 	function startPacking() {
 		setProblem("");
 		top.current?.parentElement?.scrollTo?.({ top: 0 });
@@ -167,9 +126,9 @@ export default function GiftButton() {
 		if (!gift) return setProblem("Your gift wasn't packed. Try again in a moment.");
 		setCreated(gift);
 		setMessage("");
-		setOwn((before) => before && { ...before, free: before.free.filter((other) => other.id !== id), gifts: [gift, ...before.gifts.filter((other) => other.code !== gift.code)] });
+		setOwn((before) => before && { ...before, free: before.free.filter((other) => other.id !== id) });
+		window.dispatchEvent(new Event(GIFTS_CHANGED_EVENT));
 	}
-	const replaceGift = (code: string, gift: SentGift) => setOwn((before) => before && { ...before, gifts: before.gifts.map((other) => (other.code === code ? gift : other)) });
 	async function pay() {
 		setProblem("");
 		setIsPaying(true);
@@ -192,7 +151,6 @@ export default function GiftButton() {
 		created: ["Your gift is ready to send", `Send the link to a friend. The first person to open it gets ${giftLength(created?.months ?? 1)} of Pro.`],
 		free: [free.length > 1 ? `You have ${free.length} free gifts` : "You have a free gift", `${words.greeting ? `${words.greeting} ` : ""}Give ${giftLength(next?.months ?? 1)} of Clipify Pro to a friend. It costs you nothing.`],
 		buy: [words.title, `${words.text} You pay once, and nothing renews.`],
-		list: ["Your gifts", gifts.length ? "Send each link to a friend. If one gets into the wrong hands, replace it with a new one." : ""],
 	}[step];
 	const [title, text] = page && pageIndex > 0 ? { length: ["", ""], theme: ["Choose the look", "Your friend unwraps the gift in this scene."], message: ["Add a few words", step === "buy" ? "After paying, you pack the gift and get its link." : "Then you pack the gift and get its link."] }[page] : start;
 
@@ -210,10 +168,20 @@ export default function GiftButton() {
 				{next ? <IconGiftFilled aria-hidden='true' className='size-5' /> : <IconGift aria-hidden='true' className='size-5' />}
 				<span className='max-sm:hidden'>{label}</span>
 			</Button>
-			<ControlledModal isOpen={isOpen} onOpenChange={setIsOpen} ariaLabel={label} size='lg' dialogClassName={`p-0 sm:max-w-3xl *:data-[slot=modal-close-trigger]:z-10 ${packing ? "overflow-hidden" : "overflow-y-auto"}`}>
+			<ControlledModal
+				isOpen={isOpen}
+				onOpenChange={(open) => {
+					setIsOpen(open);
+					// With nothing left to give, the button goes away together with the window.
+					if (!open && !next && !options.length) setCreated(null);
+				}}
+				ariaLabel={label}
+				size='lg'
+				dialogClassName={`p-0 sm:max-w-3xl *:data-[slot=modal-close-trigger]:z-10 ${packing ? "overflow-hidden" : "overflow-y-auto"}`}
+			>
 				{/* The scene lies above this space, and above everything else while the sender packs. */}
 				<div ref={top} className='h-60 shrink-0 sm:hidden' />
-				<GiftStage theme={theme} isOpen={step === "list"} step={packing ? packStep : step === "free" || step === "buy" ? "write" : "done"} onPlace={packing ? placePiece : undefined} months={(step === "buy" ? selected?.months : (created ?? next)?.months) ?? 1}>
+				<GiftStage theme={theme} isOpen={false} step={packing ? packStep : created ? "done" : "write"} onPlace={packing ? placePiece : undefined} months={(step === "buy" ? selected?.months : (created ?? next)?.months) ?? 1}>
 					{packing ? (
 						<div className='relative flex w-full flex-1 flex-col items-center gap-2 px-12 pt-10 text-center text-white'>
 							<div role='status' className='flex flex-col gap-1'>
@@ -243,34 +211,10 @@ export default function GiftButton() {
 							<Link href={`${created.url}?preview=1`} target='_blank' className='text-sm text-muted'>
 								See what your friend will see
 							</Link>
+							<Link href='/dashboard/settings?tab=gifts' className='text-sm text-muted'>
+								All your gifts
+							</Link>
 						</div>
-					) : null}
-					{step === "list" ? (
-						<ul aria-label='Your gifts' className='-mr-2 divide-y divide-separator overflow-y-auto pr-2 sm:max-h-84'>
-							{free.map(({ id, months }) => (
-								<li key={id} className={rowClass}>
-									<Thumbnail theme={theme} />
-									<div className='min-w-0 flex-1'>
-										<p className='font-medium'>{giftLength(months)}</p>
-										<p className='text-sm text-muted'>Free, not packed yet</p>
-									</div>
-									<Button
-										size='sm'
-										className='shrink-0'
-										onPress={() => {
-											setChosenFree(id);
-											show("free");
-										}}
-									>
-										Pack it
-									</Button>
-								</li>
-							))}
-							{gifts.map((gift, index) => (
-								// The place stays the same when a gift gets a new link.
-								<GiftRow key={index} gift={gift} onReplace={(renewed) => replaceGift(gift.code, renewed)} />
-							))}
-						</ul>
 					) : null}
 					{page === "length" && selected ? <LengthPicker options={options} value={selected.months} onChange={setMonths} /> : null}
 					{page === "theme" ? <GiftThemePicker themes={themes} value={theme.id} onChange={setChosenTheme} /> : null}
@@ -285,26 +229,21 @@ export default function GiftButton() {
 							<Button variant='tertiary' onPress={() => goTo(pageIndex - 1)}>
 								Back
 							</Button>
-						) : step !== "list" && gifts.length ? (
-							<Button variant='tertiary' onPress={() => show("list")}>
-								Your gifts
+						) : created && next ? (
+							<Button variant='tertiary' onPress={() => show("free")}>
+								Give another free gift
 							</Button>
-						) : step === "free" && options.length ? (
+						) : step !== "buy" && options.length ? (
 							<Button variant='tertiary' onPress={() => show("buy")}>
 								Gift more Pro
+							</Button>
+						) : step === "buy" && next ? (
+							<Button variant='tertiary' onPress={() => show("free")}>
+								Use your free gift
 							</Button>
 						) : (
 							<span />
 						)}
-						{created && next ? (
-							<Button variant='tertiary' onPress={() => show("free")}>
-								Give another free gift
-							</Button>
-						) : !page && options.length ? (
-							<Button variant={step === "list" ? "primary" : "tertiary"} onPress={() => show("buy")}>
-								Gift more Pro
-							</Button>
-						) : null}
 						{!page ? null : pageIndex < pages.length - 1 ? (
 							<Button onPress={() => goTo(pageIndex + 1)}>Continue</Button>
 						) : step === "buy" ? (

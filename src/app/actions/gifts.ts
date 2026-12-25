@@ -36,7 +36,7 @@ export async function getOwnGifts(): Promise<OwnGifts> {
 	return {
 		free,
 		gifts: gifts.map((gift) => toSentGift(gift, base)),
-		options: options.map(({ months, formatted, savings }) => ({ months, formatted, savings })),
+		options: options.map(({ months, formatted, perMonth, savings }) => ({ months, formatted, perMonth, savings })),
 		themes: [...new Set([...giftThemes, CLASSIC_THEME.id])],
 	};
 }

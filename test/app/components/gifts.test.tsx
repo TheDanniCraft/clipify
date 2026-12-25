@@ -10,8 +10,10 @@ const refresh = jest.fn();
 jest.mock("@actions/gifts", () => ({ getOwnGifts: () => getOwn(), createFreeGift: (...args: unknown[]) => redeem(...args), buyGift: (...args: unknown[]) => buy(...args), renewGiftLink: (code: string) => renew(code), openGiftAction: (code: string) => open(code), startCardGift: (code: string) => startCard(code) }));
 jest.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
 
+import { giftSaving } from "@lib/gifts";
 import { themeById } from "@lib/giftThemes";
 import GiftButton from "@components/gift/giftButton";
+import GiftsPanel from "@/app/dashboard/settings/gifts-panel";
 import OpenGift, { type GiftResult, type GiftView } from "@components/gift/openGift";
 
 const themes = ["christmas", "christmas-fireplace", "classic"];
@@ -20,9 +22,9 @@ const period = { startsAt: "2026-12-25T10:00:00Z", endsAt: "2027-01-25T10:00:00Z
 const present = { code: "ABCD-EFGH-JKMN", url, months: 1, message: "", theme: "christmas", isClaimed: false };
 const freeGift = { id: "grant-1", months: 1 };
 const options = [
-	{ months: 1, formatted: "€2.99", savings: 0 },
-	{ months: 3, formatted: "€8.97", savings: 0 },
-	{ months: 12, formatted: "€29.99", savings: 16 },
+	{ months: 1, formatted: "€2.99", perMonth: "€2.99", savings: 0 },
+	{ months: 3, formatted: "€8.97", perMonth: "€2.99", savings: 0 },
+	{ months: 12, formatted: "€29.99", perMonth: "€2.50", savings: 16 },
 ];
 const writeText = jest.fn();
 /** Packing takes a moment before the link appears. */
@@ -71,7 +73,7 @@ describe("giving Pro", () => {
 
 	it("packs a free gift piece by piece, and only the ribbon creates the link", async () => {
 		redeem.mockResolvedValueOnce(null).mockResolvedValueOnce({ ...present, message: "For you" });
-		await openDialog({ free: [freeGift] }, "Give a present");
+		await openDialog({ free: [freeGift] }, "Gift now");
 		expect(screen.getByText("You have a free gift")).toBeInTheDocument();
 		expect(screen.getByText(/^Merry Christmas! Give 1 month/)).toBeInTheDocument();
 		next();
@@ -87,12 +89,12 @@ describe("giving Pro", () => {
 		fireEvent.click(screen.getByRole("button", { name: "Copy gift link" }));
 		expect(await screen.findByRole("button", { name: "Copied" })).toBeInTheDocument();
 		expect(writeText).toHaveBeenCalledWith(url);
-		expect(screen.getAllByRole("button", { name: "Your gifts" }).length).toBeGreaterThan(0);
+		expect(screen.getByText("All your gifts").closest("a")).toHaveAttribute("href", "/dashboard/settings?tab=gifts");
 	}, 15_000);
 
 	it("goes back before the ribbon is tied, and offers every theme of the campaign", async () => {
 		redeem.mockResolvedValue({ ...present, theme: "christmas-fireplace" });
-		await openDialog({ free: [freeGift, { ...freeGift, id: "grant-2" }] }, "Give a present");
+		await openDialog({ free: [freeGift, { ...freeGift, id: "grant-2" }] }, "Gift now");
 		expect(screen.getByText("You have 2 free gifts")).toBeInTheDocument();
 		next();
 		fireEvent.click(screen.getByRole("button", { name: "Pack it" }));
@@ -113,9 +115,12 @@ describe("giving Pro", () => {
 
 	it("sells gifts in the words of the chosen theme, and shows what a longer one saves", async () => {
 		buy.mockResolvedValue({ ok: false });
-		await openDialog({ options, themes: ["valentine", "classic"] }, "Gift Pro");
+		await openDialog({ options, themes: ["valentine", "classic"] }, "Gift now");
 		expect(screen.getByText("Give your +1 Clipify Pro")).toBeInTheDocument();
-		expect(screen.getByText(/^Save/)).toHaveTextContent("Save 16%");
+		expect(screen.getAllByText(/ off$/)).toHaveLength(1);
+		expect(screen.getByText("2 months off")).toBeInTheDocument();
+		expect(screen.getByText(/€2.50/)).toBeInTheDocument();
+		expect(giftSaving({ months: 3, savings: 10 })).toBe("Save 10%");
 		next();
 		expect(screen.getByText("Choose the look")).toBeInTheDocument();
 		next();
@@ -126,7 +131,7 @@ describe("giving Pro", () => {
 	});
 
 	it("has nothing to choose with only one theme", async () => {
-		await openDialog({ free: [freeGift], themes: ["classic"] }, "Give a present");
+		await openDialog({ free: [freeGift], themes: ["classic"] }, "Gift now");
 		expect(screen.queryByText("Theme")).not.toBeInTheDocument();
 		expect(screen.getByRole("button", { name: "Pack it" })).toBeInTheDocument();
 		expect(screen.queryByText(/Merry Christmas/)).not.toBeInTheDocument();
@@ -144,7 +149,7 @@ describe("giving Pro", () => {
 	it("helps when the browser blocks copying", async () => {
 		writeText.mockRejectedValue(new Error("denied"));
 		redeem.mockResolvedValue(present);
-		await openDialog({ free: [freeGift] }, "Give a present");
+		await openDialog({ free: [freeGift] }, "Gift now");
 		await packAll();
 		fireEvent.click(await screen.findByRole("button", { name: "Copy gift link" }, packed));
 		expect(await screen.findByRole("alert")).toHaveTextContent("Select the link above");
@@ -152,7 +157,7 @@ describe("giving Pro", () => {
 
 	it("shows the price of three months first and explains a failed checkout", async () => {
 		buy.mockResolvedValue({ ok: false });
-		await openDialog({ gifts: [], options }, "Gift Pro");
+		await openDialog({ gifts: [], options }, "Gift now");
 		expect(screen.getByText("€8.97")).toBeInTheDocument();
 		next();
 		next();
@@ -161,47 +166,66 @@ describe("giving Pro", () => {
 		expect(buy).toHaveBeenCalledWith(3, "christmas", "");
 	});
 
-	it("lists every gift, also the ones to pack, and leads to a new one", async () => {
-		await openDialog(
-			{
-				free: [freeGift],
-				gifts: [
-					{ ...present, months: 3 },
-					{ ...present, code: "B", url: `${url}2`, isClaimed: true },
-				],
-				options,
-			},
-			"Give a present",
-		);
+	it("switches between the free gift and buying one", async () => {
+		await openDialog({ free: [freeGift], options }, "Gift now");
+		fireEvent.click(screen.getByRole("button", { name: "Gift more Pro" }));
+		expect(screen.getByText("How long?")).toBeInTheDocument();
+		fireEvent.click(screen.getByRole("button", { name: "Use your free gift" }));
 		expect(screen.getByText("You have a free gift")).toBeInTheDocument();
-		fireEvent.click(screen.getByRole("button", { name: "Your gifts" }));
-		expect(screen.getByText("Free, not packed yet")).toBeInTheDocument();
+	});
+});
+
+describe("the gifts in the settings", () => {
+	const show = (own: object) => {
+		getOwn.mockResolvedValue({ free: [], gifts: [], options: [], themes, ...own });
+		render(
+			<>
+				<GiftButton />
+				<GiftsPanel />
+			</>,
+		);
+	};
+
+	it("lists every gift, and packs the chosen free one in the gift window", async () => {
+		show({ free: [freeGift, { id: "grant-2", months: 3 }], gifts: [present, { ...present, code: "B", url: `${url}2`, isClaimed: true }], options });
+		expect(await screen.findAllByText("Free, not packed yet")).toHaveLength(2);
 		expect(screen.getByText("Not claimed yet")).toBeInTheDocument();
 		expect(screen.getByText("Claimed")).toBeInTheDocument();
 		fireEvent.click(screen.getByRole("button", { name: "Copy link" }));
 		await waitFor(() => expect(writeText).toHaveBeenCalledWith(url));
-		fireEvent.click(screen.getByRole("button", { name: "Gift more Pro" }));
-		expect(screen.getByText("How long?")).toBeInTheDocument();
-		fireEvent.click(screen.getByRole("button", { name: "Your gifts" }));
-		fireEvent.click(screen.getByRole("button", { name: "Pack it" }));
-		expect(screen.getByText("You have a free gift")).toBeInTheDocument();
+		expect(screen.getAllByRole("button", { name: "Gift now" })).toHaveLength(2);
+		fireEvent.click(screen.getAllByRole("button", { name: "Pack it" })[1]!);
+		expect(screen.getByText(/Give 3 months of Clipify Pro/)).toBeInTheDocument();
+		getOwn.mockResolvedValue({ free: [], gifts: [], options: [], themes });
+		act(() => void window.dispatchEvent(new Event("clipify:gifts-changed")));
+		expect(await screen.findByText(/^No gifts yet/)).toBeInTheDocument();
 	});
 
-	it("starts with the list when there is no free gift, and replaces a link only after asking", async () => {
+	it("replaces a link only after asking", async () => {
 		renew.mockResolvedValueOnce(null).mockResolvedValueOnce({ ...present, code: "NEW", url: `${url}-new` });
-		await openDialog({ gifts: [present], options }, "Gift Pro");
-		fireEvent.click(screen.getByText("New link"));
+		show({ gifts: [present] });
+		fireEvent.click(await screen.findByRole("button", { name: "New link" }));
 		expect(screen.getByText("The old link stops working.")).toBeInTheDocument();
 		fireEvent.click(screen.getByRole("button", { name: "Keep it" }));
 		expect(renew).not.toHaveBeenCalled();
 		for (const status of [/^That didn't work/, "New link is ready"]) {
-			fireEvent.click(screen.getByText("New link"));
+			fireEvent.click(screen.getByRole("button", { name: "New link" }));
 			fireEvent.click(screen.getByRole("button", { name: "Replace link" }));
 			expect(await screen.findByText(status)).toBeInTheDocument();
 		}
 		expect(renew).toHaveBeenLastCalledWith(present.code);
 		fireEvent.click(screen.getByRole("button", { name: "Copy link" }));
 		await waitFor(() => expect(writeText).toHaveBeenLastCalledWith(`${url}-new`));
+		expect(screen.queryByRole("button", { name: "Gift now" })).not.toBeInTheDocument();
+	});
+
+	it("offers to try again when the gifts didn't load", async () => {
+		getOwn.mockRejectedValue(new Error("offline"));
+		render(<GiftsPanel />);
+		expect(await screen.findByRole("alert")).toBeInTheDocument();
+		getOwn.mockResolvedValue({ free: [], gifts: [present], options: [], themes });
+		fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+		expect(await screen.findByText("Not claimed yet")).toBeInTheDocument();
 	});
 });
 
