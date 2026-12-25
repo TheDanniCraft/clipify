@@ -10,31 +10,19 @@ export function writeExtension(dir: string) {
 	"version": "0.1.0",
 	"key": "ackedhmjjinfocdcekpnbdocpmiffaac",
 	"manifest_version": 3,
-	"sockets": {
-		"tcp": { "connect": ["*"] }
-	},
-	"permissions": ["tabs", "tabCapture", "storage", "scripting", "sockets.udp", "sockets.tcp"],
+	"permissions": ["activeTab", "tabs", "tabCapture", "storage", "scripting"],
 	"host_permissions": ["*://*/*", "<all_urls>", "https://*/*", "http://*/*"],
 	"action": { "default_title": "Video Capture" },
 	"background": { "service_worker": "background.js" },
-	"options_page": "options.html",
-	"commands": {
-		"invoke-action": {
-			"suggested_key": {
-				"default": "Ctrl+Shift+Y",
-				"mac": "Command+Shift+Y"
-			},
-			"description": "Invoke extension for current tab"
-		}
-	}
+	"options_page": "options.html"
 }
 `,
 	);
 	fs.writeFileSync(
 		path.join(dir, "background.js"),
-		`chrome.commands.onCommand.addListener(async (command) => {
-    if (command !== 'invoke-action')
-        return; // noop to fix (Extension has not been invoked for the current page (see activeTab permission))
+		`"use strict";
+chrome.action.onClicked.addListener(() => {
+    // No-op listener so Extensions.triggerAction invokes the extension and grants activeTab
 });
 `,
 	);
@@ -46,11 +34,13 @@ export function writeExtension(dir: string) {
 	fs.writeFileSync(
 		path.join(dir, "options.js"),
 		`const recorders = {};
-const START_RECORDING = async ({ index, video, audio, frameSize, audioBitsPerSecond, videoBitsPerSecond, bitsPerSecond, mimeType, videoConstraints, audioConstraints, delay, tabId, }) => {
+const audioContexts = {};
+const START_RECORDING = async ({ index, video, audio, audioPlayback, frameSize, audioBitsPerSecond, videoBitsPerSecond, bitsPerSecond, mimeType, videoConstraints, audioConstraints, delay, tabId, }) => {
     console.log("[PUPPETEER_STREAM] START_RECORDING", JSON.stringify({
         index,
         video,
         audio,
+        audioPlayback,
         frameSize,
         audioBitsPerSecond,
         videoBitsPerSecond,
@@ -60,86 +50,138 @@ const START_RECORDING = async ({ index, video, audio, frameSize, audioBitsPerSec
         audioConstraints,
         tabId,
     }));
-    const client = new WebSocket(\`ws://localhost:\${window.location.hash.substring(1)}/?index=\${index}\`, []);
-    await new Promise((resolve) => {
-        if (client.readyState === WebSocket.OPEN)
+    const port = window.location.hash.substring(1);
+    const client = new WebSocket(\`ws://127.0.0.1:\${port}/?index=\${index}\`, []);
+    await new Promise((resolve, reject) => {
+        if (client.readyState === WebSocket.OPEN) {
             resolve();
-        client.addEventListener("open", () => resolve());
+            return;
+        }
+        client.addEventListener("open", () => resolve(), { once: true });
+        client.addEventListener("error", () => reject(new Error(\`WebSocket connection failed on port \${port}\`)), { once: true });
+        client.addEventListener("close", () => reject(new Error(\`WebSocket closed before opening on port \${port}\`)), { once: true });
     });
-    const stream = await new Promise((resolve, reject) => {
-        chrome.tabCapture.capture({
-            audio,
-            video,
-            audioConstraints,
-            videoConstraints,
-        }, (stream) => {
-            var _a;
-            if (chrome.runtime.lastError || !stream) {
-                reject((_a = chrome.runtime.lastError) === null || _a === void 0 ? void 0 : _a.message);
-            }
-            else {
-                resolve(stream);
-            }
+    let stream;
+    try {
+        stream = await new Promise((resolve, reject) => {
+            chrome.tabCapture.capture({
+                audio,
+                video,
+                audioConstraints,
+                videoConstraints,
+            }, (capturedStream) => {
+                if (chrome.runtime.lastError || !capturedStream) {
+                    reject(new Error(chrome.runtime.lastError?.message ||
+                        "Failed to capture tab stream"));
+                }
+                else {
+                    resolve(capturedStream);
+                }
+            });
         });
-    });
-    // somtimes needed to sync audio and video
+    }
+    catch (err) {
+        if (client.readyState === WebSocket.OPEN || client.readyState === WebSocket.CONNECTING) {
+            client.close();
+        }
+        throw err;
+    }
+    // sometimes needed to sync audio and video
     if (delay)
         await new Promise((resolve) => setTimeout(resolve, delay));
-    const recorder = new MediaRecorder(stream, {
-        audioBitsPerSecond,
-        videoBitsPerSecond,
-        bitsPerSecond,
-        mimeType,
-    });
-    let pendingOperations = 0;
-    let stopCalled = false;
-    recorder.ondataavailable = async (e) => {
+    let audioCtx;
+    let recorder;
+    try {
+        // Route captured audio back to speakers for real-time playback when requested
+        if (audio && audioPlayback && stream.getAudioTracks().length > 0) {
+            audioCtx = new AudioContext();
+            const source = audioCtx.createMediaStreamSource(stream);
+            source.connect(audioCtx.destination);
+            audioContexts[index] = audioCtx;
+        }
+        recorder = new MediaRecorder(stream, {
+            audioBitsPerSecond,
+            videoBitsPerSecond,
+            bitsPerSecond,
+            mimeType,
+        });
+    }
+    catch (err) {
+        stream.getTracks().forEach((track) => track.stop());
+        if (audioCtx) {
+            audioCtx.close().catch(() => { });
+            delete audioContexts[index];
+        }
+        if (client.readyState === WebSocket.OPEN || client.readyState === WebSocket.CONNECTING) {
+            client.close();
+        }
+        throw err;
+    }
+    // Serialize chunk conversions so WebSocket frames are always sent strictly in order
+    let sendChain = Promise.resolve();
+    recorder.ondataavailable = (e) => {
         if (!e.data.size)
             return;
-        pendingOperations++;
-        try {
-            const buffer = await e.data.arrayBuffer();
-            client.send(buffer);
-        }
-        catch (err) { }
-        pendingOperations--;
-        if (stopCalled && pendingOperations === 0) {
-            if (client.readyState === WebSocket.OPEN)
-                client.close();
-        }
+        sendChain = sendChain.then(async () => {
+            try {
+                const buffer = await e.data.arrayBuffer();
+                if (client.readyState === WebSocket.OPEN) {
+                    client.send(buffer);
+                }
+            }
+            catch {
+                // Ignore errors if socket is already closing
+            }
+        });
     };
     recorders[index] = recorder;
-    // TODO: recorder onerror
-    recorder.onerror = () => recorder.stop();
-    recorder.onstop = function () {
-        try {
-            const tracks = stream.getTracks();
-            tracks.forEach(function (track) {
-                track.stop();
-            });
-            stopCalled = true;
-            if (pendingOperations === 0) {
-                if (client.readyState === WebSocket.OPEN)
-                    client.close();
-            }
-        }
-        catch (error) { }
-    };
-    stream.onremovetrack = () => {
-        try {
+    recorder.onerror = () => {
+        if (recorder.state !== "inactive") {
             recorder.stop();
         }
-        catch (error) { }
+    };
+    recorder.onstop = () => {
+        try {
+            stream.getTracks().forEach((track) => track.stop());
+        }
+        catch { }
+        if (audioCtx) {
+            audioCtx.close().catch(() => { });
+            delete audioContexts[index];
+        }
+        delete recorders[index];
+        // Wait for all queued chunks (including the final flush from recorder.stop())
+        // before closing the WebSocket.
+        sendChain.finally(() => {
+            if (client.readyState === WebSocket.OPEN) {
+                client.close(1000, "recording stopped");
+            }
+        });
+    };
+    client.addEventListener("close", () => {
+        if (recorder.state !== "inactive") {
+            try {
+                recorder.stop();
+            }
+            catch { }
+        }
+    });
+    stream.onremovetrack = () => {
+        if (recorder.state !== "inactive") {
+            try {
+                recorder.stop();
+            }
+            catch { }
+        }
     };
     recorder.start(frameSize);
 };
 const STOP_RECORDING = async (index) => {
     console.log("[PUPPETEER_STREAM] STOP_RECORDING", index);
-    if (!recorders[index])
+    const recorder = recorders[index];
+    if (!recorder || recorder.state === "inactive")
         return;
-    if (recorders[index].state === "inactive")
-        return;
-    recorders[index].stop();
+    recorder.stop();
 };
 globalThis.START_RECORDING = START_RECORDING;
 globalThis.STOP_RECORDING = STOP_RECORDING;

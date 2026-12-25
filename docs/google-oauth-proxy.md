@@ -14,3 +14,12 @@ policy, or release Runner features. No database migration is required.
 Test the real consent and return to preview before recording the verification
 video. Keep the unverified YouTube permissions on the preview connection flow
 until Google verification is complete.
+
+## Discord and TikTok
+
+Production also answers Discord and TikTok callbacks for previews. Set
+`DISCORD_CLIENT_ID` and `DISCORD_CLIENT_SECRET`, or `TIKTOK_CLIENT_KEY` and
+`TIKTOK_CLIENT_SECRET`, with the same values in production and preview, and register
+`https://clipify.us/api/auth/callback/{discord,tiktok}` with the provider. A provider
+without both values is omitted. These accounts can
+only be connected from the Automations page and never sign anyone in.

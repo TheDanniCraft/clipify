@@ -142,3 +142,12 @@ test("an empty provider response does not fabricate authorization or leave submi
 	expect(trackProductEvent).not.toHaveBeenCalled();
 	expect(screen.getByRole("heading", { name: "Review and authorize" })).toBeVisible();
 });
+
+test("explains that Clipify works with the creator's own Twitch clips before anything is chosen", () => {
+	render(<ConsentForm {...props} />);
+	expect(screen.getByText("Clipify works with Twitch clips")).toBeVisible();
+	expect(screen.getByText(/Custom AI can find clips from your Twitch channel and set up clip overlays for OBS/)).toBeVisible();
+	expect(screen.getByText(/doesn’t edit videos or use clips from other platforms/)).toBeVisible();
+	choose("Creator one");
+	expect(screen.queryByText("Clipify works with Twitch clips")).not.toBeInTheDocument();
+});

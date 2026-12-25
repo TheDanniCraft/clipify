@@ -17,6 +17,12 @@ describe("components/Pricing/pricing-tiers", () => {
 		expect(pro?.features).toEqual(expect.arrayContaining(["Unlimited playlists and playlist clips", "Playlist imports with advanced filters"]));
 	});
 
+	it("lists the frame rate and the queue priority of Pro", () => {
+		const items = pricingFeatures.flatMap((section) => section.items);
+		expect(items.find((item) => item.title === "Video frame rate")?.tiers).toEqual({ free: "30 fps", pro: "60 fps" });
+		expect(items.find((item) => item.title === "Priority for automatic posts")?.tiers).toEqual({ free: false, pro: true });
+	});
+
 	it("keeps monthly and yearly billing frequencies", () => {
 		expect(frequencies.map((frequency) => frequency.key)).toEqual(["yearly", "monthly"]);
 	});

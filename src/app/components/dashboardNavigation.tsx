@@ -27,7 +27,7 @@ export function DashboardBreadcrumbs() {
 	const homeHref = context.homeHref ?? "/dashboard";
 	if (context.current?.href === homeHref && !context.current.detail) return null;
 	return (
-		<Breadcrumbs aria-label='Dashboard breadcrumb' className='min-w-0'>
+		<Breadcrumbs aria-label='Dashboard breadcrumb' className='min-w-0 overflow-hidden'>
 			<Breadcrumbs.Item href={homeHref}>
 				<span>{homeHref === "/dashboard/agency" ? "Agency" : "Home"}</span>
 			</Breadcrumbs.Item>

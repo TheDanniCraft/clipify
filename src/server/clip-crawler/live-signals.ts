@@ -1,10 +1,13 @@
 import "server-only";
-import { dbPool } from "@/db/client";
+import { drizzle } from "drizzle-orm/node-postgres";
+import { dbPool, schema } from "@/db/client";
 import type { LiveStatus } from "./cadence";
+import { captureUnexpectedError } from "@lib/sentryServer";
 
 export type LiveStream = { startedAt?: string; gameId?: string };
 export type CrawlLiveState = { updatedAt: string; live: Record<string, LiveStream>; endedAt: Record<string, string> };
 /** One observation of the shared live poll: who is live, and whose status the poll actually learned. */
+export type EndedStream = { creatorId: string; startedAt?: string; endedAt: string };
 export type LiveObservation = { live: Map<string, LiveStream>; known: Set<string> };
 
 export const CRAWL_LIVE_STATE_KEY = "crawl:live-state";
@@ -14,6 +17,8 @@ const ENDED_RETENTION_MS = 2 * 60 * 60_000;
 /** Matches the first post-stream rescan in cadence.ts. */
 const OFFLINE_RESCAN_DELAY = "10 minutes";
 const MEMO_MS = 15_000;
+/** Twitch ends broadcasts after 48 hours. */
+const MAX_STREAM_MS = 48 * 60 * 60_000;
 
 /** Pure transition: carries unknown creators forward and remembers recent stream ends. */
 export function nextLiveState(previous: CrawlLiveState | null, observed: LiveObservation, now: number) {
@@ -21,6 +26,7 @@ export function nextLiveState(previous: CrawlLiveState | null, observed: LiveObs
 	const endedAt: Record<string, string> = {};
 	const wentLive: string[] = [];
 	const wentOffline: string[] = [];
+	const ended: EndedStream[] = [];
 	for (const [id, ended] of Object.entries(previous?.endedAt ?? {})) {
 		if (now - Date.parse(ended) < ENDED_RETENTION_MS) endedAt[id] = ended;
 	}
@@ -28,14 +34,17 @@ export function nextLiveState(previous: CrawlLiveState | null, observed: LiveObs
 		if (observed.known.has(id) && !observed.live.has(id)) {
 			wentOffline.push(id);
 			endedAt[id] = new Date(now).toISOString();
+			ended.push({ creatorId: id, startedAt: stream.startedAt, endedAt: endedAt[id] });
 		} else if (!observed.known.has(id)) live[id] = stream;
 	}
 	for (const [id, stream] of observed.live) {
 		if (!previous?.live[id]) wentLive.push(id);
-		live[id] = stream;
+		// A reconnect between two polls gets a new start from Twitch but is still the same stream to its viewers.
+		const earlier = previous?.live[id]?.startedAt;
+		live[id] = earlier && stream.startedAt && Date.parse(earlier) < Date.parse(stream.startedAt) && Date.parse(stream.startedAt) - Date.parse(earlier) < MAX_STREAM_MS ? { ...stream, startedAt: earlier } : stream;
 		delete endedAt[id];
 	}
-	return { state: { updatedAt: new Date(now).toISOString(), live, endedAt } satisfies CrawlLiveState, wentLive, wentOffline };
+	return { state: { updatedAt: new Date(now).toISOString(), live, endedAt } satisfies CrawlLiveState, wentLive, wentOffline, ended };
 }
 
 export function liveStatusFor(state: CrawlLiveState | null, creatorId: string, now: number): LiveStatus & { gameId?: string } {
@@ -85,6 +94,17 @@ export async function recordLiveObservation(observed: LiveObservation, now = Dat
 		);
 		if (next.wentLive.length) await client.query(`UPDATE clip_crawl_jobs SET next_run_at=now() WHERE kind='recent' AND creator_id=ANY($1::varchar[]) AND next_run_at>now() AND (lease_expires_at IS NULL OR lease_expires_at<=now())`, [next.wentLive]);
 		if (next.wentOffline.length) await client.query(`UPDATE clip_crawl_jobs SET next_run_at=least(next_run_at, now()+$2::interval) WHERE kind='recent' AND creator_id=ANY($1::varchar[]) AND (lease_expires_at IS NULL OR lease_expires_at<=now())`, [next.wentOffline, OFFLINE_RESCAN_DELAY]);
+		if (next.ended.length) {
+			// Stored together with the live state: a restart in between would otherwise lose the ended stream.
+			await client.query("SAVEPOINT autopost_runs");
+			try {
+				const { enqueueAutopostRuns } = await import("@/server/autopost/runs");
+				await enqueueAutopostRuns(next.ended, now, drizzle(client, { schema }));
+			} catch (error) {
+				await client.query("ROLLBACK TO SAVEPOINT autopost_runs");
+				captureUnexpectedError(error, "autopost", "enqueue-stream-runs");
+			}
+		}
 		await client.query("COMMIT");
 		memo = { at: now, state: Promise.resolve(next.state) };
 		return next;

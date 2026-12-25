@@ -48,6 +48,7 @@ jest.mock("@components/user-tour/spotlight", () => ({
 		<div>
 			<p>{step.title}</p>
 			<button onClick={onPause}>Pause spotlight</button>
+			<button onClick={() => onPause("consent_banner")}>Pause for privacy choices</button>
 			<button onClick={onNext}>Pointer next</button>
 		</div>
 	),
@@ -150,13 +151,31 @@ it("continues from a saved name into clip selection without a completion card", 
 	expect(screen.queryByText(/done\.|Continue:/)).not.toBeInTheDocument();
 });
 it("keeps save failures visible and allows retry without losing queued events", async () => {
-	save.mockRejectedValueOnce(new Error("offline"));
+	save.mockRejectedValueOnce(new Error("offline")).mockRejectedValueOnce(new Error("offline"));
+	mount();
+	fireEvent.click(screen.getByText("Save successfully"));
+	expect(await screen.findByText("Could not save progress.", undefined, { timeout: 3000 })).toBeVisible();
+	expect(track).toHaveBeenCalledWith("setup_failed", { reason: "progress_save_failed", cause: "network" });
+	fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+	await waitFor(() => expect(screen.queryByText("Could not save progress.")).not.toBeInTheDocument());
+	expect(save).toHaveBeenCalledTimes(3);
+});
+it("retries an interrupted save once before reporting a failure", async () => {
+	save.mockRejectedValueOnce(new Error("navigation interrupted"));
+	mount();
+	fireEvent.click(screen.getByText("Save successfully"));
+	await waitFor(() => expect(save).toHaveBeenCalledTimes(2), { timeout: 3000 });
+	await waitFor(() => expect(document.querySelector("[data-guide-sync]")).toHaveAttribute("data-guide-sync", "idle"));
+	expect(screen.queryByText("Could not save progress.")).not.toBeInTheDocument();
+	expect(track).not.toHaveBeenCalledWith("setup_failed", expect.anything());
+});
+it("reports a rejected save without retrying it", async () => {
+	save.mockResolvedValueOnce({ ok: false });
 	mount();
 	fireEvent.click(screen.getByText("Save successfully"));
 	expect(await screen.findByText("Could not save progress.")).toBeVisible();
-	fireEvent.click(screen.getByRole("button", { name: "Retry" }));
-	await waitFor(() => expect(screen.queryByText("Could not save progress.")).not.toBeInTheDocument());
-	expect(save).toHaveBeenCalledTimes(2);
+	expect(save).toHaveBeenCalledTimes(1);
+	expect(track).toHaveBeenCalledWith("setup_failed", { reason: "progress_save_failed", cause: "rejected" });
 });
 it("keeps another account's snapshot isolated", () => {
 	const view = mount({ ...defaultProgress(), completed: ["overlay.name"], minimized: true });
@@ -257,6 +276,19 @@ it("does not restore launcher focus over a newly opened skip popover", () => {
 	expect(focus).not.toHaveBeenCalled();
 	focus.mockRestore();
 	jest.useRealTimers();
+});
+it("records why the guide paused and explains a pause for privacy choices", () => {
+	currentPath = "/dashboard/overlays";
+	mount({ ...defaultProgress(), minimized: false, active: { task: "overlay.name", index: 0, paused: false, navigation: [] } });
+	fireEvent.click(screen.getByText("Pause for privacy choices"));
+	expect(track).toHaveBeenCalledWith("guide_paused", { journey: "overlay", task: "overlay.name", reason: "consent_banner" });
+	expect(screen.getByText("Choose your privacy settings first, then click the task to continue.")).toBeVisible();
+});
+it("records a pause from the guide's own close control", () => {
+	currentPath = "/dashboard/overlays";
+	mount({ ...defaultProgress(), minimized: false, active: { task: "overlay.name", index: 0, paused: false, navigation: [] } });
+	fireEvent.click(screen.getByText("Pause spotlight"));
+	expect(track).toHaveBeenCalledWith("guide_paused", { journey: "overlay", task: "overlay.name", reason: "closed" });
 });
 it("shows the last section's own count after reload instead of Guides or core progress", () => {
 	mount({ ...defaultProgress(), journeyId: "appearance", completed: ["overlay.name", "overlay.source", "overlay.preview", "overlay.setup", "appearance.clip-filters", "appearance.style", "appearance.components", "appearance.preview"], minimized: true });

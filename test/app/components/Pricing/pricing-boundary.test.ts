@@ -8,7 +8,7 @@ describe("pricing server/client boundary", () => {
 		expect(page).not.toMatch(/from ["']@heroui\/react["']/);
 		expect(page).not.toMatch(/^["']use client["']/);
 		expect(page).toContain("export const metadata");
-		expect(page).toContain("resolveBillingCatalog()");
+		expect(page).toContain("resolvePublicPricing()");
 	});
 });
 

@@ -4,6 +4,8 @@ import { PERMISSIONS, type Permission } from "@/auth/permissions";
 import { Suspense, type ReactNode } from "react";
 import { connection } from "next/server";
 import { getDashboardNavbarUser } from "@/auth/navigation-user";
+import { availableAutopostProviders } from "@/auth/autopost-providers";
+import { autopostProviders } from "@lib/autopost";
 import { validateAuth } from "@actions/auth";
 import { UserTourProvider } from "@components/user-tour/provider";
 import SentryFeedbackWidget from "@components/SentryFeedbackWidget";
@@ -28,7 +30,7 @@ export default async function DashboardLayout({ children }: { children: ReactNod
 	const [items, guide, overdue, migrationNotice] = await Promise.all([creator ? getPendingDashboardContent(creator) : Promise.resolve([]), creator ? getUserTourProgress(creator.id) : Promise.resolve(null), billingOwner ? findOverdueProSubscription(billingOwner.id) : Promise.resolve(undefined), billingOwner ? getMigrationNotice(billingOwner.id).catch(() => null) : Promise.resolve(null)]);
 	const migrationBanner = migrationNotice ? <MigrationBanner notice={migrationNotice} /> : null;
 	const content = user ? (
-		<DashboardShell key={user.id} creatorId={user.id} permissions={permissions} isAdmin={user.role === "admin" && !user.adminView?.active} showClipped={Boolean(user.adminView?.active) || Boolean(grant?.allowed && grant.accessPath === "owner")}>
+		<DashboardShell key={user.id} creatorId={user.id} permissions={permissions} isAdmin={user.role === "admin" && !user.adminView?.active} automationProviders={autopostProviders.filter((provider) => availableAutopostProviders()[provider])} showClipped={Boolean(user.adminView?.active) || Boolean(grant?.allowed && grant.accessPath === "owner")}>
 			<DashboardNoticeProvider notice={migrationBanner}>{children}</DashboardNoticeProvider>
 		</DashboardShell>
 	) : (

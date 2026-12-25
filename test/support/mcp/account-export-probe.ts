@@ -54,6 +54,18 @@ async function main() {
 			await fixture.pool.query("INSERT INTO auth.session(id,token,user_id,created_at,updated_at,expires_at) VALUES('owner-session','owner-session-token','owner',$1,$1,$2),('foreign-session','foreign-session-token','foreign',$1,$1,$2)", [now, new Date(now.getTime() + 3600000)]);
 			await fixture.pool.query(`INSERT INTO "twitchCache"(type,key,value) VALUES('clip','clip:creator:own-clip',$1),('clip','clip:other-creator:foreign-clip',$2)`, [JSON.stringify({ clip: { id: "own-clip", title: "my stored clip", broadcaster_id: "creator" } }), JSON.stringify({ clip: { id: "foreign-clip", title: "foreign-private-clip" } })]);
 			await fixture.pool.query("INSERT INTO runner_destinations(owner_id,name,provider,rtmp_url,encrypted_stream_key) VALUES('creator','Owned destination','custom','rtmp://stream.example/live',NULL),('other-creator','Foreign destination','custom','rtmp://foreign.example/live',NULL)");
+			for (const [creator, actor, name] of [
+				["creator", "owner", "Own"],
+				["other-creator", "foreign", "Foreign"],
+			]) {
+				const insert = async (text: string, values: unknown[]) => (await fixture.pool.query(`${text} RETURNING *`, values)).rows[0].id as string;
+				const automation = await insert("INSERT INTO autopost_automations(creator_id) VALUES($1)", [creator]);
+				const connection = await insert("INSERT INTO autopost_connections(owner_id,provider,external_id,name) VALUES($1,'discord',$2,$3)", [creator, `${name} server id`, `${name} server`]);
+				await insert("INSERT INTO autopost_connection_states(digest,owner_id,auth_user_id,session_id,provider,expires_at) VALUES($1,$2,$3,'session','discord',$4)", [`${name} state`, creator, actor, now]);
+				const destination = await insert("INSERT INTO autopost_destinations(automation_id,provider,connection_id,target,target_name) VALUES($1,'discord',$2,'1',$3)", [automation, connection, `${name} channel`]);
+				const run = await insert("INSERT INTO autopost_runs(automation_id,creator_id,stream_started_at,stream_ended_at,due_at,last_error) VALUES($1,$2,$3,$3,$3,$4)", [automation, creator, now, `${name} run`]);
+				await insert("INSERT INTO autopost_posts(run_id,destination_id,creator_id,clip_id,clip_title,rank,status) VALUES($1,$2,$3,'clip',$4,1,'posted')", [run, destination, creator, `${name} post`]);
+			}
 			await fixture.pool.query("INSERT INTO auth.oauth_client(id,client_id,name,client_secret,user_id,redirect_uris,created_at) VALUES('owned-client','owned-client','My app','owned-client-secret','owner',ARRAY['https://myapp.example/callback'],$1)", [now]);
 			await fixture.pool.query("INSERT INTO auth.account(id,account_id,provider_id,user_id,access_token,created_at,updated_at) VALUES('legacy-account','legacy','google','owner','$ba$unavailable',$1,$1)", [now]);
 			await fixture.pool.query("INSERT INTO auth.member(id,organization_id,user_id,role,created_at) VALUES('owner-member','creator-org','owner','owner',$1)", [now]);
@@ -126,6 +138,7 @@ async function main() {
 			console.log(
 				JSON.stringify({
 					files: Object.keys(files),
+					automations: Object.fromEntries(Object.entries(JSON.parse(strFromU8(files["automations/automations.json"])) as Record<string, unknown[]>).map(([key, rows]) => [key, rows.length])),
 					hasTableInventory: Object.hasOwn(manifest, "tables"),
 
 					username: profile.username,
@@ -135,7 +148,7 @@ async function main() {
 					unavailableCredentialPreserved: decoded.find((row: { accountId: string }) => row.accountId === "legacy-account")?.accessToken?.storedValue === "$ba$unavailable",
 					brandingBytes: [...files[JSON.parse(strFromU8(files["runner/runner.json"])).brandingAssets[0].archiveFile]],
 					consentPolicyIds: JSON.parse(strFromU8(files["account/account.json"])).privacy.policies.map((row: { id: string }) => row.id),
-					foreignDataPresent: ["foreign-access-token", "foreign-session-token", "foreign-private-clip", "Foreign destination", "private-client-secret"].some((value) => serialized.includes(value)),
+					foreignDataPresent: ["foreign-access-token", "foreign-session-token", "foreign-private-clip", "Foreign destination", "Foreign server", "Foreign state", "Foreign channel", "Foreign run", "Foreign post", "private-client-secret"].some((value) => serialized.includes(value)),
 					registeredClients: JSON.parse(strFromU8(files["connections/connections.json"])).registeredClients.map((entry: { clientId: string }) => entry.clientId),
 					notice: strFromU8(files["READ-ME-FIRST.txt"]),
 					supportIndex: manifest.contents.find((entry: { name: string }) => entry.name === "Support conversations"),

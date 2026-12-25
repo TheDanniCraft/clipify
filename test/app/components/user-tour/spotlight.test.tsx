@@ -576,7 +576,7 @@ it("pauses while the existing consent banner owns the page", () => {
 			<Spotlight step={step} onPause={pause} onMissing={jest.fn()} onNext={jest.fn()} />
 		</>,
 	);
-	expect(pause).toHaveBeenCalled();
+	expect(pause).toHaveBeenCalledWith("consent_banner");
 	expect(highlight).not.toHaveBeenCalled();
 });
 it("reports an unexpectedly removed ordinary control without waiting for destination navigation", async () => {
@@ -607,6 +607,7 @@ it("leaves non-Escape keys alone and does not pause twice after driver disposal"
 	const destroyed = config.onDestroyed;
 	act(() => destroyed());
 	expect(pause).toHaveBeenCalledTimes(1);
+	expect(pause).toHaveBeenCalledWith("closed");
 	view.unmount();
 	act(() => destroyed());
 	expect(pause).toHaveBeenCalledTimes(1);

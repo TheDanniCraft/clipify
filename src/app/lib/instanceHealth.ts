@@ -1,3 +1,4 @@
+import { getAutopostHealth, type AutopostHealth } from "@/server/autopost/health";
 import { getConversionHealth } from "@/server/conversion-health";
 import { getCreatorPresenceHealth, type CreatorPresenceHealth } from "@/server/creator-presence-health";
 import { getCacheHealthCounts } from "./cacheHealth";
@@ -93,6 +94,7 @@ export function recordTwitchRateLimit(log: TwitchRateLimitLog) {
 }
 
 export type InstanceHealthSnapshot = {
+	autopost: AutopostHealth;
 	presence: CreatorPresenceHealth;
 	conversion: Awaited<ReturnType<typeof getConversionHealth>>;
 	onboarding: UserTourStats;
@@ -577,6 +579,7 @@ async function buildInstanceHealthSnapshot<TExclude extends keyof InstanceHealth
 	const onboarding = await getUserTourHealthStats(db, usersTotal);
 	const conversion = await getConversionHealth(db, now);
 	const presence = await getCreatorPresenceHealth(db, usersTotal - disabledUsers);
+	const autopost = await getAutopostHealth(db, now);
 	const healthAggregationMs = Date.now() - started;
 
 	let status: HealthStatus = "ok";
@@ -584,6 +587,7 @@ async function buildInstanceHealthSnapshot<TExclude extends keyof InstanceHealth
 	if (dbPingMs > 5000 || healthAggregationMs > 5000) status = "down";
 
 	const health = {
+		autopost,
 		presence,
 		conversion,
 		onboarding,

@@ -13,6 +13,7 @@ jest.mock("@lib/operationalHealth", () => ({ startOperationalHealthPublisher: je
 jest.mock("@lib/accountLifecycleScheduler", () => ({ startAccountLifecycleScheduler: jest.fn() }));
 // This owner exercises MCP cleanup; other startup workers retain separate real-owner tests.
 jest.mock("@/server/resources/overlay-effect-scheduler", () => ({ startOverlayEffectScheduler: jest.fn() }));
+jest.mock("@/server/autopost/scheduler", () => ({ startAutopostScheduler: jest.fn() }));
 import { startOverlayEffectScheduler } from "@/server/resources/overlay-effect-scheduler";
 jest.mock("@/server/mcp/cleanup", () => ({ pruneMcpOperationalRecords: jest.fn().mockResolvedValue({ clients: 0, retries: 0, counters: 0 }), pruneRevokedMcpCredentials: jest.fn().mockResolvedValue({ accessTokens: 0, refreshTokens: 0, consents: 0 }), pruneMcpActivity: jest.fn().mockResolvedValue(0) }));
 jest.mock("@/server/mcp/schema-readiness", () => ({ isMcpSchemaReady: jest.fn().mockResolvedValue(true) }));

@@ -1,5 +1,5 @@
 jest.mock("@components/user-tour/provider", () => ({ useUserTour: () => ({ report: () => undefined }) }));
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import DashboardShell from "@components/dashboardShell";
 import { DashboardNavigationContext, DashboardNavigationControls, DashboardBreadcrumbs } from "@components/dashboardNavigation";
 import { PERMISSIONS } from "@/auth/permissions";
@@ -313,6 +313,7 @@ it.each([
 	["/dashboard/clips/A", "Clip"],
 	["/dashboard/clips/layout", "Portrait layout"],
 	["/dashboard/settings/security", "Sign-in & security"],
+	["/dashboard/settings", "Account"],
 ])("labels the breadcrumb for %s", (route, label) => {
 	path = route;
 	render(
@@ -320,7 +321,7 @@ it.each([
 			{content}
 		</DashboardShell>,
 	);
-	expect(screen.getByText(label, { exact: true })).toBeInTheDocument();
+	expect(within(screen.getByLabelText("Dashboard breadcrumb")).getByText(label, { exact: true })).toBeInTheDocument();
 });
 
 it("orders identity, guide, admin and support consistently in the footer", () => {
@@ -440,17 +441,26 @@ it("closes the mobile drawer for an export launcher outside the utility footer",
 	}
 });
 
-it("shows disabled Automations after the tools without a navigation destination", () => {
+it("groups Automations with one page per available platform", () => {
+	path = "/dashboard/automations/discord";
 	render(
-		<DashboardShell creatorId='owner' permissions={[...PERMISSIONS]}>
+		<DashboardShell creatorId='owner' permissions={[...PERMISSIONS]} automationProviders={["discord", "youtube"]}>
 			{content}
 		</DashboardShell>,
 	);
-	const automation = screen.getByText("Automations");
-	expect(automation.closest("[aria-disabled]")).toHaveAttribute("aria-disabled", "true");
-	expect(screen.getByText("Coming soon")).toBeInTheDocument();
-	expect(screen.queryByRole("link", { name: /Automations/ })).not.toBeInTheDocument();
-	expect(screen.getByText("Clip Gallery").compareDocumentPosition(automation) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+	const pages = [...document.querySelectorAll('[data-href^="/dashboard/automations"]')];
+	expect(pages.map((page) => [page.textContent, page.getAttribute("data-href")])).toEqual([
+		["Overview", "/dashboard/automations"],
+		["Discord", "/dashboard/automations/discord"],
+		["YouTube Shorts", "/dashboard/automations/youtube"],
+	]);
+	expect(pages.filter((page) => page.getAttribute("aria-current") === "page").map((page) => page.textContent)).toEqual(["Discord"]);
+	// The others are announced but cannot be opened yet.
+	for (const name of ["TikTok", "Instagram Reels"]) {
+		const platform = screen.getByText(name).closest('[aria-disabled="true"]');
+		expect(platform).toHaveTextContent("Soon");
+		expect(platform).not.toHaveAttribute("data-href");
+	}
 });
 
 it("keeps the logo outside the Home guide target namespace", () => {

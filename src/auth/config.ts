@@ -8,6 +8,7 @@ import { APIError, createAuthMiddleware, getSessionFromCtx, getOAuthState } from
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { emailOTP, magicLink, oAuthProxy, organization } from "better-auth/plugins";
 import { genericOAuth } from "better-auth/plugins/generic-oauth";
+import { admitAutopostAccount, autopostAccountProviders, autopostGenericProviders, autopostSocialProviders, isAutopostAccountProvider, type AutopostAccount, withoutDiscord } from "./autopost-providers";
 import { eventGoogleProviders } from "./google-connections";
 import { and, eq, gt, inArray } from "drizzle-orm";
 import { creatorIdentityLinksTable, usersTable } from "@/db/schema";
@@ -56,6 +57,13 @@ async function currentTwitchSignIn() {
 	return state?.serverContext?.twitchSignIn as TwitchSignIn | undefined;
 }
 
+/** The provider-verified authorization request of a sign-up that started inside an AI app. */
+async function currentAuthorizationQuery() {
+	const state = await getOAuthState().catch(() => null);
+	const query = state?.serverContext?.query;
+	return typeof query === "string" ? query : undefined;
+}
+
 async function recordRunnerAccount(account: { id: string; userId: string; providerId: string; scope?: string | null }, path?: string) {
 	if (!isOAuthCallback(path)) return false;
 	const state = await getOAuthState();
@@ -68,6 +76,21 @@ async function recordRunnerAccount(account: { id: string; userId: string; provid
 		if (!(error instanceof ProviderRequestError) && toPublicResourceError(error).code === "SERVICE_UNAVAILABLE") throw error;
 	}
 	return true;
+}
+
+/** Finishes a connection the Automations page started, once Better Auth has saved the account. */
+async function recordAutopostConnection(account: { id: string; userId: string; providerId: string }, path?: string) {
+	if (!isAutopostAccountProvider(account.providerId) || !isOAuthCallback(path)) return;
+	const state = await getOAuthState();
+	const autopostAccount = state?.serverContext?.autopostAccount as AutopostAccount | undefined;
+	if (!autopostAccount || state?.link?.userId !== account.userId || typeof state.autopostConnectionIntent !== "string") return;
+	const { recordAutopostAccount } = await import("@/server/autopost/oauth");
+	try {
+		await recordAutopostAccount(account, state.autopostConnectionIntent, autopostAccount);
+	} catch (error) {
+		// Lost access is reported by the page that waits for the result.
+		if (toPublicResourceError(error).code === "SERVICE_UNAVAILABLE") throw error;
+	}
 }
 
 const resolvedBaseUrl = resolveBaseUrl();
@@ -103,10 +126,19 @@ export const auth = betterAuth({
 					google: { clientId: process.env.YOUTUBE_CLIENT_ID.trim(), clientSecret: process.env.YOUTUBE_CLIENT_SECRET.trim(), accessType: "offline" as const, prompt: "consent" as const, disableSignUp: true, includeGrantedScopes: false },
 				}
 			: {}),
+		...autopostSocialProviders(),
 	},
 	user: {
 		validateUserInfo: async ({ user, source }, context) => {
 			const providerId = source.oauth?.providerId;
+			if (isAutopostAccountProvider(providerId)) {
+				const state = await getOAuthState();
+				const admitted = admitAutopostAccount(providerId, source, state);
+				if ("error" in admitted) return admitted;
+				// This request-local state is already consumed and is never sent back to the provider.
+				if (state) state.serverContext = { ...state.serverContext, autopostAccount: admitted.account };
+				return;
+			}
 			if (source.method === "oauth" && providerId === "twitch" && source.action !== "link-account") {
 				const state = await getOAuthState();
 				if (!state || !context) return { error: "unable_to_get_user_info", errorDescription: "The sign-in could not be completed." };
@@ -158,8 +190,8 @@ export const auth = betterAuth({
 		accountLinking: {
 			enabled: true,
 			disableImplicitLinking: true,
-			// A signed-in person may connect a Twitch account whose email is not verified.
-			trustedProviders: ["twitch"],
+			// A signed-in person may connect a Twitch account whose email is not verified, and posting accounts have none.
+			trustedProviders: ["twitch", ...autopostAccountProviders],
 			allowDifferentEmails: true,
 			updateUserInfoOnLink: false,
 			// Email OTP remains available even when every social account is unlinked.
@@ -187,6 +219,7 @@ export const auth = betterAuth({
 		account: {
 			create: {
 				after: async (account, context) => {
+					await recordAutopostConnection(account, context?.path);
 					const runnerConnection = await recordRunnerAccount(account, context?.path);
 					if (account.providerId === "twitch" && !runnerConnection) {
 						const { completeTwitchSignIn } = await import("@/server/creator-onboarding");
@@ -203,7 +236,7 @@ export const auth = betterAuth({
 							await queueIdentityEmail(state.link.email, { type: "security", change: "twitch-connected" }, `security:${randomUUID()}`);
 							return;
 						}
-						await completeTwitchSignIn(account.accountId, account.userId, await currentTwitchSignIn());
+						await completeTwitchSignIn(account.accountId, account.userId, await currentTwitchSignIn(), await currentAuthorizationQuery());
 					}
 					if (!runnerConnection && (await isTwitchSignInCallback(account, context))) {
 						const { restoreTwitchAccountAccess } = await import("@/server/notifications/twitch-account-access");
@@ -220,12 +253,13 @@ export const auth = betterAuth({
 					return { data: { ...account, ...preserved } };
 				},
 				after: async (account, context) => {
+					await recordAutopostConnection(account, context?.path);
 					const runnerConnection = await recordRunnerAccount(account, context?.path);
 					const state = isOAuthCallback(context?.path) ? await getOAuthState() : null;
 					if (state?.link && state.serverContext?.joinedLogins) await queueIdentityEmail(state.link.email, { type: "security", change: "twitch-connected" }, `security:${randomUUID()}`);
 					if (!runnerConnection && (await isTwitchSignInCallback(account, context))) {
 						const { completeTwitchSignIn } = await import("@/server/creator-onboarding");
-						await completeTwitchSignIn(account.accountId, account.userId, await currentTwitchSignIn());
+						await completeTwitchSignIn(account.accountId, account.userId, await currentTwitchSignIn(), await currentAuthorizationQuery());
 						const { restoreTwitchAccountAccess } = await import("@/server/notifications/twitch-account-access");
 						await restoreTwitchAccountAccess(account.userId);
 					}
@@ -352,7 +386,7 @@ export const auth = betterAuth({
 		}),
 	},
 	plugins: [
-		genericOAuth({ config: eventGoogleProviders() }),
+		genericOAuth({ config: [...eventGoogleProviders(), ...autopostGenericProviders()] }),
 		...createMcpPlugins({ origin: baseURL, options: providerGrantOptions }),
 		magicLink({
 			expiresIn: 7 * 24 * 60 * 60,
@@ -371,16 +405,18 @@ export const auth = betterAuth({
 				await sendTeamInvitation({ email: pendingInvitation.invitationEmail, invitationUrl: url, organizationName: pendingInvitation.organizationName });
 			},
 		}),
-		oAuthProxy({
-			// Next.js can expose the container's HTTP origin behind the reverse proxy.
-			// Use the configured public origin so production sign-ins skip proxying.
-			currentURL: baseURL,
-			// Twitch accepts the registered localhost callback directly. Only remote
-			// non-production deployments need to traverse the stable production URL.
-			productionURL: isLoopbackOrigin ? baseURL : productionURL,
-			secret: oauthProxySecret,
-			maxAge: 60,
-		}),
+		withoutDiscord(
+			oAuthProxy({
+				// Next.js can expose the container's HTTP origin behind the reverse proxy.
+				// Use the configured public origin so production sign-ins skip proxying.
+				currentURL: baseURL,
+				// Twitch accepts the registered localhost callback directly. Only remote
+				// non-production deployments need to traverse the stable production URL.
+				productionURL: isLoopbackOrigin ? baseURL : productionURL,
+				secret: oauthProxySecret,
+				maxAge: 60,
+			}),
+		),
 		emailOTP({
 			expiresIn: EMAIL_OTP_POLICY.expiresInSeconds,
 			allowedAttempts: EMAIL_OTP_POLICY.allowedAttempts,

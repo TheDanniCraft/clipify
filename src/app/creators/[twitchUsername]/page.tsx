@@ -2,7 +2,7 @@ import { getCreatorPage, getCreatorPageMetadata } from "@actions/creatorPage";
 import CreatorPageClient from "@components/creator/CreatorPageClient";
 import Footer from "@components/footer";
 import BasicNavbar from "@components/LandingPage/basicNavbar";
-import { decodeCreatorUsername, resolveCreatorPageMetadata } from "@lib/creatorPage";
+import { creatorPageUrl, decodeCreatorUsername, resolveCreatorPageMetadata } from "@lib/creatorPage";
 import { memberCardImagePath } from "@lib/memberCardLinks";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
@@ -11,7 +11,7 @@ export async function generateMetadata({ params }: { params: Promise<{ twitchUse
 	const { twitchUsername } = await params;
 	const creator = await getCreatorPageMetadata(decodeCreatorUsername(twitchUsername));
 	if (!creator) return {};
-	const canonical = `https://clipify.us/creators/${encodeURIComponent(creator.username.toLowerCase())}`;
+	const canonical = creatorPageUrl(creator.username);
 	const preview = resolveCreatorPageMetadata(creator.username, creator.socialTitle, creator.socialDescription);
 	return {
 		title: preview.title,

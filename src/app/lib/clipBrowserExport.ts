@@ -5,7 +5,7 @@ const png = z
 	.string()
 	.max(2 * 1024 * 1024)
 	.regex(/^data:image\/png;base64,[A-Za-z0-9+/=]+$/);
-export const browserOutputSchema = z.object({ preset: exportPresetSchema.optional(), key: z.string().min(1).max(200), label: z.string().max(80), layout: compositionSchema.nullable(), assets: z.record(z.string(), png).refine((v) => Object.keys(v).length <= 32), watermark: png.nullable() });
+export const browserOutputSchema = z.object({ preset: exportPresetSchema.optional(), key: z.string().min(1).max(200), label: z.string().max(80), layout: compositionSchema.nullable(), assets: z.record(z.string(), png).refine((v) => Object.keys(v).length <= 32), watermark: png.nullable(), maxFrameRate: z.union([z.literal(30), z.literal(60)]).default(30) });
 export type BrowserOutput = z.infer<typeof browserOutputSchema>;
 export const browserClipMetadataSchema = z.object({
 	id: z.string().max(200),

@@ -17,6 +17,9 @@ import type { BillingNotice } from "@lib/billingNotice";
 import DashboardContentHost from "@components/dashboardContentHost";
 import type { DashboardContentItem } from "@lib/dashboardContent";
 import type { AuthenticatedUser } from "@types";
+import type { GuidePauseReason } from "./spotlight";
+
+const pauseReasons = new Set<string>(["closed", "escape", "interaction", "consent_banner"] satisfies GuidePauseReason[]);
 const guidedWelcome: DashboardContentItem = { key: "guided-welcome", title: "Welcome", headline: "Welcome to Clipify!", intro: "Let’s get your first overlay running.", highlight: { title: "Learn by doing", text: "Follow the real controls to create, configure and use your overlay." }, image: { src: "/clippy/Clippy.svg", alt: "Clippy, the Clipify mascot" }, actionLabel: "Start guided tour" };
 const Spotlight = lazy(() => import("./spotlight"));
 const UpgradeModal = lazy(() => import("@components/upgradeModal"));
@@ -133,10 +136,24 @@ export function UserTourProvider({ accountId, children, setupAvailable = false, 
 		if (processing.current) return;
 		processing.current = true;
 		if (mounted.current) setSyncState("saving");
+		let cause: "network" | "rejected" = "network";
+		let retried = false;
 		try {
 			while (pending.current.length) {
-				const result = await saveUserTourEvent(accountId, pending.current[0]);
-				if (!result.ok || result.accountId !== accountId) throw new Error("Guide progress was not saved");
+				let result: Awaited<ReturnType<typeof saveUserTourEvent>>;
+				try {
+					result = await saveUserTourEvent(accountId, pending.current[0]);
+				} catch (error) {
+					// Leaving a page or a dropped connection interrupts the request; the event stays queued.
+					if (retried) throw error;
+					retried = true;
+					await new Promise((resolve) => setTimeout(resolve, 1000));
+					continue;
+				}
+				if (!result.ok || result.accountId !== accountId) {
+					cause = "rejected";
+					throw new Error("Guide progress was not saved");
+				}
 				pending.current.shift();
 				if (result.expertAwardedAt && !seenExpertAward.current) {
 					seenExpertAward.current = result.expertAwardedAt;
@@ -148,7 +165,7 @@ export function UserTourProvider({ accountId, children, setupAvailable = false, 
 			}
 			if (mounted.current) setSyncState("idle");
 		} catch {
-			trackEvent("setup_failed", { reason: "progress_save_failed" });
+			trackEvent("setup_failed", { reason: "progress_save_failed", cause });
 			if (mounted.current) setSyncState("error");
 		} finally {
 			processing.current = false;
@@ -208,9 +225,9 @@ export function UserTourProvider({ accountId, children, setupAvailable = false, 
 		seenCompletions.current = progress.completed;
 	}, [progress.completed]);
 	const pause = useCallback(
-		(reason = "") => {
-			if (activeTask) trackEvent("guide_paused", { journey: activeTask.split(".")[0], task: activeTask });
-			setMessage(reason);
+		(message = "", reason: GuidePauseReason | "consent_preferences" | "control_unavailable" = "closed") => {
+			if (activeTask) trackEvent("guide_paused", { journey: activeTask.split(".")[0], task: activeTask, reason });
+			setMessage(message);
 			report({ type: "pause" });
 			setTimeout(() => {
 				const focusOwner = document.activeElement;
@@ -231,7 +248,7 @@ export function UserTourProvider({ accountId, children, setupAvailable = false, 
 		const change = (event: Event) => {
 			const visible = (event as CustomEvent<ConsentPreferencesVisibilityDetail>).detail.visible;
 			setConsentOpen(visible);
-			if (visible && active && !active.paused) pause();
+			if (visible && active && !active.paused) pause("", "consent_preferences");
 		};
 		window.addEventListener(CONSENT_PREFERENCES_VISIBILITY_EVENT, change);
 		return () => window.removeEventListener(CONSENT_PREFERENCES_VISIBILITY_EVENT, change);
@@ -251,10 +268,16 @@ export function UserTourProvider({ accountId, children, setupAvailable = false, 
 		else report({ type: "start", task, location, pickerOpen: Boolean(document.querySelector('[data-tour="playlist-clip-search"]')) });
 		trackEvent("guide_started", { journey: task.split(".")[0], task });
 	};
-	const onPause = useCallback(() => pause(), [pause]);
+	const onPause = useCallback(
+		(reason?: unknown) => {
+			const known = typeof reason === "string" && pauseReasons.has(reason) ? (reason as GuidePauseReason) : "closed";
+			pause(known === "consent_banner" ? "Choose your privacy settings first, then click the task to continue." : "", known);
+		},
+		[pause],
+	);
 	const onMissing = useCallback(() => {
 		trackEvent("setup_failed", { reason: "control_unavailable" });
-		pause(step?.inDialog ? "Clip selection closed. Click the task to reopen it." : "That control isn't available here. Close any open dialog and try the task again.");
+		pause(step?.inDialog ? "Clip selection closed. Click the task to reopen it." : "That control isn't available here. Close any open dialog and try the task again.", "control_unavailable");
 	}, [pause, step?.inDialog]);
 	const onNext = useCallback(() => report({ type: "next" }), [report]);
 	const onPrevious = useCallback(() => report({ type: "previous", location, pickerOpen: Boolean(document.querySelector('[data-tour="playlist-clip-search"]')) }), [report, location]);

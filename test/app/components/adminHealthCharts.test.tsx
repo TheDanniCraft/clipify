@@ -40,6 +40,7 @@ jest.mock("recharts", () => ({
 }));
 
 const healthSnapshot: InstanceHealthSnapshot = {
+	autopost: sample.autopost as unknown as InstanceHealthSnapshot["autopost"],
 	presence: sample.presence,
 	conversion: {
 		webhooks: { failed: 0, staleProcessing: 0, oldestProcessingAgeSeconds: 0 },
@@ -48,6 +49,9 @@ const healthSnapshot: InstanceHealthSnapshot = {
 		checkoutCreators30d: 0,
 		paidCreators30d: 0,
 		mature7dCreators: 0,
+		connectedAppSignups30d: 0,
+		connectedAppMature7dCreators: 0,
+		connectedAppActivatedWithin7d: 0,
 		activatedWithin7d: 0,
 		operations: { authSessionCreated: 0, checkoutRequested: 0, checkoutCreated: 0, checkoutUnavailable: 0, checkoutAlreadyOwned: 0, webhookReceived: 0, webhookFailed: 0, webhookProcessed: 0, analyticsConsentExcluded: 0 },
 	},

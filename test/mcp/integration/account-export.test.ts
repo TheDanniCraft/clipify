@@ -20,6 +20,7 @@ describe("TDD-PRIVACY-001 account export MCP approvals", () => {
 		expect(result.brandingBytes).toEqual([137, 80, 78, 71]);
 		expect(result.consentPolicyIds).toEqual(["own-policy"]);
 		expect(result.foreignDataPresent).toBe(false);
+		expect(result.automations).toEqual({ automations: 1, connections: 1, connectionStates: 1, destinations: 1, runs: 1, posts: 1 });
 		expect(result.registeredClients).toEqual(["owned-client"]);
 		expect(result.supportIndex).toMatchObject({ file: "support/conversations.json", records: 1, messages: 1 });
 		expect(result.manifestPathsExist).toBe(true);

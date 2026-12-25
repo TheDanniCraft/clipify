@@ -36,7 +36,10 @@ export const termsSections: readonly LegalDocumentSection[] = [
 		id: "external-platforms",
 		title: "6. Twitch and other third-party services",
 		summary: "Clipify is an independent service and is not affiliated with or endorsed by Twitch Interactive, Inc.",
-		details: ["Your use of Twitch, Creem, Stripe, and other connected services remains subject to their terms and policies. Changes, outages, rate limits, revoked permissions, removed content, or enforcement decisions by those providers can limit Clipify features. We are not responsible for a third party's service, but we will take reasonable steps to reduce avoidable disruption within our control."],
+		details: [
+			"Your use of Twitch, Creem, Stripe, and other connected services remains subject to their terms and policies. Changes, outages, rate limits, revoked permissions, removed content, or enforcement decisions by those providers can limit Clipify features. We are not responsible for a third party's service, but we will take reasonable steps to reduce avoidable disruption within our control.",
+			"If you turn on Automations, you decide what Clipify posts to the accounts you connect. You are responsible for those posts, for having the rights to them, and for following the rules of each platform. If you connect YouTube, you also agree to the YouTube Terms of Service (https://www.youtube.com/t/terms).",
+		],
 	},
 	{
 		id: "acceptable-use",

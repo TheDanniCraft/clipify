@@ -58,3 +58,13 @@ test("return-link measurement never includes the callback code or client-provide
 	expect(trackProductEvent).toHaveBeenCalledWith("connected_app_handoff_clicked", { authorized: true, stage: "return_to_client" });
 	expect(JSON.stringify(jest.mocked(trackProductEvent).mock.calls)).not.toContain("private-code");
 });
+
+test("a successful connection names the first thing to ask the app for", () => {
+	render(<CallbackHandoff clientName='Claude' callbackUrl='https://claude.ai/api/mcp/auth_callback?code=fixture' authorized={true} />);
+	expect(screen.getByText(/In Claude, ask: “Set up my first Clipify overlay\.”/)).toBeInTheDocument();
+});
+
+test("a declined connection does not suggest a next request", () => {
+	render(<CallbackHandoff clientName='Claude' callbackUrl='https://claude.ai/api/mcp/auth_callback?error=access_denied' authorized={false} />);
+	expect(screen.queryByText(/Set up my first Clipify overlay/)).not.toBeInTheDocument();
+});

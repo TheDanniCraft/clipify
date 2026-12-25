@@ -4,6 +4,7 @@ import { accountDeletionRequestsTable, creatorAccountsTable, creatorIdentityLink
 import { organization, user, member } from "@/db/auth-schema";
 import { hasConfirmedSignInEmail } from "@/auth/confirmed-email";
 import { isPlaceholderEmail } from "@/auth/placeholder-email";
+import { deleteUnusedPostingAccounts, readPostingAccountIds, revokePostingAccounts } from "@/server/autopost/accounts";
 /** Only finalized, expired deletion requests may reach the destructive transaction. */
 export async function purgeDueDatabaseAccounts(input: { now?: Date; limit?: number } = {}, client: Pick<typeof db, "select" | "transaction"> = db) {
 	const now = input.now ?? new Date();
@@ -27,7 +28,9 @@ export async function purgeDueDatabaseAccounts(input: { now?: Date; limit?: numb
 			// Keep a non-identifying audit tombstone; the org/request cascade is intentional.
 			await tx.insert(auditEventsTable).values({ targetType: "account_deletion_request", targetId: request.id, action: "account.deletion.purge", outcome: "success", correlationId: `account-purge:${request.id}`, metadata: { purgedAt: now.toISOString() } });
 			await tx.delete(auditEventsTable).where(and(eq(auditEventsTable.targetType, "creator"), eq(auditEventsTable.targetId, creator.id), like(auditEventsTable.action, "product:%")));
+			const postingAccounts = await readPostingAccountIds(tx, creator.id);
 			await tx.delete(usersTable).where(eq(usersTable.id, creator.id));
+			const unlinked = await deleteUnusedPostingAccounts(tx, postingAccounts);
 			await tx.delete(organization).where(eq(organization.id, request.organizationId));
 			if (identity) {
 				const [otherCreator] = await tx.select({ id: creatorIdentityLinksTable.creatorId }).from(creatorIdentityLinksTable).where(eq(creatorIdentityLinksTable.authUserId, identity.id)).limit(1);
@@ -39,9 +42,11 @@ export async function purgeDueDatabaseAccounts(input: { now?: Date; limit?: numb
 					.insert(notificationOutboxTable)
 					.values({ eventType: "account-deleted", recipient, templateVersion: "account-deleted-v1", locale: "en", payload: { type: "account-deleted" }, scheduledAt: now, dedupeKey: `account-deleted:${request.id}` })
 					.onConflictDoNothing({ target: notificationOutboxTable.dedupeKey });
-			return true;
+			return unlinked;
 		});
-		if (changed) purged++;
+		if (!changed) continue;
+		purged++;
+		await revokePostingAccounts(changed);
 	}
 	return { purged };
 }

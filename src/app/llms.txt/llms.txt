@@ -14,7 +14,7 @@ Use one browser-source URL in OBS Studio, Streamlabs, XSplit or similar software
 ## Creator workflows
 
 - [Get started](https://clipify.us/login): Twitch sign-in creates or opens the creator account. An existing account can continue to a saved destination.
-- [Clip exports and layouts](https://clipify.us/features#exports): Find highlights in Clip Inventory or past streams. Download Original clips or export Desktop (16:9) and Mobile (9:16) versions using saved layouts. Free composed exports have Clipify branding; Pro can remove it. Original downloads remain untouched. Download and upload files yourself; automatic social publishing is not included.
+- [Clip exports and layouts](https://clipify.us/features#exports): Find highlights in Clip Inventory or past streams. Download Original clips or export Desktop (16:9) and Mobile (9:16) versions using saved layouts. Free composed exports have Clipify branding; Pro can remove it. Original downloads remain untouched. Automations can post the best clips of a finished stream to a Discord server; for other platforms, download the files and upload them yourself.
 - [Playlists and OBS overlays](https://clipify.us/features#playlists): Curate reusable playlists and choose playback sources. Pro adds advanced filters, on-demand imports, Theme Studio and live controls. Runner is not required for browser-source playback.
 - [Website galleries](https://clipify.us/gallery): Publish curated or live clip collections using Clipify Elements. Public website embeds and private OBS source URLs are different.
 - [Community](https://clipify.us/community): A thank-you wall recognizing creators using Clipify, with a Start free link above a continuous grid of outlined avatars and name/username search. Open a profile card for available clip counts and profile links. A Creator Page can be unlisted and remain available through its direct URL.
@@ -37,7 +37,7 @@ The public catalog contains {{MCP_TOOL_COUNT}} tools and {{MCP_PROMPT_COUNT}} op
 - [Changelog](https://clipify.us/changelog): Released changes.
 - [Roadmap](https://clipify.us/roadmap): Planned work, not a promise of existing functionality.
 - [Referral program](https://clipify.us/referral-program): Earn a commission for referring Clipify Pro subscribers, run through Creem.
-- [Service status](https://status.thedannicraft.de/status/clipify): Availability and incidents.
+- [Service status](https://status.clipify.us): Availability and incidents.
 - [Privacy](https://clipify.us/legal/privacy), [Cookies](https://clipify.us/legal/cookies), [Terms](https://clipify.us/legal/terms) and [Privacy requests](https://clipify.us/legal/privacy-requests).
 
 ### First use through connected AI apps

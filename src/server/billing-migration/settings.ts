@@ -16,9 +16,13 @@ export async function getMigrationSettings(client: QueryClient = db): Promise<Mi
 	return created!;
 }
 
+export function isCreemCheckoutEnabled() {
+	return Boolean(process.env.CREEM_API_KEY) || (process.env.APP_ENV === "test" && process.env.E2E_TEST_MODE === "true");
+}
+
 /** New checkouts go through Creem for allowlisted users and the rollout percentage; everyone else stays on Stripe until rollout reaches 100. */
 export async function usesCreemCheckout(userId: string, settings?: MigrationSettings) {
-	if (!process.env.CREEM_API_KEY && !(process.env.APP_ENV === "test" && process.env.E2E_TEST_MODE === "true")) return false;
+	if (!isCreemCheckoutEnabled()) return false;
 	const current = settings ?? (await getMigrationSettings());
 	return isUserOnCreem(userId, current);
 }
