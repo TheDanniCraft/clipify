@@ -17,7 +17,7 @@ export default function AdminGiftStats({ stats }: { stats: InstanceHealthSnapsho
 			<Card.Header className='flex flex-row items-start justify-between gap-4'>
 				<div>
 					<h2 className='text-lg font-semibold'>Gifts</h2>
-					<Card.Description>Pro given away through links. Saved gifts start when the person&apos;s paid plan ends.</Card.Description>
+					<Card.Description>Pro given away through links. Saved gifts start when the person&apos;s current Pro ends.</Card.Description>
 				</div>
 				<Link href='/admin/gifts' className='shrink-0 text-sm'>
 					Gift links
