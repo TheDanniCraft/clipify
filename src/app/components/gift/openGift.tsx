@@ -22,7 +22,7 @@ const PROBLEMS: Record<OpenGiftProblem, string> = {
 	NOT_PAID: "This gift isn't paid yet. Try again in a moment.",
 	ENDED: "This gift link has ended.",
 	ALREADY_OPENED: "Someone else was faster and already opened this gift.",
-	ALREADY_PRO: "You already have Pro, so there is nothing to add. Pass the link on to someone who doesn't.",
+	ALREADY_PRO: "You already have Pro, so you can open it without a card. Reload the page and try again.",
 	ONE_PER_PERSON: "You already opened one of these. Pass this one on to someone else.",
 	NOT_ALLOWED: "Only the channel owner can open a gift. Sign in with your own Twitch account.",
 	FAILED: "That didn't work. The gift is still wrapped, so try again in a moment.",
@@ -139,7 +139,7 @@ export default function OpenGift({ code, url, sender, months, theme = CLASSIC_TH
 	const ownText = `You can't open your own gift, so send this link to a friend. The first person to open it gets ${length} of Pro.`;
 	const giftTitle = `${sender} sent you a ${words.present}`;
 	const giftText = renewsAt ? `${length} of Clipify Pro for free, to show your best Twitch clips on stream. After that it's ${renewsAt} a month until you cancel. You need a card to start.` : `${length} of Clipify Pro, to show your best Twitch clips on stream. No card needed, and it ends by itself.`;
-	const savedText = "You already have Pro, so your gift waits for you and will start when your plan ends.";
+	const savedText = "You already have Pro, so your gift waits for you and will start when your Pro ends.";
 	const isOver = !result && (view === "taken" || view === "ended");
 	const title = result ? (result.isSaved ? `${length} of Pro, saved for you` : `${length} of Pro is yours`) : view === "taken" ? "This gift is already open" : view === "ended" ? "This gift link has ended" : packing ? packing.title : view === "own" ? ownTitle : giftTitle;
 
