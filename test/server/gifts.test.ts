@@ -148,13 +148,28 @@ describe("gift links (embedded PostgreSQL)", () => {
 		expect(await open((await boughtGift()).code)).toEqual({ ok: true, period: { startsAt: "2027-01-25T10:00:00.000Z", endsAt: "2027-04-25T10:00:00.000Z" } });
 	});
 
-	it("stays wrapped for the sender, unknown codes and people with Pro that never ends", async () => {
+	it("stays wrapped for the sender and unknown codes", async () => {
 		const code = await newCode();
 		expect(await open(code, "payer")).toEqual({ ok: false, code: "OWN_GIFT" });
 		expect(await open("AAAA-AAAA-AAAA")).toEqual({ ok: false, code: "NOT_FOUND" });
-		await grant("friend", null);
-		expect(await open(code)).toEqual({ ok: false, code: "ALREADY_PRO" });
 		expect((await findGift(code))?.uses).toBe(0);
+	});
+
+	it("saves gifts for someone whose free Pro has no end, and starts them if it ends after all", async () => {
+		await grant("friend", null, "partner");
+		const gift = await adminGift({ maxUses: 0 });
+		expect(await open(gift.code)).toEqual({ ok: true, period: null });
+		expect(await open(gift.code)).toEqual({ ok: false, code: "ONE_PER_PERSON" });
+		expect(await findOpening(gift.id, "friend")).toEqual({ isSaved: true, period: null });
+		await startDueSavedGifts(NOW);
+		expect(await grants()).toHaveLength(0);
+
+		await database.query("UPDATE entitlement_grants SET ends_at = $1 WHERE user_id = 'friend'", [NOW.toISOString()]);
+		await startDueSavedGifts(NOW);
+		await startDueSavedGifts(NOW);
+		expect(await grants()).toHaveLength(1);
+		// Partners keep Pro for another week, and the gift starts after it.
+		expect(await findOpening(gift.id, "friend")).toEqual({ isSaved: false, period: { startsAt: "2027-01-01T10:00:00.000Z", endsAt: "2027-02-01T10:00:00.000Z" } });
 	});
 
 	it("stays wrapped when saving fails", async () => {
@@ -288,6 +303,7 @@ describe("gift links (embedded PostgreSQL)", () => {
 		agency.mockResolvedValue(false);
 		await grant("free", null);
 		expect(await checkCardGift(gift.code, "free", NOW)).toEqual({ ok: false, code: "ALREADY_PRO" });
+		expect(await open(gift.code, "free")).toEqual({ ok: true, period: null });
 	});
 
 	it("packs the sender's message with the gift, for good", async () => {

@@ -300,7 +300,7 @@ describe("the gift page", () => {
 		show("ready");
 		press("Just open it");
 		expect(await screen.findByText("1 month of Pro, saved for you")).toBeInTheDocument();
-		expect(screen.getByText(/will start when your plan ends/)).toBeInTheDocument();
+		expect(screen.getByText(/will start when your Pro ends/)).toBeInTheDocument();
 	});
 
 	it("says what a card gift costs later before it opens the checkout", async () => {

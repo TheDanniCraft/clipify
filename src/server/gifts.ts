@@ -230,8 +230,8 @@ async function findProblem(gift: GiftLink | undefined, recipientId: string, now:
 
 const planOf = async (userId: string, client: QueryClient) => (await client.select({ plan: usersTable.plan }).from(usersTable).where(eq(usersTable.id, userId)).limit(1))[0]?.plan;
 
-/** People who pay, or have Pro through an agency, keep gifts for when that ends. They never need a card. */
-export const savesGifts = async (userId: string, now = new Date(), client: QueryClient = db) => (await planOf(userId, client)) === Plan.Pro || (await hasActiveAgencyAllocation(userId, now, client));
+/** People who pay, have Pro through an agency, or have free Pro without an end keep gifts for when that ends. They never need a card. */
+export const savesGifts = async (userId: string, now = new Date(), client: QueryClient = db) => (await planOf(userId, client)) === Plan.Pro || (await hasActiveAgencyAllocation(userId, now, client)) || !(await giftStart(userId, now, client));
 
 async function grantGift(gift: GiftLink, recipientId: string, startsAt: Date, now: Date, client: QueryClient) {
 	const [sender] = gift.senderName || !gift.senderId ? [] : await client.select({ username: usersTable.username }).from(usersTable).where(eq(usersTable.id, gift.senderId)).limit(1);
@@ -252,11 +252,9 @@ export async function openGift(code: string, recipientId: string, now = new Date
 		const problem = await findProblem(gift, recipientId, now, tx);
 		if (problem) return { ok: false as const, code: problem };
 
-		const isSaved = await savesGifts(recipientId, now, tx);
-		const startsAt = await giftStart(recipientId, now, tx);
-		if (!isSaved && !startsAt) return { ok: false as const, code: "ALREADY_PRO" as const };
-		if (!isSaved && gift.requiresCard) return { ok: false as const, code: "FAILED" as const };
-		const granted = isSaved || !startsAt ? null : await grantGift(gift, recipientId, startsAt, now, tx);
+		const startsAt = (await savesGifts(recipientId, now, tx)) ? null : await giftStart(recipientId, now, tx);
+		if (startsAt && gift.requiresCard) return { ok: false as const, code: "FAILED" as const };
+		const granted = !startsAt ? null : await grantGift(gift, recipientId, startsAt, now, tx);
 		await tx.insert(giftOpeningsTable).values({ giftId: gift.id, userId: recipientId, openedAt: now, grantId: granted?.grantId ?? null, startedAt: granted ? now : null });
 		await tx
 			.update(giftLinksTable)
@@ -266,7 +264,7 @@ export async function openGift(code: string, recipientId: string, now = new Date
 	});
 }
 
-/** Starts the gifts someone saved while they were paying. Called when their paid plan ends. */
+/** Starts the gifts someone saved while they had other Pro. Called when their paid plan ends, and regularly for everyone else. */
 export async function startSavedGifts(userId: string, now = new Date()) {
 	await db.transaction(async (tx) => {
 		await lockRecipient(userId, tx);
@@ -305,7 +303,7 @@ export async function checkCardGift(code: string, recipientId: string, now = new
 	const [gift] = await db.select().from(giftLinksTable).where(eq(giftLinksTable.code, code.trim().toUpperCase())).limit(1);
 	const problem = await findProblem(gift, recipientId, now, db);
 	if (problem) return { ok: false, code: problem };
-	return (await savesGifts(recipientId, now)) || !(await giftStart(recipientId, now, db)) ? { ok: false, code: "ALREADY_PRO" } : { ok: true, gift };
+	return (await savesGifts(recipientId, now)) ? { ok: false, code: "ALREADY_PRO" } : { ok: true, gift };
 }
 
 /** Counts a card gift once Creem confirms its checkout. The Pro time comes from the subscription's trial. */
