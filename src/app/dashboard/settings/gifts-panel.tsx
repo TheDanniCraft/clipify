@@ -15,7 +15,7 @@ function Thumbnail({ theme: id }: { theme: string }) {
 	const theme = themeById(id);
 	return (
 		<span aria-hidden='true' className='relative h-14 w-20 shrink-0 overflow-hidden rounded-lg' style={skyStyle(theme)}>
-			<GiftScene theme={theme} />
+			<GiftScene isSmall theme={theme} />
 		</span>
 	);
 }

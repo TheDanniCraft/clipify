@@ -27,8 +27,9 @@ To add one:
 
 1. Copy an entry in `GIFT_THEMES` and give it a new `id`. TypeScript checks that nothing is missing.
 2. Add its drawing as `public/gifts/<id>.svg`.
-3. Run `bun run test test/app/lib/giftThemes.test.ts`. It checks the colors, the shapes and the drawing, and its list of ids needs the new one.
-4. After the release, add the `id` to the choices of the field `giftThemes` in the CMS, and choose it in the campaign. Raise the number of allowed choices there too.
+3. Run `node scripts/gift-scenes.mjs`, also after every change of a drawing, and add the new scene to `scenes` in [giftScene.tsx](../src/app/components/gift/giftScene.tsx). The script splits the drawing into still pictures and moving parts in [scenes](../src/app/components/gift/scenes). Browsers then only move small pictures, instead of drawing the whole scene for every frame.
+4. Run `bun run test test/app/lib/giftThemes.test.ts`. It checks the colors, the shapes and the drawing, and its list of ids needs the new one.
+5. After the release, add the `id` to the choices of the field `giftThemes` in the CMS, and choose it in the campaign. Raise the number of allowed choices there too.
 
 ### Words
 

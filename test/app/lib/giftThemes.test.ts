@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { CLASSIC_THEME, GIFT_THEMES, isGiftTheme, themeById } from "@lib/giftThemes";
@@ -25,6 +26,17 @@ describe("gift themes", () => {
 		expect(drawing).toContain("max-height:100px");
 		expect(drawing).not.toMatch(/<script|https?:\/\/(?!www\.w3\.org)/);
 		expect(drawing.length).toBeLessThan(30_000);
+	});
+
+	it.each(GIFT_THEMES.map(({ id, background }) => [id, background]))("moves the parts of the latest drawing: %s", (id, background) => {
+		const scene = JSON.parse(readFileSync(path.join(process.cwd(), "src/app/components/gift/scenes", `${id}.json`), "utf8"));
+		// After changing a drawing, run `node scripts/gift-scenes.mjs`.
+		expect(scene.drawing).toBe(
+			createHash("sha256")
+				.update(readFileSync(path.join(process.cwd(), "public", background)))
+				.digest("hex"),
+		);
+		expect(scene.moves.length).toBeGreaterThan(0);
 	});
 
 	it("finds a theme by its id, or takes the classic one", () => {

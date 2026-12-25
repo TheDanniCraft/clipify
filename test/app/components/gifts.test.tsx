@@ -7,6 +7,7 @@ const renew = jest.fn();
 const open = jest.fn();
 const startCard = jest.fn();
 const refresh = jest.fn();
+jest.mock("@components/gift/giftLayers", () => () => null);
 jest.mock("@actions/gifts", () => ({ getOwnGifts: () => getOwn(), createFreeGift: (...args: unknown[]) => redeem(...args), buyGift: (...args: unknown[]) => buy(...args), renewGiftLink: (code: string) => renew(code), openGiftAction: (code: string) => open(code), startCardGift: (code: string) => startCard(code) }));
 jest.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
 
