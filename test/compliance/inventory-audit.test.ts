@@ -1,6 +1,6 @@
 /** @jest-environment node */
 
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { auditInventory, runComplianceGate } from "./support/inventoryAudit";
 
 describe("compliance inventory audit", () => {
