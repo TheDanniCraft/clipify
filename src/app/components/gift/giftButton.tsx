@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Button, Chip, Label, Link, Radio, RadioGroup } from "@heroui/react";
+import { Button, Chip, Link, Radio, RadioGroup } from "@heroui/react";
 import { IconGift, IconGiftFilled } from "@tabler/icons-react";
 import { buyGift, createFreeGift, getOwnGifts } from "@actions/gifts";
 import ControlledModal from "@components/controlledModal";
@@ -15,8 +15,7 @@ import GiftThemePicker from "./giftThemePicker";
 
 function LengthPicker({ options, value, onChange }: { options: GiftOption[]; value: number; onChange: (months: number) => void }) {
 	return (
-		<RadioGroup value={String(value)} onChange={(months) => onChange(Number(months))} variant='secondary' className='w-full'>
-			<Label className='mb-1'>How long?</Label>
+		<RadioGroup value={String(value)} onChange={(months) => onChange(Number(months))} variant='secondary' aria-label='Gift length' className='w-full'>
 			{options.map((option) => {
 				const saving = giftSaving(option);
 				return (

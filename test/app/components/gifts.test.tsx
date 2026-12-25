@@ -171,7 +171,7 @@ describe("giving Pro", () => {
 	it("switches between the free gift and buying one", async () => {
 		await openDialog({ free: [freeGift], options }, "Gift now");
 		fireEvent.click(screen.getByRole("button", { name: "Gift more Pro" }));
-		expect(screen.getByText("How long?")).toBeInTheDocument();
+		expect(screen.getByText("12 months")).toBeInTheDocument();
 		fireEvent.click(screen.getByRole("button", { name: "Use your free gift" }));
 		expect(screen.getByText("You have a free gift")).toBeInTheDocument();
 	});
