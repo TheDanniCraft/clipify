@@ -26,7 +26,7 @@ jest.mock("@tabler/icons-react", () => new Proxy({}, { get: () => () => null }))
 jest.mock("@heroui/react", () => {
 	const R = jest.requireActual<typeof import("react")>("react");
 	const shared = jest.requireActual("../../__mocks__/heroui-react.cjs");
-	const parseColor = jest.requireActual("@react-stately/color").parseColor;
+	const parseColor = jest.requireActual("react-aria-components").parseColor;
 	function labelOf(children: any): string {
 		for (const child of R.Children.toArray(children)) {
 			if (typeof child === "string") return child;
@@ -709,7 +709,7 @@ test("reports saved appearance only after successful persistence", async () => {
 test("equivalent recent colors have unique swatch identities while preserving opacity", async () => {
 	window.localStorage.setItem("clipify:overlay-theme-recent-colors", JSON.stringify(["#fff", "rgba(255, 255, 255, 1)", "hsl(0, 0%, 100%)", "rgba(255, 255, 255, 0.5)"]));
 	await ready();
-	const parseColor = jest.requireActual("@react-stately/color").parseColor;
+	const parseColor = jest.requireActual("react-aria-components").parseColor;
 	const colors = within(screen.getByRole("group", { name: "Background Color" }))
 		.getAllByRole("button", { name: /^Swatch / })
 		.map((button) => parseColor(button.getAttribute("aria-label")!.slice(7)).toString("hexa"));
