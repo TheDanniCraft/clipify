@@ -82,7 +82,7 @@ export async function queueExistingGrantReminders(now = new Date()) {
 }
 
 export async function queueGrantRevocation(grant: { id: string; userId: string | null; entitlement: string; source?: string; revokedAt: Date | null }, client: QueryClient = db) {
-	if (!grant.userId || !grant.revokedAt) return;
+	if (!grant.userId || !grant.revokedAt || grant.entitlement !== "pro_access") return;
 	const [user] = await client.select({ email: usersTable.email }).from(usersTable).where(eq(usersTable.id, grant.userId)).limit(1).execute();
 	if (!user?.email) return;
 	await client

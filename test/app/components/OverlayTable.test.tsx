@@ -12,13 +12,13 @@ jest.mock("next/navigation", () => ({
 }));
 
 const trackPaywallEvent = jest.fn();
-const getActiveCampaignOfferAction = jest.fn();
+const getActiveCampaignsAction = jest.fn();
 jest.mock("@lib/paywallTracking", () => ({
 	trackPaywallEvent: (...args: any[]) => trackPaywallEvent(...args),
 }));
 
-jest.mock("@actions/campaignOffers", () => ({
-	getActiveCampaignOfferAction: (...args: any[]) => getActiveCampaignOfferAction(...args),
+jest.mock("@actions/campaigns", () => ({
+	getActiveCampaignsAction: (...args: any[]) => getActiveCampaignsAction(...args),
 }));
 
 jest.mock("@components/upgradeModal", () => ({
@@ -257,7 +257,7 @@ describe("OverlayTable", () => {
 
 	beforeEach(() => {
 		jest.clearAllMocks();
-		getActiveCampaignOfferAction.mockResolvedValue(null);
+		getActiveCampaignsAction.mockResolvedValue({ landing: null, pricing: null, dashboard: null, giftThemes: [] });
 		getAvatar.mockResolvedValue(null);
 		getAllOverlays.mockResolvedValue([{ id: "ov-1", name: "Overlay 1", status: StatusOptions.Active, ownerId: userId, configurationRevision: 7 }]);
 		getAllPlaylists.mockResolvedValue([{ id: "pl-1", name: "Playlist 1", ownerId: userId, clipCount: 5 }]);

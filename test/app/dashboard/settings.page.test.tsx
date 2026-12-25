@@ -111,6 +111,7 @@ jest.mock("@components/controlledModal", () => ({
 }));
 jest.mock("@components/creator/CreatorAnalyticsCard", () => ({ __esModule: true, default: () => <p>Creator analytics panel</p> }));
 jest.mock("@components/settings/TeamSettingsPanel", () => ({ __esModule: true, default: ({ embedded }: any) => <p>{embedded ? "Embedded team panel" : "Standalone team panel"}</p> }));
+jest.mock("@/app/dashboard/settings/gifts-panel", () => ({ __esModule: true, default: () => <p>Gifts panel</p> }));
 jest.mock("@/app/dashboard/settings/billing-panel", () => ({ __esModule: true, default: () => <p>Billing panel</p> }));
 jest.mock("@/app/dashboard/settings/security-panel", () => ({ __esModule: true, default: () => <p>Security panel</p> }));
 jest.mock("@/app/dashboard/settings/connected-apps-panel", () => ({ __esModule: true, default: () => <p>Connected AI apps panel</p> }));
@@ -162,10 +163,10 @@ test("authenticated settings separates security from account and AI connections"
 	expect(screen.getByText("AI app activity panel")).toBeVisible();
 	await waitFor(() => expect(getSettings).toHaveBeenCalledWith("owner", true));
 });
-test.each(["billing", "creator", "connections"])("requested %s section renders its own content", async (section) => {
+test.each(["billing", "creator", "connections", "gifts"])("requested %s section renders its own content", async (section) => {
 	window.history.replaceState({}, "", `/dashboard/settings?tab=${section}`);
 	render(<SettingsPage />);
-	expect(await screen.findByText(section === "billing" ? "Billing panel" : section === "creator" ? "Creator analytics panel" : "Connected AI apps panel")).toBeVisible();
+	expect(await screen.findByText(section === "billing" ? "Billing panel" : section === "gifts" ? "Gifts panel" : section === "creator" ? "Creator analytics panel" : "Connected AI apps panel")).toBeVisible();
 	if (section !== "connections") expect(screen.queryByText("Connected AI apps panel")).not.toBeInTheDocument();
 });
 test("section navigation restores connected-app controls", async () => {
