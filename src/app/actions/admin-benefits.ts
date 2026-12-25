@@ -93,6 +93,10 @@ export async function revokeAdminAward(input: { userId: string; grantId?: string
 			const { queueGrantRevocation } = await import("@/server/notifications/benefit-events");
 			if (partner) await queueGrantEmails(grant, tx, false);
 			else await queueGrantRevocation(grant, tx);
+			if (grant.entitlement === Entitlement.FreeGift) {
+				const { closeFreeGift } = await import("@/server/gifts");
+				await closeFreeGift(grant.id, now, tx);
+			}
 		} else if (input.badge && !input.grantId) {
 			if (!isBadgeSlug(input.badge) || "condition" in badgeCatalog[input.badge]) throw new Error("BADGE_IS_AUTOMATIC_OR_UNKNOWN");
 			const [badge] = await tx

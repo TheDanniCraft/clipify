@@ -21,6 +21,8 @@ import {
 	creatorAccountsTable,
 	creatorIdentityLinksTable,
 	entitlementGrantsTable,
+	giftLinksTable,
+	giftOpeningsTable,
 	galleriesTable,
 	modQueueTable,
 	mcpConnectionGrantsTable,
@@ -58,7 +60,7 @@ export async function collectComprehensiveAccountData(input: { authUserId: strin
 	const now = input.now ?? new Date();
 	const ownMemberships = await db.select().from(member).where(eq(member.userId, input.authUserId));
 	const organizationIds = [...new Set([input.organizationId, ...ownMemberships.filter((row) => row.role === "owner").map((row) => row.organizationId)])];
-	const [profiles, settings, badges, contentStates, creatorAccounts, identityLinks, authUsers, providerAccounts, sessions, passkeys, organizations, memberships, roles, invitations, overlays, playlists, galleries, runners, enrollments, streamSessions, modQueue, subscriptions, entitlements, deletionRequests, auditEvents, notifications, analyticsCache, agencyLinks, licenseAllocations] = await Promise.all([
+	const [profiles, settings, badges, contentStates, creatorAccounts, identityLinks, authUsers, providerAccounts, sessions, passkeys, organizations, memberships, roles, invitations, overlays, playlists, galleries, runners, enrollments, streamSessions, modQueue, subscriptions, entitlements, giftLinks, giftOpenings, deletionRequests, auditEvents, notifications, analyticsCache, agencyLinks, licenseAllocations] = await Promise.all([
 		db.select().from(usersTable).where(eq(usersTable.id, input.creatorId)),
 		db.select().from(settingsTable).where(eq(settingsTable.id, input.creatorId)),
 		db.select().from(userBadgesTable).where(eq(userBadgesTable.userId, input.creatorId)),
@@ -88,6 +90,8 @@ export async function collectComprehensiveAccountData(input: { authUserId: strin
 		db.select().from(modQueueTable).where(eq(modQueueTable.broadcasterId, input.creatorId)),
 		db.select().from(billingSubscriptionsTable).where(eq(billingSubscriptionsTable.userId, input.creatorId)),
 		db.select().from(entitlementGrantsTable).where(eq(entitlementGrantsTable.userId, input.creatorId)),
+		db.select().from(giftLinksTable).where(eq(giftLinksTable.senderId, input.creatorId)),
+		db.select().from(giftOpeningsTable).where(eq(giftOpeningsTable.userId, input.creatorId)),
 		db.select().from(accountDeletionRequestsTable).where(inArray(accountDeletionRequestsTable.organizationId, organizationIds)),
 		db
 			.select()
@@ -173,7 +177,7 @@ export async function collectComprehensiveAccountData(input: { authUserId: strin
 		organization: { organizations, memberships, roles, invitations: [...new Map([...invitations, ...receivedInvitations].map((row) => [row.id, row])).values()] },
 		content: { overlays, queuedClips, playlists, playlistClips, galleries, runners, enrollments, streamSessions, modQueue },
 		reusableCredentials,
-		billing: { subscriptions, subscriptionItems, entitlements, migrations: billingMigrations },
+		billing: { subscriptions, subscriptionItems, entitlements, giftLinks, giftOpenings, migrations: billingMigrations },
 		agency: { links: agencyLinks, licenseAllocations },
 		privacy: { subjects, consents, consentAuditLogs, policies, purposes, domains, runtimeDecisions },
 		mcp,

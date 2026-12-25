@@ -11,7 +11,7 @@ const routerRefresh = jest.fn();
 const getAdminViewCandidates = jest.fn();
 const switchAdminView = jest.fn();
 const stopAdminView = jest.fn();
-const getActiveCampaignOfferAction = jest.fn();
+const getActiveCampaignsAction = jest.fn();
 const setActiveOrganization = jest.fn();
 const getDefaultAccountContext = jest.fn();
 jest.mock("@actions/accountContext", () => ({ getDefaultAccountContext: () => getDefaultAccountContext() }));
@@ -51,8 +51,8 @@ jest.mock("@actions/adminView", () => ({
 	stopAdminView: (...args: unknown[]) => stopAdminView(...args),
 }));
 
-jest.mock("@actions/campaignOffers", () => ({
-	getActiveCampaignOfferAction: (...args: unknown[]) => getActiveCampaignOfferAction(...args),
+jest.mock("@actions/campaigns", () => ({
+	getActiveCampaignsAction: (...args: unknown[]) => getActiveCampaignsAction(...args),
 }));
 
 jest.mock("@components/confirmModal", () => ({
@@ -66,6 +66,8 @@ jest.mock("@components/confirmModal", () => ({
 		) : null,
 }));
 
+jest.mock("@components/gift/giftButton", () => ({ __esModule: true, default: () => <button>Gift now</button> }));
+
 jest.mock("@components/logo", () => ({
 	__esModule: true,
 	default: () => <div>logo</div>,
@@ -78,6 +80,7 @@ jest.mock("@heroui/react", () => {
 	return {
 		Tooltip: Object.assign(({ children }: { children: React.ReactNode }) => <>{children}</>, { Content: () => null }),
 		Breadcrumbs: jest.requireActual("../../__mocks__/heroui-react.cjs").Breadcrumbs,
+		Card: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
 		Spinner: () => <span role='status' aria-label='Loading' />,
 		Autocomplete: Object.assign(({ children, onChange }: { children: React.ReactNode; onChange?: (key: string) => void }) => <AutocompleteContext.Provider value={{ onChange }}>{children}</AutocompleteContext.Provider>, {
 			Trigger: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
@@ -211,7 +214,7 @@ describe("components/dashboardNavbar", () => {
 		window.innerWidth = 1024;
 		jest.useFakeTimers();
 		currentTheme = "dark";
-		getActiveCampaignOfferAction.mockResolvedValue(null);
+		getActiveCampaignsAction.mockResolvedValue({ landing: null, pricing: null, dashboard: null, giftThemes: [] });
 		getAdminViewCandidates.mockResolvedValue([
 			{ id: "user-1", username: "alice", role: "user", plan: "free" },
 			{ id: "user-2", username: "bob", role: "user", plan: "pro" },
@@ -668,16 +671,26 @@ describe("components/dashboardNavbar", () => {
 		await waitFor(() => expect(routerPush).toHaveBeenCalledWith("/dashboard"));
 	});
 
-	it.each([
-		{ badgeText: "Campaign", floatingSubtitle: "Annual discount", endAt: new Date(Date.now() + 3600000).toISOString() },
-		{ badgeText: null, floatingSubtitle: null, endAt: null },
-	])("keeps campaign copy and its upgrade destination available: $badgeText", async (offer) => {
-		getActiveCampaignOfferAction.mockResolvedValue({ ...offer, title: "Founders", showDashboardBanner: true });
+	const campaign = { slug: "founders", title: "Founders", text: "Annual discount", buttonLabel: "Get Pro", icon: "🎉", endAt: null, code: "FOUNDERS", href: "/redeem", isAboutGifts: false, discount: null };
+
+	it.each([null, new Date(Date.now() + 3600000).toISOString()])("shows the campaign and leads to the upgrade, ending %s", async (endAt) => {
+		getActiveCampaignsAction.mockResolvedValue({ dashboard: { ...campaign, endAt } });
 		render(<DashboardNavbar user={mockUser()} title='Home' tagline='Overview' />);
-		await screen.findByText(offer.badgeText ?? "Founders");
-		expect(screen.getByText(offer.floatingSubtitle ?? "Upgrade today with the active campaign price.")).toBeInTheDocument();
-		fireEvent.click(screen.getByRole("button", { name: "Upgrade Today" }));
+		expect(await screen.findByText("Annual discount")).toBeInTheDocument();
+		fireEvent.click(screen.getByRole("button", { name: "Get Pro" }));
 		expect(routerPush).toHaveBeenCalledWith("/dashboard/settings?upgrade&cycle=yearly&source=paywall_banner&feature=active_campaign");
+	});
+
+	it("shows people with Pro only campaigns about gifts", async () => {
+		const pro = mockUser({ plan: "pro", entitlements: { effectivePlan: "pro", reverseTrialActive: false } });
+		getActiveCampaignsAction.mockResolvedValue({ dashboard: campaign });
+		const { unmount } = render(<DashboardNavbar user={pro} title='Home' tagline='Overview' />);
+		await waitFor(() => expect(getActiveCampaignsAction).toHaveBeenCalled());
+		expect(screen.queryByText("Annual discount")).not.toBeInTheDocument();
+		unmount();
+		getActiveCampaignsAction.mockResolvedValue({ dashboard: { ...campaign, isAboutGifts: true, buttonLabel: "Give a present" } });
+		render(<DashboardNavbar user={pro} title='Home' tagline='Overview' />);
+		expect(await screen.findByRole("button", { name: "Give a present" })).toBeInTheDocument();
 	});
 
 	it.each([false, true])("keeps reverse-trial upgrades consistent with entitlements, active=%s", (active) => {

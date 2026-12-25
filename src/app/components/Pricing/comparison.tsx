@@ -3,7 +3,7 @@
 import TierPrice from "./TierPrice";
 
 import React, { useEffect, useRef, useState } from "react";
-import type { CampaignOffer } from "@types";
+import type { Campaign } from "@lib/campaigns";
 import { Button, Card, Chip, Link, Separator, Tooltip, cn } from "@heroui/react";
 import { buttonVariants } from "@heroui/styles";
 import { IconCheck, IconHeart, IconInfoCircle, IconMinus } from "@tabler/icons-react";
@@ -69,7 +69,7 @@ function FeatureTitle({ item }: { item: PricingFeatureItem }) {
 	);
 }
 
-export default function PricingComparison({ campaignOffer = null, pricing }: { campaignOffer?: CampaignOffer | null; pricing?: RuntimePricing | null }) {
+export default function PricingComparison({ campaign = null, pricing }: { campaign?: Campaign | null; pricing?: RuntimePricing | null }) {
 	const resolvedPricing = resolveRuntimePricing(pricing);
 	const [selectedFrequency, setSelectedFrequency] = useState(FrequencyEnum.Yearly);
 	const [isPlanModalOpen, setIsPlanModalOpen] = useState(false);
@@ -89,7 +89,7 @@ export default function PricingComparison({ campaignOffer = null, pricing }: { c
 				<PublicPageHeader title='Choose the setup that fits your stream.' description='Start with one overlay on Free. Choose Pro for more scenes, custom layouts, and team controls.' />
 			</div>
 			<div className='w-full'>
-				<BillingFrequency value={selectedFrequency} onChange={onFrequencyChange} pricing={campaignOffer?.showPricingTierPromo ? null : pricing} />
+				<BillingFrequency value={selectedFrequency} onChange={onFrequencyChange} pricing={campaign?.discount ? null : pricing} />
 			</div>
 
 			{resolvedPricing.pro[selectedFrequency].amount === null ? (
@@ -113,7 +113,7 @@ export default function PricingComparison({ campaignOffer = null, pricing }: { c
 							</Card.Header>
 							<Separator />
 							<Card.Content className='gap-6'>
-								<TierPrice campaignOffer={campaignOffer} pricing={resolvedPricing} selectedFrequency={selectedFrequency} tier={tier} />
+								<TierPrice campaign={campaign} pricing={resolvedPricing} selectedFrequency={selectedFrequency} tier={tier} />
 								<ul className='space-y-2'>
 									{tier.summaryFeatures?.map((feature) => (
 										<li key={feature} className='flex items-start gap-2 text-sm text-foreground/75'>
@@ -213,7 +213,7 @@ export default function PricingComparison({ campaignOffer = null, pricing }: { c
 								</th>
 								{tiers.map((tier) => (
 									<td key={tier.key} className={cn("relative bg-background px-6 py-4 xl:px-8", tier.mostPopular && "bg-surface-secondary")}>
-										<TierPrice campaignOffer={campaignOffer} pricing={resolvedPricing} selectedFrequency={selectedFrequency} tier={tier} />
+										<TierPrice campaign={campaign} pricing={resolvedPricing} selectedFrequency={selectedFrequency} tier={tier} />
 										{tier.key === "pro" ? (
 											<Button fullWidth variant='primary' className='mt-6 shadow-sm' isDisabled={resolvedPricing.pro[selectedFrequency].amount === null} onPress={openProSetup}>
 												{tier.buttonText}

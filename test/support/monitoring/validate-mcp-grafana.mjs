@@ -32,7 +32,7 @@ function flattenNumbers(value, path) {
 	if (typeof value === "number") fields[path] = value;
 	else if (value && typeof value === "object") for (const [key, child] of Object.entries(value)) flattenNumbers(child, `${path}_${key}`);
 }
-for (const key of ["crawler", "notifications", "clips", "onboarding", "conversion", "billing", "analyticsCache", "presence", "autopost"]) flattenNumbers(sample[key], key);
+for (const key of ["crawler", "notifications", "clips", "onboarding", "conversion", "billing", "analyticsCache", "presence", "autopost", "gifts"]) flattenNumbers(sample[key], key);
 const healthFixture = { ...sample, mcpClients: { ...sample.mcpClients, items: Array.from({ length: 25 }, (_, index) => ({ name: index === 0 ? "Meta MCP" : `Custom ${index + 1}`, registeredClients: 1, authorizedClients: 1, activeConnections: 1, activeClients30d: 1, calls30d: 4 })) } };
 let healthReads = 0;
 const fixture = createServer((request, response) => {

@@ -6,6 +6,7 @@ import { db } from "@/db/client";
 import { applyMigrationOnCreemStart, findMigrationForCreem, recordMigrationCheckoutCompleted } from "@/server/billing-migration/service";
 import { creemId, getCreemSubscription } from "@/server/creem/client";
 import { findUserByCreemCustomer, snapshotCreemSubscription, syncCreemSubscription } from "@/server/creem/sync";
+import { markGiftPaid, recordCardGift, takeBackRefundedGift } from "@/server/gifts";
 import { queueProPaymentEmail } from "@/server/notifications/pro-events";
 import { queueBillingMigrationEmail } from "@/server/notifications/billing-migration-events";
 import { recordProductOutcome } from "@/server/product-outcomes";
@@ -42,6 +43,10 @@ export async function processCreemEvent(event: Exclude<WebhookEventEntity, { eve
 		case "checkout.completed": {
 			const checkout = event.object;
 			const metadata = checkout.metadata ?? {};
+			if (metadata.product === "pro_gift") {
+				await markGiftPaid({ giftId: stringValue(metadata.giftId), checkoutId: checkout.id, orderId: creemId(checkout.order as string | { id: string } | undefined) }, new Date(event.createdAt));
+				return;
+			}
 			const userId = stringValue(metadata.userId);
 			const subscriptionId = creemId(checkout.subscription as string | { id: string } | undefined);
 			const customerId = creemId(checkout.customer as string | { id: string } | undefined);
@@ -52,6 +57,8 @@ export async function processCreemEvent(event: Exclude<WebhookEventEntity, { eve
 				const subscription = typeof checkout.subscription === "object" && checkout.subscription ? checkout.subscription : await getCreemSubscription(subscriptionId);
 				await syncCreemSubscription(snapshotCreemSubscription({ ...subscription, metadata: { ...metadata, ...(subscription.metadata ?? {}) } }), event.createdAt, userId);
 			}
+			const cardGiftId = stringValue(metadata.cardGiftId);
+			if (cardGiftId && userId) await recordCardGift(cardGiftId, userId, new Date(event.createdAt));
 			return;
 		}
 		case "subscription.active":
@@ -86,6 +93,11 @@ export async function processCreemEvent(event: Exclude<WebhookEventEntity, { eve
 		}
 		case "refund.created": {
 			const refund = event.object;
+			await takeBackRefundedGift({
+				checkoutId: creemId(refund.checkout as string | { id: string } | undefined),
+				orderId: creemId(refund.order as string | { id: string } | undefined) ?? refund.transaction.order ?? null,
+				isFull: refund.refundAmount >= (refund.transaction.amountPaid ?? refund.transaction.amount),
+			});
 			const customerId = creemId(refund.customer as string | { id: string } | undefined) ?? refund.transaction.customer ?? null;
 			if (!customerId || refund.refundAmount <= 0) return;
 			const owner = await findUserByCreemCustomer(customerId);
