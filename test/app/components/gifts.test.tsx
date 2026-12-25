@@ -13,6 +13,7 @@ jest.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
 import { giftSaving } from "@lib/gifts";
 import { themeById } from "@lib/giftThemes";
 import GiftButton from "@components/gift/giftButton";
+import GiftPayment from "@components/gift/giftPayment";
 import GiftsPanel from "@/app/dashboard/settings/gifts-panel";
 import OpenGift, { type GiftResult, type GiftView } from "@components/gift/openGift";
 
@@ -255,9 +256,17 @@ describe("the gift page", () => {
 	});
 
 	it("waits for the payment before the buyer can pack", () => {
-		show("unpaid", { startsPacking: true });
-		expect(screen.getByRole("heading")).toHaveTextContent("Almost ready to pack");
-		expect(screen.queryByRole("button", { name: "Do it for me" })).not.toBeInTheDocument();
+		jest.useFakeTimers();
+		refresh.mockClear();
+		render(<GiftPayment />);
+		expect(screen.getByRole("heading")).toHaveTextContent("Confirming your payment");
+		expect(screen.queryByTestId("ribbon")).not.toBeInTheDocument();
+		expect(screen.getByRole("status")).toHaveTextContent("This only takes a moment. Afterwards you can pack your gift.");
+		act(() => void jest.advanceTimersByTime(3000));
+		expect(refresh).toHaveBeenCalledTimes(1);
+		act(() => void jest.advanceTimersByTime(27_000));
+		expect(screen.getByRole("status")).toHaveTextContent("a little longer than usual. Afterwards you can pack your gift.");
+		jest.useRealTimers();
 	});
 
 	it("brings visitors back to the gift after they sign in", () => {
@@ -325,14 +334,7 @@ describe("the gift page", () => {
 		expect(screen.getByTestId("ribbon")).toHaveStyle({ opacity: "0" });
 	});
 
-	it("gives the buyer their link, and waits for the payment before that", () => {
-		jest.useFakeTimers();
-		const { unmount } = show("unpaid");
-		expect(screen.queryByRole("button")).not.toBeInTheDocument();
-		act(() => void jest.advanceTimersByTime(3000));
-		expect(refresh).toHaveBeenCalledTimes(1);
-		unmount();
-		jest.useRealTimers();
+	it("gives the buyer their link", () => {
 		show("own");
 		expect(screen.getByRole("button", { name: "Copy gift link" })).toBeInTheDocument();
 	});

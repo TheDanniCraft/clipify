@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
 import { Alert, Button, Link } from "@heroui/react";
 import { buttonVariants } from "@heroui/styles";
 import { IconBrandTwitch, IconGiftFilled } from "@tabler/icons-react";
@@ -31,13 +30,12 @@ const PROBLEMS: Record<OpenGiftProblem, string> = {
 
 const noteClass = (note: string) => `whitespace-pre-line text-pretty wrap-anywhere font-bold tracking-tight ${note.length > 80 ? "text-xl sm:text-2xl" : "text-2xl sm:text-4xl"}`;
 
-export type GiftView = "signed-out" | "own" | "unpaid" | "ready" | "taken" | "ended";
+export type GiftView = "signed-out" | "own" | "ready" | "taken" | "ended";
 /** What the visitor got. Without a period, the time is saved or runs through their subscription. */
 export type GiftResult = { isSaved: boolean; period: GiftPeriod | null };
 type OpenGiftProps = { code: string; url: string; sender: string; months: number; theme?: GiftTheme; view: GiftView; message?: string; startsInPreview?: boolean; /** The buyer just paid and packs the gift now. */ startsPacking?: boolean; result?: GiftResult | null; /** The monthly price after the free time, when the gift needs a card. */ renewsAt?: string | null };
 
 export default function OpenGift({ code, url, sender, months, theme = CLASSIC_THEME, view: actualView, message = "", startsInPreview = false, startsPacking = false, result: initialResult = null, renewsAt = null }: OpenGiftProps) {
-	const router = useRouter();
 	const [result, setResult] = useState(initialResult);
 	const [problem, setProblem] = useState<OpenGiftProblem | null>(null);
 	const [pending, setPending] = useState(false);
@@ -55,13 +53,6 @@ export default function OpenGift({ code, url, sender, months, theme = CLASSIC_TH
 	useEffect(() => {
 		if (result && !initialResult) heading.current?.focus({ preventScroll: true });
 	}, [result, initialResult]);
-
-	// Creem confirms a payment within seconds, usually after the buyer is already back here.
-	useEffect(() => {
-		if (view !== "unpaid") return;
-		const timer = setInterval(() => router.refresh(), 3000);
-		return () => clearInterval(timer);
-	}, [view, router]);
 
 	// The link appears when the ribbon is tied. Reloading the page later doesn't start again.
 	useEffect(() => {
@@ -133,7 +124,7 @@ export default function OpenGift({ code, url, sender, months, theme = CLASSIC_TH
 	const note = result ? message : "";
 	const greeting = !note && words.greeting ? `${words.greeting} ` : "";
 	const isOver = !result && (view === "taken" || view === "ended");
-	const title = result ? (result.isSaved ? `${length} of Pro, saved for you` : `${length} of Pro is yours`) : view === "taken" ? "This gift is already open" : view === "ended" ? "This gift link has ended" : packing ? packing.title : view === "own" ? "Your gift is ready to send" : view === "unpaid" ? "Almost ready to pack" : `${sender} sent you a ${words.present}`;
+	const title = result ? (result.isSaved ? `${length} of Pro, saved for you` : `${length} of Pro is yours`) : view === "taken" ? "This gift is already open" : view === "ended" ? "This gift link has ended" : packing ? packing.title : view === "own" ? "Your gift is ready to send" : `${sender} sent you a ${words.present}`;
 
 	return (
 		<main className='flex min-h-dvh flex-col text-center'>
@@ -168,8 +159,6 @@ export default function OpenGift({ code, url, sender, months, theme = CLASSIC_TH
 								packing.text
 							) : view === "own" ? (
 								`You can't open your own gift, so send this link to a friend. The first person to open it gets ${length} of Pro.`
-							) : view === "unpaid" ? (
-								"We're waiting for your payment to be confirmed. Then you can pack your gift and get its link."
 							) : renewsAt ? (
 								`${length} of Clipify Pro for free, to show your best Twitch clips on stream. After that it's ${renewsAt} a month until you cancel. You need a card to start.`
 							) : (
@@ -179,7 +168,7 @@ export default function OpenGift({ code, url, sender, months, theme = CLASSIC_TH
 					</div>
 				</div>
 				<div className='relative mb-7 mt-auto pt-12 sm:mb-10'>
-					<GiftBox key={isPreview ? "preview" : "gift"} theme={theme} isOpen={Boolean(result) || isOver} step={view === "unpaid" ? "write" : packing ? packStep! : "done"} onPlace={packing && packStep !== "done" ? placePiece : undefined} isTappable={isUnwrapping} months={months} taps={taps} isWaiting={pending && isUnwrapping} className='relative h-60 w-auto max-w-full sm:h-72' />
+					<GiftBox key={isPreview ? "preview" : "gift"} theme={theme} isOpen={Boolean(result) || isOver} step={packing ? packStep! : "done"} onPlace={packing && packStep !== "done" ? placePiece : undefined} isTappable={isUnwrapping} months={months} taps={taps} isWaiting={pending && isUnwrapping} className='relative h-60 w-auto max-w-full sm:h-72' />
 					{isUnwrapping ? <Button aria-label='Unwrap the present' variant='ghost' className='absolute inset-0 m-auto size-full touch-manipulation rounded-3xl bg-transparent ring-offset-0 hover:bg-transparent data-[focus-visible=true]:ring-white' onPress={tap} /> : null}
 				</div>
 			</section>
@@ -223,7 +212,7 @@ export default function OpenGift({ code, url, sender, months, theme = CLASSIC_TH
 								See what your friend will see
 							</Button>
 						</div>
-					) : view === "unpaid" ? null : view === "signed-out" ? (
+					) : view === "signed-out" ? (
 						<Link href={`/login?returnUrl=${encodeURIComponent(`/gift/${code}`)}`} className={buttonVariants({ size: "lg", className: "gap-2" })}>
 							<IconBrandTwitch aria-hidden='true' className='size-5' />
 							Sign in with Twitch to open it

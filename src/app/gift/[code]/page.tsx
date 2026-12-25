@@ -5,6 +5,7 @@ import { validateAuth } from "@actions/auth";
 import { getBaseUrl } from "@actions/utils";
 import BasicNavbar from "@components/LandingPage/basicNavbar";
 import Footer from "@components/footer";
+import GiftPayment from "@components/gift/giftPayment";
 import OpenGift, { type GiftView } from "@components/gift/openGift";
 import { resolveCreemDisplayPrices } from "@/server/creem/catalog";
 import { themeById } from "@lib/giftThemes";
@@ -30,15 +31,23 @@ export default async function GiftPage({ params, searchParams }: Props) {
 	const blocker = giftBlocker(gift);
 	// Only the buyer may know that a checkout is still open.
 	if (blocker === "NOT_PAID" && !isOwn) notFound();
+	if (blocker === "NOT_PAID")
+		return (
+			<div className='bg-background text-foreground'>
+				<BasicNavbar shouldHideOnScroll={false} />
+				<GiftPayment />
+				<Footer />
+			</div>
+		);
 	const needsCard = gift.requiresCard && !(user && (await savesGifts(user.id)));
 	const [result, prices] = await Promise.all([user ? findOpening(gift.id, user.id) : null, needsCard ? resolveCreemDisplayPrices() : null]);
-	const view: GiftView = blocker === "NOT_PAID" ? "unpaid" : blocker === "ALREADY_OPENED" ? "taken" : blocker ? "ended" : isOwn ? "own" : user ? "ready" : "signed-out";
+	const view: GiftView = blocker === "ALREADY_OPENED" ? "taken" : blocker ? "ended" : isOwn ? "own" : user ? "ready" : "signed-out";
 	// The words are a surprise, and strangers with an old link have no business reading them.
 	const message = result || view === "own" || view === "ready" ? (gift.message ?? "") : "";
 	return (
 		<div className='relative bg-background text-foreground'>
 			<BasicNavbar isOverlay shouldHideOnScroll={false} />
-			<OpenGift key={view === "unpaid" ? "own" : view} code={gift.code} url={new URL(`/gift/${gift.code}`, base).toString()} sender={gift.sender} months={gift.months} theme={themeById(gift.theme)} message={message} startsInPreview={preview === "1"} startsPacking={view === "unpaid" || (view === "own" && paid === "1")} view={view} result={result} renewsAt={prices?.monthly.formatted ?? null} />
+			<OpenGift key={view} code={gift.code} url={new URL(`/gift/${gift.code}`, base).toString()} sender={gift.sender} months={gift.months} theme={themeById(gift.theme)} message={message} startsInPreview={preview === "1"} startsPacking={view === "own" && paid === "1"} view={view} result={result} renewsAt={prices?.monthly.formatted ?? null} />
 			<Footer />
 		</div>
 	);
