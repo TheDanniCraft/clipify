@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { Button, Chip, Link, Radio, RadioGroup } from "@heroui/react";
 import { IconGift, IconGiftFilled } from "@tabler/icons-react";
 import { buyGift, createFreeGift, getOwnGifts } from "@actions/gifts";
@@ -63,7 +63,6 @@ export default function GiftButton() {
 	const [problem, setProblem] = useState("");
 	const [isPaying, setIsPaying] = useState(false);
 	const [pageIndex, setPageIndex] = useState(0);
-	const top = useRef<HTMLDivElement>(null);
 	const [message, setMessage] = useState("");
 	const [months, setMonths] = useState(3);
 	const [chosenTheme, setChosenTheme] = useState<string | null>(null);
@@ -121,7 +120,6 @@ export default function GiftButton() {
 
 	function startPacking() {
 		setProblem("");
-		top.current?.parentElement?.scrollTo?.({ top: 0 });
 		setPackStep("card");
 	}
 	async function finish(id: string) {
@@ -181,10 +179,10 @@ export default function GiftButton() {
 				}}
 				ariaLabel={label}
 				size='lg'
-				dialogClassName={`p-0 sm:max-w-3xl *:data-[slot=modal-close-trigger]:z-10 ${packing ? "overflow-hidden" : "overflow-y-auto"}`}
+				dialogClassName='flex h-176 flex-col overflow-hidden p-0 sm:h-140 sm:max-w-3xl *:data-[slot=modal-close-trigger]:z-10'
 			>
-				{/* The scene lies above this space, and above everything else while the sender packs. */}
-				<div ref={top} className='h-60 shrink-0 sm:hidden' />
+				{/* The window keeps its size, and only the part next to the scene scrolls. So the scene never moves. It lies above this space, and above everything else while the sender packs. */}
+				<div className='h-60 shrink-0 sm:hidden' />
 				<GiftStage theme={theme} isOpen={false} step={packing ? packStep : created ? "done" : "write"} onPlace={packing ? placePiece : undefined} months={(step === "buy" ? selected?.months : (created ?? next)?.months) ?? 1}>
 					{packing ? (
 						<div className='relative flex w-full flex-1 flex-col items-center gap-2 px-12 pt-10 text-center text-white'>
@@ -203,7 +201,7 @@ export default function GiftButton() {
 						<Button onPress={placePiece}>Do it for me</Button>
 					</div>
 				) : null}
-				<div inert={Boolean(packing)} className={`flex flex-col gap-5 p-6 max-sm:min-h-108 sm:ml-[50%] sm:min-h-140 sm:p-8 ${step === "created" ? "justify-center" : ""} ${packing ? "invisible" : ""}`} style={windowStyle(theme)}>
+				<div inert={Boolean(packing)} className={`flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto p-6 sm:ml-[50%] sm:p-8 ${step === "created" ? "justify-center-safe" : ""} ${packing ? "invisible" : ""}`} style={windowStyle(theme)}>
 					<div className='flex flex-col gap-2 sm:pr-6' role='status'>
 						<h2 className='text-balance text-2xl font-bold tracking-tight'>{title}</h2>
 						{text ? <p className='text-pretty text-muted'>{text}</p> : null}
