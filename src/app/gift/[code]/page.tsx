@@ -7,22 +7,23 @@ import BasicNavbar from "@components/LandingPage/basicNavbar";
 import Footer from "@components/footer";
 import OpenGift, { type GiftView } from "@components/gift/openGift";
 import { resolveCreemDisplayPrices } from "@/server/creem/catalog";
+import { themeById } from "@lib/giftThemes";
 import { findGift, findOpening, giftBlocker, savesGifts } from "@/server/gifts";
 import { giftLength } from "@lib/gifts";
-import { giftTheme } from "@lib/giftThemes";
 
 const readGift = cache((code: string) => findGift(code));
-type Props = { params: Promise<{ code: string }>; searchParams: Promise<{ preview?: string }> };
+type Props = { params: Promise<{ code: string }>; searchParams: Promise<{ preview?: string; paid?: string }> };
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
 	const gift = await readGift((await params).code);
-	const title = gift ? `${gift.sender} sent you a ${giftTheme(gift.theme).words.present} 🎁` : "Gift not found";
+	const title = gift ? `${gift.sender} sent you a ${themeById(gift.theme).words.present} 🎁` : "Gift not found";
 	const description = gift ? `${giftLength(gift.months)} of Clipify Pro is waiting for you.` : "This gift link doesn't exist.";
 	return { title: `${title} | Clipify`, description, robots: { index: false }, openGraph: { title, description }, twitter: { card: "summary", title, description } };
 }
 
 /** Opening the page never opens the gift, so link previews in chats can't use it up. */
 export default async function GiftPage({ params, searchParams }: Props) {
+	const { preview, paid } = await searchParams;
 	const [gift, user, base] = await Promise.all([readGift((await params).code), validateAuth(), getBaseUrl()]);
 	if (!gift) notFound();
 	const isOwn = gift.kind !== "admin" && user && user.id === gift.senderId;
@@ -37,7 +38,7 @@ export default async function GiftPage({ params, searchParams }: Props) {
 	return (
 		<div className='relative bg-background text-foreground'>
 			<BasicNavbar isOverlay shouldHideOnScroll={false} />
-			<OpenGift key={view} code={gift.code} url={new URL(`/gift/${gift.code}`, base).toString()} sender={gift.sender} months={gift.months} theme={gift.theme} message={message} startsInPreview={(await searchParams).preview === "1"} view={view} result={result} renewsAt={prices?.monthly.formatted ?? null} />
+			<OpenGift key={view === "unpaid" ? "own" : view} code={gift.code} url={new URL(`/gift/${gift.code}`, base).toString()} sender={gift.sender} months={gift.months} theme={themeById(gift.theme)} message={message} startsInPreview={preview === "1"} startsPacking={view === "unpaid" || (view === "own" && paid === "1")} view={view} result={result} renewsAt={prices?.monthly.formatted ?? null} />
 			<Footer />
 		</div>
 	);

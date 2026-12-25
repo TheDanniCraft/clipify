@@ -1,50 +1,26 @@
 "use client";
 
-import { useRef, useState } from "react";
-import { Button, Description, Label, TextArea, TextField } from "@heroui/react";
-import { saveGiftMessage } from "@actions/gifts";
+import { Description, Label, TextArea, TextField } from "@heroui/react";
 import { GIFT_MESSAGE_LENGTH } from "@lib/gifts";
-import { giftTheme, type GiftTheme } from "@lib/giftThemes";
 
-/** A few personal words for the friend. They are saved as soon as the sender leaves the field. */
-export default function GiftMessage({ url, theme, message, onChange }: { url: string; theme: GiftTheme; message: string; onChange: (message: string) => void }) {
-	const saved = useRef(message);
-	const [status, setStatus] = useState<"idle" | "pending" | "saved" | "failed">("idle");
-
-	async function save() {
-		if (message === saved.current) return;
-		setStatus("pending");
-		const isSaved = await saveGiftMessage(url.split("/").pop() ?? "", message).catch(() => false);
-		if (isSaved) saved.current = message;
-		setStatus(isSaved ? "saved" : "failed");
-	}
-
+/** A few personal words for the friend. The sender writes them before the present is packed. */
+export default function GiftMessage({ example, message, onChange }: { example: string; message: string; onChange: (message: string) => void }) {
 	return (
-		<div className='flex w-full flex-col gap-2 text-left'>
-			<TextField fullWidth>
-				<Label>Your message (optional)</Label>
-				<TextArea
-					variant='secondary'
-					rows={2}
-					maxLength={GIFT_MESSAGE_LENGTH}
-					placeholder={giftTheme(theme).words.example}
-					value={message}
-					onChange={(event) => {
-						onChange(event.target.value);
-						setStatus("idle");
-					}}
-					onBlur={() => void save()}
-				/>
-				<Description>{status === "saved" ? "Saved. Your friend sees it when they open the gift." : status === "pending" ? "Saving your message" : `Your friend sees it when they open the gift. ${GIFT_MESSAGE_LENGTH - message.length} characters left.`}</Description>
-			</TextField>
-			{status === "failed" ? (
-				<div role='alert' className='flex items-center justify-between gap-3 text-sm text-danger'>
-					Your message wasn&apos;t saved.
-					<Button size='sm' variant='secondary' onPress={() => void save()}>
-						Try again
-					</Button>
-				</div>
-			) : null}
-		</div>
+		<TextField autoFocus fullWidth className='text-left'>
+			<Label>Your message (optional)</Label>
+			<TextArea variant='secondary' rows={4} maxLength={GIFT_MESSAGE_LENGTH} placeholder={example} value={message} onChange={(event) => onChange(event.target.value)} />
+			<Description>Your friend sees it when they open the gift, and it can&apos;t be changed later. {GIFT_MESSAGE_LENGTH - message.length} characters left.</Description>
+		</TextField>
+	);
+}
+
+/** The sender's words once they can't be changed anymore. */
+export function PackedMessage({ message }: { message: string }) {
+	if (!message) return null;
+	return (
+		<figure className='flex w-full flex-col gap-1 rounded-2xl bg-surface-secondary p-4 text-left'>
+			<figcaption className='text-sm text-muted'>Your message</figcaption>
+			<blockquote className='whitespace-pre-line text-pretty wrap-anywhere'>{message}</blockquote>
+		</figure>
 	);
 }

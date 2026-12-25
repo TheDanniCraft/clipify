@@ -7,9 +7,10 @@ import { getBaseUrl } from "@actions/utils";
 import { ownsCreator } from "@/auth/creator-ownership";
 import { resolveCreemGifts, resolveCreemProduct } from "@/server/creem/catalog";
 import { createCreemCheckout } from "@/server/creem/client";
-import { checkCardGift, createUnpaidGift, listFreeGifts, listSentGifts, openGift, redeemFreeGift, setGiftMessage } from "@/server/gifts";
-import { DEFAULT_GIFT_THEME, GIFT_MESSAGE_LENGTH, toGiftTheme, type GiftPeriod, type OpenGiftProblem, type OwnGifts, type SentGift } from "@lib/gifts";
-import { getActiveGiftCampaign } from "@lib/campaignOffers";
+import { checkCardGift, createUnpaidGift, listFreeGifts, listSentGifts, openGift, redeemFreeGift, replaceGiftLink } from "@/server/gifts";
+import { GIFT_MESSAGE_LENGTH, type GiftPeriod, type OpenGiftProblem, type OwnGifts, type SentGift } from "@lib/gifts";
+import { CLASSIC_THEME, isGiftTheme } from "@lib/giftThemes";
+import { getActiveCampaigns } from "@/server/campaigns";
 import { captureUnexpectedError } from "@lib/sentryServer";
 import { BillingProduct } from "@types";
 
@@ -17,12 +18,12 @@ type Viewer = Exclude<Awaited<ReturnType<typeof validateAuth>>, false>;
 /** Gifts belong to the creator, not to their team or an admin who views the account. */
 const isCreator = async (user: Viewer) => !("adminView" in user && user.adminView) && (await ownsCreator(user.id));
 
-const toSentGift = (gift: { code: string; months: number; message: string | null; theme: string; uses: number }, base: URL | string): SentGift => ({ url: new URL(`/gift/${gift.code}`, base).toString(), months: gift.months, message: gift.message ?? "", theme: toGiftTheme(gift.theme) ?? DEFAULT_GIFT_THEME, isClaimed: gift.uses > 0 });
+const toSentGift = (gift: { code: string; months: number; message: string | null; theme: string; uses: number }, base: URL | string): SentGift => ({ code: gift.code, url: new URL(`/gift/${gift.code}`, base).toString(), months: gift.months, message: gift.message ?? "", theme: gift.theme, isClaimed: gift.uses > 0 });
 
 export async function getOwnGifts(): Promise<OwnGifts> {
 	const user = await validateAuth();
-	if (!user || !(await isCreator(user))) return { free: [], gifts: [], options: [], campaign: null };
-	const [free, gifts, options, base, campaign] = await Promise.all([
+	if (!user || !(await isCreator(user))) return { free: [], gifts: [], options: [], themes: [] };
+	const [free, gifts, options, base, { giftThemes }] = await Promise.all([
 		listFreeGifts(user.id),
 		listSentGifts(user.id),
 		resolveCreemGifts().catch((error) => {
@@ -30,24 +31,25 @@ export async function getOwnGifts(): Promise<OwnGifts> {
 			return [];
 		}),
 		getBaseUrl(),
-		getActiveGiftCampaign(),
+		getActiveCampaigns(),
 	]);
 	return {
 		free,
 		gifts: gifts.map((gift) => toSentGift(gift, base)),
-		options: options.map(({ months, formatted }) => ({ months, formatted })),
-		campaign,
+		options: options.map(({ months, formatted, savings }) => ({ months, formatted, savings })),
+		themes: [...new Set([...giftThemes, CLASSIC_THEME.id])],
 	};
 }
 
-/** Turns one free gift into a link. The entitlement decides the theme, or the sender when it has none. */
-export async function createFreeGift(id: string, theme: string): Promise<SentGift | null> {
-	const giftTheme = toGiftTheme(theme);
-	if (!z.uuid().safeParse(id).success || !giftTheme) return null;
+const isMessage = (value: unknown): value is string => typeof value === "string" && value.length <= GIFT_MESSAGE_LENGTH;
+
+/** Packs one free gift: it gets its link, and the message can't be changed anymore. */
+export async function createFreeGift(id: string, theme: string, message: string): Promise<SentGift | null> {
+	if (!z.uuid().safeParse(id).success || !isGiftTheme(theme) || !isMessage(message)) return null;
 	const user = await validateAuth();
 	if (!user || !(await isCreator(user)) || !(await tryRateLimit({ key: "gift-free", points: 10, duration: 60, identifier: user.id })).success) return null;
 	try {
-		const gift = await redeemFreeGift(user.id, id, giftTheme);
+		const gift = await redeemFreeGift(user.id, id, { theme, message: message.trim() });
 		return gift && toSentGift(gift, await getBaseUrl());
 	} catch (error) {
 		captureUnexpectedError(error, "gifts", "free");
@@ -55,33 +57,34 @@ export async function createFreeGift(id: string, theme: string): Promise<SentGif
 	}
 }
 
-export async function saveGiftMessage(code: string, message: string): Promise<boolean> {
-	if (typeof code !== "string" || code.length > 40 || typeof message !== "string" || message.length > GIFT_MESSAGE_LENGTH) return false;
+/** Makes a new link for a gift nobody opened yet, for example when the old one got into the wrong hands. */
+export async function renewGiftLink(code: string): Promise<SentGift | null> {
+	if (typeof code !== "string" || code.length > 40) return null;
 	const user = await validateAuth();
-	if (!user || !(await isCreator(user)) || !(await tryRateLimit({ key: "gift-message", points: 30, duration: 60, identifier: user.id })).success) return false;
+	if (!user || !(await isCreator(user)) || !(await tryRateLimit({ key: "gift-link", points: 10, duration: 60, identifier: user.id })).success) return null;
 	try {
-		return await setGiftMessage(code, user.id, message.trim());
+		const gift = await replaceGiftLink(user.id, code);
+		return gift && toSentGift(gift, await getBaseUrl());
 	} catch (error) {
-		captureUnexpectedError(error, "gifts", "message");
-		return false;
+		captureUnexpectedError(error, "gifts", "link");
+		return null;
 	}
 }
 
-/** Opens the checkout for one gift. Afterwards the buyer lands on the gift page, where they can copy the link. */
-export async function buyGift(months: number, theme: string): Promise<{ ok: true; url: string } | { ok: false }> {
-	const giftTheme = toGiftTheme(theme);
-	if (!giftTheme) return { ok: false };
+/** Opens the checkout for one gift. Afterwards the buyer packs the gift on its page and gets the link there. */
+export async function buyGift(months: number, theme: string, message: string): Promise<{ ok: true; url: string } | { ok: false }> {
+	if (!isGiftTheme(theme) || !isMessage(message)) return { ok: false };
 	const user = await validateAuth();
 	if (!user || !(await isCreator(user)) || !(await tryRateLimit({ key: "gift-checkout", points: 10, duration: 600, identifier: user.id })).success) return { ok: false };
 	try {
 		const product = (await resolveCreemGifts()).find((option) => option.months === months);
 		if (!product) return { ok: false };
-		const gift = await createUnpaidGift(user.id, product.months, giftTheme);
+		const gift = await createUnpaidGift(user.id, product.months, { theme, message: message.trim() });
 		const checkout = await createCreemCheckout({
 			productId: product.productId,
 			requestId: `gift_${gift.id}`,
 			email: user.email,
-			successUrl: new URL(`/gift/${gift.code}`, await getBaseUrl()).toString(),
+			successUrl: new URL(`/gift/${gift.code}?paid=1`, await getBaseUrl()).toString(),
 			metadata: { product: "pro_gift", giftId: gift.id, userId: user.id },
 		});
 		if (!checkout.checkoutUrl) throw new Error("Creem returned no checkout URL");

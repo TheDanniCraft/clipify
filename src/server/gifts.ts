@@ -5,19 +5,18 @@ import { db, type QueryClient } from "@/db/client";
 import { entitlementGrantsTable, giftLinksTable, giftOpeningsTable, usersTable } from "@/db/schema";
 import { grantAccessEndsAt } from "@/server/entitlements/grant-period";
 import { queueGrantEmails } from "@/server/notifications/benefit-events";
-import { DEFAULT_GIFT_THEME, toGiftTheme, type FreeGift, type GiftPeriod, type OpenGiftProblem } from "@lib/gifts";
-import { giftTheme, type GiftTheme } from "@lib/giftThemes";
+import { type FreeGift, type GiftPeriod, type OpenGiftProblem } from "@lib/gifts";
 import { hasActiveAgencyAllocation } from "@lib/entitlements";
 import { Entitlement, EntitlementGrantSource, Plan } from "@types";
 
 export type GiftLink = typeof giftLinksTable.$inferSelect;
+/** What the sender chose before the present was packed. */
+type Wrapping = { theme: string; message: string };
 type OpenResult = { ok: true; period: GiftPeriod | null } | { ok: false; code: OpenGiftProblem };
 
 // No letters or digits that are easy to mix up when someone reads a code aloud.
 const ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
 const createCode = () => Array.from({ length: 12 }, (_, index) => (index && index % 4 === 0 ? "-" : "") + ALPHABET[randomInt(ALPHABET.length)]).join("");
-const themeOf = (gift: Pick<GiftLink, "theme">) => toGiftTheme(gift.theme) ?? DEFAULT_GIFT_THEME;
-const giftReason = (gift: Pick<GiftLink, "theme">, sender: string) => `A ${giftTheme(themeOf(gift)).words.present} from ${sender}`;
 const toPeriod = (startsAt: Date, endsAt: Date): GiftPeriod => ({ startsAt: startsAt.toISOString(), endsAt: endsAt.toISOString() });
 
 /** Calendar months later; January 31 plus one month is the last day of February. */
@@ -38,7 +37,7 @@ export function giftBlocker(gift: Pick<GiftLink, "revokedAt" | "expiresAt" | "pa
 
 export async function findGift(code: string) {
 	const [row] = await db.select({ gift: giftLinksTable, username: usersTable.username }).from(giftLinksTable).leftJoin(usersTable, eq(usersTable.id, giftLinksTable.senderId)).where(eq(giftLinksTable.code, code.trim().toUpperCase())).limit(1);
-	return row ? { ...row.gift, theme: themeOf(row.gift), sender: row.gift.senderName ?? row.username ?? "A friend" } : null;
+	return row ? { ...row.gift, sender: row.gift.senderName ?? row.username ?? "A friend" } : null;
 }
 
 /** What someone got from this link, or null when they haven't opened it. A saved gift has not started yet. */
@@ -54,7 +53,7 @@ export async function findOpening(giftId: string, recipientId: string): Promise<
 
 const freeGiftFilter = (userId: string, now: Date) => and(eq(entitlementGrantsTable.entitlement, Entitlement.FreeGift), isNull(entitlementGrantsTable.revokedAt), lte(entitlementGrantsTable.startsAt, now), or(isNull(entitlementGrantsTable.endsAt), gt(entitlementGrantsTable.endsAt, now)), or(eq(entitlementGrantsTable.userId, userId), isNull(entitlementGrantsTable.userId)));
 type FreeGiftGrant = Pick<typeof entitlementGrantsTable.$inferSelect, "id" | "gift">;
-const toFreeGift = ({ id, gift }: FreeGiftGrant): FreeGift => ({ id, months: Math.min(Math.max(Math.trunc(gift?.months ?? 1) || 1, 1), 12), theme: toGiftTheme(gift?.theme) });
+const toFreeGift = ({ id, gift }: FreeGiftGrant): FreeGift => ({ id, months: Math.min(Math.max(Math.trunc(gift?.months ?? 1) || 1, 1), 12) });
 
 /** The free gifts someone can still give. One entitlement covers one person, or everyone when it names nobody. */
 export async function listFreeGifts(userId: string, now = new Date()): Promise<FreeGift[]> {
@@ -70,7 +69,7 @@ export async function listFreeGifts(userId: string, now = new Date()): Promise<F
 }
 
 /** Uses up a free gift and makes its link. A second click gets the same link again. */
-export async function redeemFreeGift(userId: string, grantId: string, chosenTheme: GiftTheme, now = new Date()): Promise<GiftLink | null> {
+export async function redeemFreeGift(userId: string, grantId: string, wrapping: Wrapping, now = new Date()): Promise<GiftLink | null> {
 	return db.transaction(async (tx) => {
 		// The lock keeps the entitlement from being removed while its link is made.
 		const [grant] = await tx
@@ -80,10 +79,10 @@ export async function redeemFreeGift(userId: string, grantId: string, chosenThem
 			.for("share")
 			.limit(1);
 		if (!grant || (grant.gift?.plan && grant.gift.plan !== (await planOf(userId, tx)))) return null;
-		const { months, theme } = toFreeGift(grant);
+		const { months } = toFreeGift(grant);
 		await tx
 			.insert(giftLinksTable)
-			.values({ code: createCode(), kind: "free", senderId: userId, months, theme: theme ?? chosenTheme, grantId, paidAt: now })
+			.values({ code: createCode(), kind: "free", senderId: userId, months, theme: wrapping.theme, message: wrapping.message || null, grantId, paidAt: now })
 			.onConflictDoNothing({ target: [giftLinksTable.grantId, giftLinksTable.senderId] });
 		const [link] = await tx
 			.select()
@@ -111,19 +110,22 @@ export async function listSentGifts(senderId: string) {
 		.orderBy(asc(giftLinksTable.uses), desc(giftLinksTable.createdAt));
 }
 
-/** Changes the sender's words until someone opens the gift. */
-export async function setGiftMessage(code: string, senderId: string, message: string) {
-	const changed = await db
+/** Gives an unopened gift a new link, and the old one stops working. A friend who opens the old one first keeps the gift. */
+export async function replaceGiftLink(senderId: string, code: string, now = new Date()): Promise<GiftLink | null> {
+	const [gift] = await db
 		.update(giftLinksTable)
-		.set({ message: message || null, updatedAt: new Date() })
-		.where(and(eq(giftLinksTable.code, code), eq(giftLinksTable.senderId, senderId), or(eq(giftLinksTable.kind, "free"), eq(giftLinksTable.kind, "bought")), eq(giftLinksTable.uses, 0), isNull(giftLinksTable.revokedAt)))
-		.returning({ id: giftLinksTable.id });
-	return changed.length > 0;
+		.set({ code: createCode(), updatedAt: now })
+		.where(and(eq(giftLinksTable.code, code), eq(giftLinksTable.senderId, senderId), inArray(giftLinksTable.kind, ["free", "bought"]), eq(giftLinksTable.uses, 0), isNotNull(giftLinksTable.paidAt), isNull(giftLinksTable.revokedAt)))
+		.returning();
+	return gift ?? null;
 }
 
 /** Reserves the link for a gift that is about to be paid. It stays closed until Creem confirms the payment. */
-export async function createUnpaidGift(senderId: string, months: number, theme: GiftTheme) {
-	const [gift] = await db.insert(giftLinksTable).values({ code: createCode(), kind: "bought", senderId, months, theme }).returning();
+export async function createUnpaidGift(senderId: string, months: number, { theme, message }: Wrapping) {
+	const [gift] = await db
+		.insert(giftLinksTable)
+		.values({ code: createCode(), kind: "bought", senderId, months, theme, message: message || null })
+		.returning();
 	return gift;
 }
 
@@ -160,7 +162,7 @@ export async function takeBackRefundedGift(refund: { checkoutId: string | null; 
 	});
 }
 
-export async function createAdminGift(input: { adminId: string; senderName: string; message: string; theme: GiftTheme; months: number; maxUses: number; expiresAt: Date | null; requiresCard: boolean }) {
+export async function createAdminGift(input: { adminId: string; senderName: string; message: string; theme: string; months: number; maxUses: number; expiresAt: Date | null; requiresCard: boolean }) {
 	const [gift] = await db
 		.insert(giftLinksTable)
 		.values({ code: createCode(), kind: "admin", senderId: input.adminId, senderName: input.senderName, message: input.message || null, theme: input.theme, months: input.months, maxUses: input.maxUses, expiresAt: input.expiresAt, requiresCard: input.requiresCard, paidAt: new Date() })
@@ -236,7 +238,7 @@ async function grantGift(gift: GiftLink, recipientId: string, startsAt: Date, no
 	const endsAt = addMonths(startsAt, gift.months);
 	const [grant] = await client
 		.insert(entitlementGrantsTable)
-		.values({ userId: recipientId, entitlement: Entitlement.ProAccess, source: EntitlementGrantSource.Promo, reason: giftReason(gift, gift.senderName ?? sender?.username ?? "a friend"), externalReference: `gift:${gift.id}:${recipientId}`, startsAt, endsAt, createdAt: now, updatedAt: now })
+		.values({ userId: recipientId, entitlement: Entitlement.ProAccess, source: EntitlementGrantSource.Promo, reason: `A present from ${gift.senderName ?? sender?.username ?? "a friend"}`, externalReference: `gift:${gift.id}:${recipientId}`, startsAt, endsAt, createdAt: now, updatedAt: now })
 		.returning();
 	await queueGrantEmails(grant, client);
 	return { grantId: grant.id, period: toPeriod(startsAt, endsAt) };

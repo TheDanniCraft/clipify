@@ -49,7 +49,7 @@ export async function resolveCreemDisplayPrices(tier: "standard" | "early_suppor
 	return { monthly: entry("monthly"), yearly: entry("yearly") };
 }
 
-export type GiftProduct = { months: number; productId: string; formatted: string };
+export type GiftProduct = { months: number; productId: string; formatted: string; savings: number };
 let giftCache: { expiresAt: number; products: GiftProduct[] } | null = null;
 
 /** The gifts that can be bought right now. Empty until their products exist in Creem. */
@@ -59,10 +59,12 @@ export async function resolveCreemGifts(): Promise<GiftProduct[]> {
 	const found = await Promise.all(
 		CREEM_GIFT_PRODUCTS.map(async (spec) => {
 			const product = await findCreemProductByExternalId(spec.externalId);
-			return product ? { months: spec.months, productId: product.id, formatted: format(product.price, product.currency || spec.currency) } : null;
+			return product ? { months: spec.months, productId: product.id, price: product.price, formatted: format(product.price, product.currency || spec.currency) } : null;
 		}),
 	);
-	const products = found.filter((product) => product !== null);
+	const sold = found.filter((product) => product !== null);
+	const monthly = sold.find((product) => product.months === 1)?.price;
+	const products = sold.map(({ price, ...product }) => ({ ...product, savings: monthly ? Math.max(0, Math.floor((1 - price / (monthly * product.months)) * 100)) : 0 }));
 	giftCache = { expiresAt: Date.now() + CACHE_MS, products };
 	return products;
 }

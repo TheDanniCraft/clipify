@@ -705,8 +705,8 @@ export const entitlementGrantsTable = pgTable(
 		source: entitlementGrantSourceEnum("source").$type<EntitlementGrantSource>().notNull().default(EntitlementGrantSourceEnumValues.System),
 		reason: varchar("reason"),
 		externalReference: varchar("external_reference"),
-		/** Only for "free_gift": what the gift is worth, its fixed theme, and whether it is only for people who pay. */
-		gift: jsonb("gift").$type<{ months?: number; theme?: string; plan?: "pro" }>(),
+		/** Only for "free_gift": what the gift is worth, and whether it is only for people who pay. */
+		gift: jsonb("gift").$type<{ months?: number; plan?: "pro" }>(),
 		startsAt: timestamp("starts_at", { withTimezone: true }).defaultNow().notNull(),
 		endsAt: timestamp("ends_at", { withTimezone: true }),
 		revokedAt: timestamp("revoked_at", { withTimezone: true }),

@@ -7,8 +7,8 @@ import { closeAdminGiftAction, createAdminGiftAction, type AdminGift } from "@ac
 import { useCopy } from "@components/gift/copyGiftLink";
 import LocalizedDate from "@components/localizedDate";
 import GiftThemePicker from "@components/gift/giftThemePicker";
-import { ALL_GIFT_THEMES, DEFAULT_GIFT_THEME, GIFT_MESSAGE_LENGTH, giftLength } from "@lib/gifts";
-import type { GiftTheme } from "@lib/giftThemes";
+import { GIFT_MESSAGE_LENGTH, giftLength } from "@lib/gifts";
+import { CLASSIC_THEME, GIFT_THEMES } from "@lib/giftThemes";
 import DateTimeField from "../migration/date-time-field";
 
 const STATUS = { active: { label: "Active", color: "success" }, used: { label: "Used", color: "default" }, closed: { label: "Ended", color: "default" } } as const;
@@ -48,7 +48,7 @@ export default function GiftsAdmin({ initialGifts, adminName, monthlyPrice }: { 
 	const [gifts, setGifts] = useState(initialGifts);
 	const [senderName, setSenderName] = useState(adminName);
 	const [message, setMessage] = useState("");
-	const [theme, setTheme] = useState<GiftTheme>(DEFAULT_GIFT_THEME);
+	const [theme, setTheme] = useState(CLASSIC_THEME.id);
 	const [months, setMonths] = useState(1);
 	const [maxUses, setMaxUses] = useState(1);
 	const [expiresAt, setExpiresAt] = useState<string | null>(null);
@@ -106,7 +106,7 @@ export default function GiftsAdmin({ initialGifts, adminName, monthlyPrice }: { 
 							<TextArea variant='secondary' rows={2} />
 							<Description>Everyone sees it when they open the gift. {GIFT_MESSAGE_LENGTH - message.length} characters left.</Description>
 						</TextField>
-						<GiftThemePicker themes={ALL_GIFT_THEMES} value={theme} onChange={setTheme} />
+						<GiftThemePicker themes={GIFT_THEMES.map(({ id }) => id)} value={theme} onChange={setTheme} />
 						<Checkbox variant='secondary' isSelected={requiresCard} onChange={setRequiresCard}>
 							<Checkbox.Content>
 								<Checkbox.Control>

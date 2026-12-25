@@ -47,7 +47,7 @@ describe("admin gift links", () => {
 	it.each([
 		["senderName", { senderName: " " }],
 		["message", { message: "x".repeat(201) }],
-		["theme", { theme: "nope" as never }],
+		["theme", { theme: "No such theme" }],
 		["months", { months: 13 }],
 		["maxUses", { maxUses: -1 }],
 		["expiresAt", { expiresAt: "2020-01-01T00:00:00.000Z" }],

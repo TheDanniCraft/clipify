@@ -6,7 +6,8 @@ import { validateAdminAuth } from "@actions/auth";
 import { getBaseUrl } from "@actions/utils";
 import { writeAuditEvent } from "@/auth/audit";
 import { closeAdminGift, createAdminGift, giftBlocker, listAdminGifts } from "@/server/gifts";
-import { GIFT_MESSAGE_LENGTH, ALL_GIFT_THEMES } from "@lib/gifts";
+import { GIFT_MESSAGE_LENGTH } from "@lib/gifts";
+import { isGiftTheme } from "@lib/giftThemes";
 
 async function requireAdmin() {
 	if (!(await validateAdminAuth(true))) throw new Error("UNAUTHORIZED");
@@ -32,7 +33,7 @@ export async function getAdminGifts(): Promise<AdminGift[]> {
 const newGift = z.object({
 	senderName: z.string().trim().min(1).max(40),
 	message: z.string().trim().max(GIFT_MESSAGE_LENGTH),
-	theme: z.enum(ALL_GIFT_THEMES),
+	theme: z.string().refine(isGiftTheme),
 	months: z.number().int().min(1).max(12),
 	maxUses: z.number().int().min(0).max(10_000),
 	requiresCard: z.boolean(),

@@ -3,21 +3,23 @@ import NextLink from "next/link";
 
 import { IconBuildingCommunity, IconDiamondFilled, IconMoonFilled, IconSunFilled, IconArrowBackUp, IconLogout, IconShieldLock } from "@tabler/icons-react";
 import { useTheme } from "next-themes";
-import { Autocomplete, Button, ComboBox, Dropdown, EmptyState, Input, Label, ListBox, SearchField, Spinner, Tooltip, useFilter } from "@heroui/react";
+import { Autocomplete, Button, Card, ComboBox, Dropdown, EmptyState, Input, Label, ListBox, SearchField, Spinner, Tooltip, useFilter } from "@heroui/react";
 
-import { AuthenticatedUser, CampaignOffer, Role } from "@types";
+import { AuthenticatedUser, Role } from "@types";
 import DashboardUtilityPortal from "@components/dashboardUtilityPortal";
 import Logo from "@components/logo";
 import { notify } from "@lib/toast";
 import { DashboardNavigationContext, DashboardNavigationControls, DashboardBreadcrumbs } from "@components/dashboardNavigation";
 import GiftButton from "@components/gift/giftButton";
+import CampaignIcon from "@components/campaignIcon";
 import CountdownTimer from "@components/countdownTimer";
 import DashboardUserAvatar from "@components/dashboardUserAvatar";
 import { DashboardNoticeContext } from "@components/dashboardNotice";
 import ConfirmModal from "@components/confirmModal";
 import { useRouter } from "next/navigation";
 import { getAdminViewCandidates, stopAdminView, switchAdminView, type AdminViewCandidate } from "@actions/adminView";
-import { getActiveCampaignOfferAction } from "@actions/campaignOffers";
+import { getActiveCampaignsAction } from "@actions/campaigns";
+import type { Campaign } from "@lib/campaigns";
 import { Fragment, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { authClient } from "@/auth/client";
 import { getDefaultAccountContext } from "@actions/accountContext";
@@ -67,7 +69,7 @@ export default function DashboardNavbar({ children, user, title, tagline, organi
 	const [isSwitchingOrganization, setIsSwitchingOrganization] = useState(false);
 	const appliedOrganization = useRef<string | null>(null);
 	const [defaultContext, setDefaultContext] = useState<{ creatorId: string; organizationId: string | null } | null>(null);
-	const [campaignOffer, setCampaignOffer] = useState<CampaignOffer | null>(null);
+	const [campaign, setCampaign] = useState<Campaign | null>(null);
 	const effectivePlan = user?.entitlements?.effectivePlan ?? user?.plan;
 	const showUpgradeItem = user?.plan === "free" && (effectivePlan === "free" || Boolean(user?.entitlements?.reverseTrialActive));
 	const isImpersonating = Boolean(user?.adminView?.active);
@@ -165,21 +167,19 @@ export default function DashboardNavbar({ children, user, title, tagline, organi
 		let cancelled = false;
 		const load = async () => {
 			try {
-				const offer = await getActiveCampaignOfferAction();
-				if (!cancelled) setCampaignOffer((offer as CampaignOffer | null) ?? null);
+				const { dashboard } = await getActiveCampaignsAction();
+				if (!cancelled) setCampaign(dashboard);
 			} catch {
-				if (!cancelled) setCampaignOffer(null);
+				if (!cancelled) setCampaign(null);
 			}
 		};
 
-		if (showUpgradeItem) {
-			void load();
-		}
+		void load();
 
 		return () => {
 			cancelled = true;
 		};
-	}, [showUpgradeItem]);
+	}, []);
 
 	useEffect(() => {
 		if (!isImpersonating) return;
@@ -449,24 +449,27 @@ export default function DashboardNavbar({ children, user, title, tagline, organi
 			) : null}
 
 			{inShell ? notice : null}
-			{showUpgradeItem && campaignOffer?.showDashboardBanner ? (
-				<div className='w-full border-b border-default bg-surface/95'>
-					<div className='mx-auto flex w-full max-w-5xl flex-col gap-2 px-4 py-3 lg:flex-row lg:items-center lg:justify-between lg:px-8'>
-						<div className='min-w-0'>
-							<p className='text-xs font-semibold uppercase tracking-[0.2em] text-accent'>{campaignOffer.badgeText ?? campaignOffer.title}</p>
-							<p className='truncate text-sm text-muted'>{campaignOffer.floatingSubtitle ?? "Upgrade today with the active campaign price."}</p>
-						</div>
-						<div className='flex items-center gap-3 self-start lg:self-auto'>
-							{campaignOffer.endAt ? <CountdownTimer endAt={campaignOffer.endAt} tone='light' size='sm' showSeconds className='scale-90 origin-right' /> : null}
-							<Button size='sm' onPress={() => router.push("/dashboard/settings?upgrade&cycle=yearly&source=paywall_banner&feature=active_campaign")} variant='primary'>
-								Upgrade Today
-							</Button>
-						</div>
-					</div>
-				</div>
-			) : null}
 			<div className='w-full'>
 				<ContentContainer className='mt-6 flex w-full flex-col items-center'>
+					{campaign && (showUpgradeItem || campaign.isAboutGifts) ? (
+						<aside aria-label={campaign.title} className='mx-auto mb-6 w-full max-w-7xl px-4 lg:px-8'>
+							<Card className='flex-row flex-wrap items-center gap-x-6 gap-y-4 p-4'>
+								<div className='flex min-w-0 flex-1 basis-60 items-center gap-3'>
+									<CampaignIcon icon={campaign.icon} className='text-3xl' />
+									<div className='min-w-0'>
+										<p className='font-semibold text-foreground'>{campaign.title}</p>
+										<p className='text-sm text-muted'>{campaign.text}</p>
+									</div>
+								</div>
+								<div className='flex flex-wrap items-center gap-4'>
+									{campaign.endAt ? <CountdownTimer endAt={campaign.endAt} tone='dark' size='sm' showSeconds className='text-sm text-muted max-sm:gap-1' boxClassName='border-0 max-sm:min-w-5 max-sm:px-0.5' /> : null}
+									<Button size='sm' onPress={() => (campaign.isAboutGifts ? window.location.assign("/dashboard?gift=1") : router.push("/dashboard/settings?upgrade&cycle=yearly&source=paywall_banner&feature=active_campaign"))} variant='primary'>
+										{campaign.buttonLabel}
+									</Button>
+								</div>
+							</Card>
+						</aside>
+					) : null}
 					<div data-sticky-heading={stickyHeading || undefined} className='mx-auto w-full min-w-0 max-w-7xl px-4 pb-8 lg:px-8'>
 						<header className={`flex w-full min-w-0 items-start justify-between gap-4 ${stickyHeading ? "sticky top-16 z-20 bg-background pb-4" : ""}`}>
 							<div className='flex min-w-0 flex-col gap-1'>
