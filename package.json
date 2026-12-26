@@ -157,7 +157,7 @@
 		"jest": "^30.5.2",
 		"jest-environment-jsdom": "^30.5.2",
 		"lint-staged": "^17.6.3",
-		"playwright-bdd": "^9.2.1",
+		"playwright-bdd": "^10.0.0",
 		"prettier": "^3.10.1",
 		"tailwindcss": "^4.3.5",
 		"tsx": "^4.23.15",
