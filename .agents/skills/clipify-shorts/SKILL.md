@@ -30,13 +30,23 @@ This downloads the font, music, sound effects and voice model (about 360 MB, che
 ## Make a video
 
 1. **Check the facts.** Only show features that are live in the latest release. Verify them in the code of that release, including which plan they need. Say so when a feature needs Pro.
-2. **Write the script.** 15 to 45 seconds, one problem, one answer, hook in the first second. Copy the folder of the closest existing video and edit `script.json`: the `voice`, and one `[id, caption text, spoken text]` per line. Spell out what the voice should say, for example "Clipify dot U S".
+2. **Write the script.** 15 to 45 seconds (TikTok: 15 to 20), one problem, one answer, hook in the first second. Copy the folder of the closest existing video and edit `script.json`: the `voice`, and one `[id, caption text, spoken text]` per line. Spell out what the voice should say, for example "Clipify dot U S".
 3. **Record.** `bun run shorts:voice <video>` writes the WAV files and `words.json`. Check the printed transcript for misheard words.
 4. **Build.** Put narration starts and lengths, scene boundaries, music and the total in `timeline.ts`. Pin visuals and sounds to spoken words with `at(id, wordIndex)`, never to guessed timestamps. Register the video in `Compositions.tsx`.
 5. **Look at it.** `bun run shorts:stills <Video>-9x16:20,140,300 --safe` writes a contact sheet with the covered areas in red. Check all three formats and the frames around every scene change.
 6. **Render.** `bun run shorts:render <Video>` writes 9:16, 4:5 and 16:9, each with and without music, plus covers to `out/clipify-shorts/<Video>/`.
 7. **Check the files.** Watch a dense frame sheet, transcribe the final mix, confirm about -14 LUFS, and have a fresh reviewer look at the result.
 8. **Show it** to the user with the draft post texts, and wait for approval.
+
+## TikTok, Shorts and Reels: tell a story
+
+Start from `clipped-story/` for these channels. The polished product tour (`clipped/`, `clips-once/`) fits feeds, Reddit, LinkedIn and landscape.
+
+- Somebody tells a small story with a question, a wrong guess, a twist and a punchline. The product is the tool in the story, the logo is not the opening.
+- Layout of a Twitch clip: illustrated streamer (`Streamer.tsx`) on top, screen below, captions on the seam, one plain title box. Full-screen face for the reactions.
+- Bright colours, a face and movement in the first frame. A new picture every two to three seconds.
+- Stop the music for the twist. Fill the area behind the post caption with decoration.
+- Register such a video with `only: "9x16"` and render it with `bun run shorts:render <Video> 9x16`.
 
 ## House style
 
@@ -45,10 +55,10 @@ This downloads the font, music, sound effects and voice model (about 360 MB, che
 - Voices: `af_heart`, `am_fenrir` and `am_puck`; `am_michael` is acceptable. Do not use `af_bella`. Set `voice` in `script.json`; listen first with `bun run shorts:voice <video> --try am_puck`.
 - Music: pick a track whose mood fits the topic and change the genre between videos. Add it to `assets.json`, check that it has no vocals, and match its level with `gain`.
 - Also vary the hook type, for example a question, a claim or a direct tip.
-- Dark background, Clipify purple, large Inter headlines, word-by-word captions with one lilac keyword.
+- Product tours: dark background, Clipify purple, large Inter headlines, word-by-word captions with one lilac keyword. Stories: bright purple and pink, yellow keyword.
 - Invented channels, names and numbers are welcome and may look good. Label a scene "Example stream" or "example channel" when it shows numbers. Never use real streamers, games or viewer names.
 - Say "your streaming software", not a product name, in narration.
-- One idea per scene, then a moment to read it. The next scene enters while the last one leaves; no empty frames in between.
+- One idea per scene, then a moment to read it. In product tours the next scene enters while the last one leaves; no empty frames in between.
 - No watermark. Real platform logos are fine when the feature supports that platform.
 - Do not promise what is not live. Check the state of automatic TikTok and Instagram posting before mentioning it.
 

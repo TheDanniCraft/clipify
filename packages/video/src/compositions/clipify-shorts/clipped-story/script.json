@@ -1,0 +1,12 @@
+{
+	"voice": "am_puck",
+	"lines": [
+		["hook", "Somebody in my chat clipped me 64 times this year.", "Somebody in my chat clipped me sixty-four times this year!"],
+		["open", "So I opened my Clipify recap to find out who.", "So I opened my Clipify recap, to find out who."],
+		["guess", "I was so sure it was mossyfox.", "I was so sure it was Mossy Fox."],
+		["nope", "Nope.", "Nope."],
+		["reveal", "It's pixelmango.", "It's Pixel Mango?"],
+		["lurk", "Who has not typed one single word all year.", "Who has not typed one single word, all year."],
+		["cta", "Go find out who clipped you the most. It's free.", "Go find out who clipped you the most. It's free."]
+	]
+}
