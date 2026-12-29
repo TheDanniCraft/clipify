@@ -110,10 +110,15 @@ it("offers the commands to server and user installs", () => {
 	expect(everywhere.map(({ name, type }) => [name, type])).toEqual([
 		["clips", 1],
 		["random", 1],
+		["connect", 1],
+		["overlay", 1],
+		["posts", 1],
+		["stats", 1],
 		["help", 1],
 		["Show clips", 2],
 		["Random clip", 2],
 		["More clips from this streamer", 3],
+		["Save to playlist", 3],
 	]);
 	for (const command of everywhere) expect(command).toMatchObject({ integration_types: [0, 1], contexts: [0, 1, 2] });
 	expect(new URL(discordServerInstallUrl()!).searchParams.get("permissions")).toBe("52224");

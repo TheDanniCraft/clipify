@@ -39,6 +39,7 @@ import SecuritySettingsPanel from "./security-panel";
 import ConnectedAppsPanel from "./connected-apps-panel";
 import McpActivityPanel from "./mcp-activity-panel";
 import LinkedAccountsPanel from "./linked-accounts-panel";
+import DiscordAccountPanel from "./discord-account-panel";
 import { OPEN_CONSENT_PREFERENCES_EVENT } from "@lib/consent/events";
 import ClipCrawlSchedule, { type ClipCrawlScheduleJob } from "./clip-crawl-schedule";
 
@@ -386,6 +387,7 @@ export default function SettingsPage() {
 						) : sectionTab === "connections" ? (
 							<div className='mt-4 space-y-4'>
 								<LinkedAccountsPanel />
+								<DiscordAccountPanel />
 								<ConnectedAppsPanel />
 								<McpActivityPanel />
 							</div>

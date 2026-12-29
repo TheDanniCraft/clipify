@@ -1,14 +1,14 @@
 /** @jest-environment node */
 import { EventEmitter } from "node:events";
 jest.mock("server-only", () => ({}));
-const clients: (EventEmitter & { options: { intents: unknown[]; presence: { status: string } }; destroy: jest.Mock; rest: { post: jest.Mock } })[] = [];
+const clients: (EventEmitter & { options: { intents: unknown[]; presence: { status: string } }; destroy: jest.Mock; rest: { post: jest.Mock; patch: jest.Mock } })[] = [];
 const login = jest.fn();
 jest.mock("discord.js", () => {
 	const { EventEmitter: Emitter } = jest.requireActual("node:events");
 	class Client extends Emitter {
 		login = login;
 		destroy = jest.fn().mockResolvedValue(undefined);
-		rest = { post: jest.fn().mockResolvedValue(undefined) };
+		rest = { post: jest.fn().mockResolvedValue(undefined), patch: jest.fn().mockResolvedValue(undefined) };
 		constructor(readonly options: unknown) {
 			super();
 			clients.push(this as never);
@@ -73,4 +73,27 @@ it("does nothing without a bot token", async () => {
 	delete process.env.DISCORD_BOT_TOKEN;
 	await connectDiscordBot();
 	expect(clients).toHaveLength(0);
+});
+
+it("asks Discord to wait when a button takes longer", async () => {
+	jest.useFakeTimers();
+	try {
+		await connectDiscordBot();
+		const { post, patch } = clients[0].rest;
+		const press = async (response: unknown) => {
+			let finish!: (value: unknown) => void;
+			answer.mockReturnValueOnce(new Promise((resolve) => (finish = resolve)));
+			clients[0].emit("raw", { t: "INTERACTION_CREATE", d: { id: "1", token: "t", type: 3, application_id: "app" } });
+			await jest.advanceTimersByTimeAsync(2000);
+			expect(post).toHaveBeenLastCalledWith("/interactions/1/t/callback", { body: { type: 6 }, auth: false });
+			finish(response);
+			await jest.advanceTimersByTimeAsync(0);
+		};
+		await press({ type: 7, data: { flags: 1 } });
+		expect(patch).toHaveBeenCalledWith("/webhooks/app/t/messages/@original", { body: { flags: 1 }, auth: false });
+		await press({ type: 4, data: { flags: 2 } });
+		expect(post).toHaveBeenLastCalledWith("/webhooks/app/t", { body: { flags: 2 }, auth: false });
+	} finally {
+		jest.useRealTimers();
+	}
 });

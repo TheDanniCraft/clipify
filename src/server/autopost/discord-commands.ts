@@ -7,6 +7,7 @@ export const USER_CLIPS_COMMAND = "Show clips";
 export const USER_RANDOM_COMMAND = "Random clip";
 export const MESSAGE_CLIPS_COMMAND = "More clips from this streamer";
 export const MESSAGE_PLAY_COMMAND = "Play on stream";
+export const MESSAGE_SAVE_COMMAND = "Save to playlist";
 
 const periods = [
 	{ name: "Last 24 hours", value: "1" },
@@ -28,6 +29,9 @@ function inServer<T extends SlashCommandBuilder | ContextMenuCommandBuilder>(com
 
 const slash = (name: string, description: string) => new SlashCommandBuilder().setName(name).setDescription(description);
 const menu = (name: string, type: ApplicationCommandType.User | ApplicationCommandType.Message) => new ContextMenuCommandBuilder().setName(name).setType(type);
+
+/** Works for anyone who linked their Clipify account. A team member can pick one of several channels. */
+const ownChannel = (command: SlashCommandBuilder) => anywhere(command).addStringOption((option) => option.setName("channel").setDescription("Which of your channels, your own by default").setMaxLength(25).setAutocomplete(true));
 
 export const discordCommands = [
 	anywhere(slash("clips", "Show the most watched Twitch clips of a streamer"))
@@ -61,9 +65,14 @@ export const discordCommands = [
 		.addStringOption((option) => option.setName("streamer").setDescription("Twitch name of the streamer").setRequired(true).setMinLength(3).setMaxLength(25).setAutocomplete(true))
 		.toJSON(),
 	inServer(slash("following", "Show which streamers this server follows"), PermissionFlagsBits.ManageGuild).toJSON(),
+	anywhere(slash("connect", "Link your Clipify account to control your channel from Discord")).toJSON(),
+	ownChannel(slash("overlay", "Control your Clipify overlay: pause, skip, volume and queue")).toJSON(),
+	ownChannel(slash("posts", "Approve or skip clips that wait to be posted")).toJSON(),
+	ownChannel(slash("stats", "See how your clips are doing")).toJSON(),
 	anywhere(slash("help", "See what Clipify can do")).toJSON(),
 	anywhere(menu(USER_CLIPS_COMMAND, ApplicationCommandType.User)).toJSON(),
 	anywhere(menu(USER_RANDOM_COMMAND, ApplicationCommandType.User)).toJSON(),
 	anywhere(menu(MESSAGE_CLIPS_COMMAND, ApplicationCommandType.Message)).toJSON(),
+	anywhere(menu(MESSAGE_SAVE_COMMAND, ApplicationCommandType.Message)).toJSON(),
 	inServer(menu(MESSAGE_PLAY_COMMAND, ApplicationCommandType.Message), PermissionFlagsBits.ManageGuild).toJSON(),
 ];

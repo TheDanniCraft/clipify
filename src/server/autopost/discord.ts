@@ -147,6 +147,19 @@ export async function sendDiscordCard(channelId: string, card: ContainerBuilder,
 	}
 }
 
+/** Sends a card as a direct message. False when the person does not accept messages from the bot. */
+export async function sendDiscordMessageTo(discordUserId: string, card: ContainerBuilder, nonce: string) {
+	try {
+		const channel = (await botRest(15000, 1).rest.post(Routes.userChannels(), { body: { recipient_id: discordUserId } })) as { id: string };
+		await sendDiscordCard(channel.id, card, nonce);
+		return true;
+	} catch (error) {
+		const refused = discordError(error);
+		if (refused.code === "discord_channel_unavailable" || refused.code === "discord_rejected" || refused.code === "discord_channel_gone") return false;
+		throw refused;
+	}
+}
+
 /** Adds the bot to any server, without a Clipify account. */
 export function discordServerInstallUrl() {
 	const config = autopostProviderConfiguration("discord");

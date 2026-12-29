@@ -224,3 +224,7 @@ it("keeps links working for titles with emojis or addresses", async () => {
 	expect(await linkFor("😂😂")).toBe(`[Twitch clip]${url}`);
 	expect(await linkFor("see https://example.com now")).toBe(`[see example.com now]${url}`);
 });
+
+it("lets linked people manage their own channel and nobody else's", () => {
+	expect(runMcpProbe("discord-creator-probe", [], 60000)).toEqual({ ok: true });
+});
