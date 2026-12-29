@@ -28,6 +28,7 @@ export const accountExportCoverage: Record<string, { paths: string[] } | { exclu
 	"public.clip_crawl_jobs": { paths: ["clipStorage.crawlJobs"] },
 	"public.creator_accounts": { paths: ["identity.creatorAccounts"] },
 	"public.creator_identity_links": { paths: ["identity.identityLinks"] },
+	"public.discord_follows": { excluded: "Settings of Discord servers that follow a public creator page. They hold other people's server and channel IDs, not records of this account." },
 	"public.entitlement_grants": { paths: ["billing.entitlements"] },
 	"public.galleries": { paths: ["content.galleries"] },
 	"public.gift_links": { paths: ["billing.giftLinks"] },
