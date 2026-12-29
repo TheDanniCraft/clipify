@@ -9,7 +9,7 @@ import { resolveUserEntitlements } from "@lib/entitlements";
 import { allowedAutopostModes, autopostModes, autopostTextLimits, autopostVideoFormat, cleanYouTubeText, clampYouTubeDescription, autopostProviderSchema, autopostSettingsSchema, defaultAutopostSettings, type AutopostProvider } from "@lib/autopost";
 import { deleteUnusedPostingAccounts, revokePostingAccounts } from "./accounts";
 import { parseAutopostSettings, planDestinations, readStoredClip } from "./runs";
-import { availableAutopostProviders } from "@/auth/autopost-providers";
+import { autopostProvidersFor } from "@/auth/autopost-access";
 import { discordUserInstallUrl, listDiscordChannels, listDiscordRoles } from "./discord";
 import { readTikTokCreatorInfo, tiktokPostOptionsSchema } from "./publishers";
 import { AutopostError, renderAutopostClip } from "./render";
@@ -36,7 +36,7 @@ export async function readAutopostOverview(principal: TrustedCreatorPrincipal, r
 		const authority = await authorizeLockedMutation(principal, creatorId, "creator:read", tx);
 		const [automation] = await tx.select().from(automations).where(eq(automations.creatorId, creatorId)).limit(1);
 		const finished = ["posted", "dismissed"];
-		const [destinationRows, connectionRows, youtubeRows, openRows, finishedRows, runRows, pro, [page], permissions] = await Promise.all([
+		const [destinationRows, connectionRows, youtubeRows, openRows, finishedRows, runRows, pro, [page], permissions, available] = await Promise.all([
 			automation ? tx.select().from(destinations).where(eq(destinations.automationId, automation.id)) : Promise.resolve([]),
 			tx.select({ id: connections.id, provider: connections.provider, name: connections.name, externalId: connections.externalId }).from(connections).where(eq(connections.ownerId, creatorId)),
 			tx
@@ -60,6 +60,7 @@ export async function readAutopostOverview(principal: TrustedCreatorPrincipal, r
 			proAccess(creatorId, tx),
 			tx.select({ enabled: settingsTable.creatorPageEnabled }).from(settingsTable).where(eq(settingsTable.id, creatorId)).limit(1),
 			listTrustedCreatorPermissions({ principal, creatorId, permissions: ["creator:update"], client: tx }),
+			autopostProvidersFor(principal.authUserId, tx),
 		]);
 		authority.assertAuthorityCurrent();
 		const providerById = new Map(destinationRows.map((row) => [row.id, row.provider as AutopostProvider]));
@@ -74,7 +75,7 @@ export async function readAutopostOverview(principal: TrustedCreatorPrincipal, r
 			automation: { enabled: automation?.enabled ?? false, revision: automation?.revision ?? 0, settings },
 			destinations: destinationRows.map(({ id, provider, mode, enabled, connectionId, runnerConnectionId, target, targetName, privacy, createdAt }) => ({ id, provider: provider as AutopostProvider, mode, enabled, connectionId, runnerConnectionId, target, targetName, privacy, needsPro: enabled && !posting.has(id), createdAt: createdAt.toISOString() })),
 			connections: [...connectionRows.map((row) => ({ id: row.id, provider: row.provider as AutopostProvider, name: row.name })), ...youtubeRows.map((row) => ({ id: row.id, provider: "youtube" as const, name: row.name }))],
-			available: availableAutopostProviders(),
+			available,
 			creatorPageEnabled: page?.enabled !== false,
 			discordUserInstallUrl: discordUserInstallUrl(),
 			runs: runRows.map((run) => ({ ...run, streamStartedAt: run.streamStartedAt.toISOString(), streamEndedAt: run.streamEndedAt.toISOString(), dueAt: run.dueAt.toISOString() })),
@@ -143,7 +144,7 @@ export async function saveAutopostDestination(principal: TrustedCreatorPrincipal
 	const input = destinationInput.safeParse(raw);
 	if (!input.success) return fail("INVALID_INPUT", "Check the destination settings.");
 	const { provider, mode } = input.data;
-	if (!availableAutopostProviders()[provider]) return fail("INVALID_INPUT", "This platform is not available yet.");
+	if (!(await autopostProvidersFor(principal.authUserId, client))[provider]) return fail("INVALID_INPUT", "This platform is not available yet.");
 	if (!allowedAutopostModes(provider).includes(mode)) return fail("INVALID_INPUT", "TikTok posts always wait for your approval.");
 	if (provider === "discord" && !input.data.target) return fail("INVALID_INPUT", "Choose the Discord channel to post in.");
 	let targetName: string | null = null;

@@ -9,6 +9,7 @@ import { withStreamingConnection } from "@/server/runner/provider-connections";
 import { cleanYouTubeText, youtubeOptionsSchema } from "@lib/autopost";
 import { AutopostError, type RenderedClip } from "./render";
 import { withAutopostConnection } from "./connections";
+import { hostAutopostVideo, hostsAutopostVideos, removeHostedVideo } from "./hosted-video";
 import { postDiscordClip } from "./discord";
 import { providerFetch, providerStatusError, readProviderJson } from "./http";
 
@@ -81,6 +82,7 @@ const tiktokRefusals: Record<string, string> = {
 	unaudited_client_can_only_post_to_private_accounts: "tiktok_private_account_required",
 	spam_risk_too_many_posts: "tiktok_post_limit",
 	reached_active_user_cap: "tiktok_user_cap",
+	url_ownership_unverified: "tiktok_domain_unverified",
 };
 
 /** TikTok reports some problems in the body of a successful answer. */
@@ -117,6 +119,7 @@ async function publishTikTok(target: PublishTarget, post: PublishPost, video: ()
 			const body = await readProviderJson(status, signal);
 			const parsed = tiktokEnvelope(z.object({ status: z.string(), fail_reason: z.string().optional(), publicaly_available_post_id: z.array(z.union([z.string(), z.number()])).optional() })).safeParse(body);
 			if (!status.ok || !parsed.success || parsed.data.error.code !== "ok") throw tiktokError(body, status.status);
+			if (parsed.data.data.status !== "PROCESSING_DOWNLOAD") await removeHostedVideo(post.externalId);
 			if (parsed.data.data.status === "FAILED") throw new AutopostError("tiktok_processing_failed", false);
 			if (parsed.data.data.status !== "PUBLISH_COMPLETE") return { status: "processing", externalId: post.externalId };
 			const postId = parsed.data.data.publicaly_available_post_id?.[0];
@@ -124,53 +127,96 @@ async function publishTikTok(target: PublishTarget, post: PublishPost, video: ()
 		}
 		const rendered = await video();
 		const size = rendered.bytes.length;
-		const init = await providerFetch("https://open.tiktokapis.com/v2/post/publish/video/init/", {
-			method: "POST",
-			signal,
-			headers,
-			body: JSON.stringify({
-				post_info: { title: post.caption, privacy_level: options.data.privacyLevel, disable_comment: options.data.disableComment, disable_duet: options.data.disableDuet, disable_stitch: options.data.disableStitch, brand_content_toggle: options.data.brandContent, brand_organic_toggle: options.data.brandOrganic, video_cover_timestamp_ms: 1000 },
-				source_info: { source: "FILE_UPLOAD", video_size: size, chunk_size: size, total_chunk_count: 1 },
-			}),
-		});
-		const body = await readProviderJson(init, signal);
-		const parsed = tiktokEnvelope(z.object({ publish_id: z.string().min(1).max(128), upload_url: z.string().url() })).safeParse(body);
-		if (!init.ok || !parsed.success || parsed.data.error.code !== "ok") throw tiktokError(body, init.status);
-		const uploadUrl = new URL(parsed.data.data.upload_url);
-		if (uploadUrl.protocol !== "https:" || !uploadUrl.hostname.endsWith(".tiktokapis.com")) throw new AutopostError("tiktok_unavailable");
-		const upload = await providerFetch(uploadUrl, { method: "PUT", signal, timeoutMs: 300000, headers: { "Content-Type": rendered.mimeType, "Content-Range": `bytes 0-${size - 1}/${size}` }, body: rendered.bytes as BodyInit });
-		await upload.body?.cancel();
-		if (!upload.ok) throw providerStatusError("tiktok", upload.status);
-		return { status: "processing", externalId: parsed.data.data.publish_id };
+		const hosted = hostsAutopostVideos() ? await hostAutopostVideo(rendered.bytes) : null;
+		try {
+			const init = await providerFetch("https://open.tiktokapis.com/v2/post/publish/video/init/", {
+				method: "POST",
+				signal,
+				headers,
+				body: JSON.stringify({
+					post_info: { title: post.caption, privacy_level: options.data.privacyLevel, disable_comment: options.data.disableComment, disable_duet: options.data.disableDuet, disable_stitch: options.data.disableStitch, brand_content_toggle: options.data.brandContent, brand_organic_toggle: options.data.brandOrganic, video_cover_timestamp_ms: 1000 },
+					source_info: hosted ? { source: "PULL_FROM_URL", video_url: hosted.url } : { source: "FILE_UPLOAD", video_size: size, chunk_size: size, total_chunk_count: 1 },
+				}),
+			});
+			const body = await readProviderJson(init, signal);
+			const parsed = tiktokEnvelope(z.object({ publish_id: z.string().min(1).max(128), upload_url: z.string().url().optional() })).safeParse(body);
+			if (!init.ok || !parsed.success || parsed.data.error.code !== "ok") throw tiktokError(body, init.status);
+			const { publish_id: publishId, upload_url: uploadAddress } = parsed.data.data;
+			if (hosted) {
+				hosted.assign(publishId);
+				return { status: "processing", externalId: publishId };
+			}
+			const uploadUrl = uploadAddress ? new URL(uploadAddress) : null;
+			if (uploadUrl?.protocol !== "https:" || !uploadUrl.hostname.endsWith(".tiktokapis.com")) throw new AutopostError("tiktok_unavailable");
+			const upload = await providerFetch(uploadUrl, { method: "PUT", signal, timeoutMs: 300000, headers: { "Content-Type": rendered.mimeType, "Content-Range": `bytes 0-${size - 1}/${size}` }, body: rendered.bytes as BodyInit });
+			await upload.body?.cancel();
+			if (!upload.ok) throw providerStatusError("tiktok", upload.status);
+			return { status: "processing", externalId: publishId };
+		} catch (error) {
+			// TikTok's answer can get lost after it accepted the post. Without the video that post fails; once the
+			// download has started, only the creator can tell whether it went through.
+			if (await hosted?.withdraw()) throw new AutopostError("interrupted", false);
+			throw error;
+		}
 	});
 }
 
 const GRAPH = "https://graph.instagram.com/v23.0";
+/** Meta answers most problems with status 400 and explains them in a code. */
+function instagramError(body: unknown, status: number) {
+	const parsed = z.object({ error: z.object({ code: z.number() }) }).safeParse(body);
+	const code = parsed.success ? parsed.data.error.code : null;
+	if (code === 190) return new AutopostError("instagram_reconnect_required", false);
+	if (code === 10 || (code !== null && code >= 200 && code < 300)) return new AutopostError("instagram_permission_denied", false);
+	if (code === 9) return new AutopostError("instagram_post_limit", false);
+	if (code !== null && [4, 17, 32, 613].includes(code)) return new AutopostError("instagram_rate_limited");
+	// 9004: Instagram could not reach the video.
+	if (code !== null && [-2, -1, 1, 2, 9004].includes(code)) return new AutopostError("instagram_unavailable");
+	return providerStatusError("instagram", status < 400 ? 400 : status);
+}
+const NOT_READY = z.object({ error: z.object({ code: z.literal(9007) }) });
+
+/** Instagram collects the video first; it only becomes visible with `media_publish`, so a lost answer before that is harmless. */
 async function publishInstagram(target: PublishTarget, post: PublishPost, video: () => Promise<RenderedClip>, signal: AbortSignal): Promise<PublishResult> {
 	if (!target.connectionId) throw new AutopostError("connection_missing", false);
 	return withAutopostConnection(target.creatorId, target.connectionId, signal, async ({ accessToken, externalId: userId }) => {
-		const auth = { Authorization: `Bearer ${accessToken}` };
+		const headers = { Authorization: `Bearer ${accessToken}` };
+		const send = (path: string, fields: Record<string, string>) => providerFetch(`${GRAPH}/${userId}/${path}`, { method: "POST", signal, headers: { ...headers, "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams(fields) });
 		if (post.externalId) {
-			const status = await providerFetch(`${GRAPH}/${post.externalId}?fields=status_code`, { signal, headers: auth });
-			const parsed = z.object({ status_code: z.string() }).safeParse(await readProviderJson(status, signal));
-			if (!status.ok || !parsed.success) throw providerStatusError("instagram", status.status || 400);
-			if (parsed.data.status_code === "ERROR" || parsed.data.status_code === "EXPIRED") throw new AutopostError("instagram_processing_failed", false);
-			if (parsed.data.status_code !== "FINISHED") return { status: "processing", externalId: post.externalId };
-			const publish = await providerFetch(`${GRAPH}/${userId}/media_publish`, { method: "POST", signal, headers: { ...auth, "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ creation_id: post.externalId }) });
-			const media = z.object({ id: z.string() }).safeParse(await readProviderJson(publish, signal));
-			if (!publish.ok || !media.success) throw providerStatusError("instagram", publish.status || 400);
-			const link = await providerFetch(`${GRAPH}/${media.data.id}?fields=permalink`, { signal, headers: auth });
-			const permalink = z.object({ permalink: z.string().url() }).safeParse(await readProviderJson(link, signal));
+			const response = await providerFetch(`${GRAPH}/${post.externalId}?fields=status_code`, { signal, headers });
+			const body = await readProviderJson(response, signal);
+			const parsed = z.object({ status_code: z.string() }).safeParse(body);
+			if (!response.ok || !parsed.success) throw instagramError(body, response.status);
+			const status = parsed.data.status_code;
+			if (status === "IN_PROGRESS") return { status: "processing", externalId: post.externalId };
+			await removeHostedVideo(post.externalId);
+			// Published by an earlier attempt whose answer got lost.
+			if (status === "PUBLISHED") return { status: "posted", externalId: post.externalId, externalUrl: null };
+			if (status !== "FINISHED") throw new AutopostError("instagram_processing_failed", false);
+			const publish = await send("media_publish", { creation_id: post.externalId });
+			const published = await readProviderJson(publish, signal);
+			if (NOT_READY.safeParse(published).success) return { status: "processing", externalId: post.externalId };
+			const media = z.object({ id: z.string() }).safeParse(published);
+			if (!publish.ok || !media.success) throw instagramError(published, publish.status);
+			// The Reel is online from here on, with or without its link.
+			const link = await providerFetch(`${GRAPH}/${media.data.id}?fields=permalink`, { signal, headers })
+				.then((answer) => readProviderJson(answer, signal))
+				.catch(() => null);
+			const permalink = z.object({ permalink: z.string().url() }).safeParse(link);
 			return { status: "posted", externalId: media.data.id, externalUrl: permalink.success ? permalink.data.permalink : null };
 		}
-		const rendered = await video();
-		const create = await providerFetch(`${GRAPH}/${userId}/media`, { method: "POST", signal, headers: { ...auth, "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ media_type: "REELS", upload_type: "resumable", caption: post.caption, share_to_feed: "true" }) });
-		const container = z.object({ id: z.string().regex(/^\d{1,40}$/) }).safeParse(await readProviderJson(create, signal));
-		if (!create.ok || !container.success) throw providerStatusError("instagram", create.status || 400);
-		const upload = await providerFetch(`https://rupload.facebook.com/ig-api-upload/v23.0/${container.data.id}`, { method: "POST", signal, timeoutMs: 300000, headers: { Authorization: `OAuth ${accessToken}`, offset: "0", file_size: String(rendered.bytes.length) }, body: rendered.bytes as BodyInit });
-		await upload.body?.cancel();
-		if (!upload.ok) throw providerStatusError("instagram", upload.status);
-		return { status: "processing", externalId: container.data.id };
+		const hosted = await hostAutopostVideo((await video()).bytes);
+		try {
+			const create = await send("media", { media_type: "REELS", video_url: hosted.url, caption: post.caption, share_to_feed: "true" });
+			const body = await readProviderJson(create, signal);
+			const container = z.object({ id: z.string().regex(/^\d{1,40}$/) }).safeParse(body);
+			if (!create.ok || !container.success) throw instagramError(body, create.status);
+			hosted.assign(container.data.id);
+			return { status: "processing", externalId: container.data.id };
+		} catch (error) {
+			await hosted.withdraw();
+			throw error;
+		}
 	});
 }
 

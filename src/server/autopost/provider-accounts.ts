@@ -67,12 +67,14 @@ export async function refreshInstagramToken(accessToken: string) {
 	return longLived(await readJson(url));
 }
 
-const instagramUser = z.object({ user_id: z.union([z.string(), z.number()]).transform(String), username: z.string().max(119), account_type: z.string().optional() });
+const instagramId = z.union([z.string(), z.number()]).transform(String);
+const instagramUser = z.object({ id: instagramId, user_id: instagramId, username: z.string().max(119), account_type: z.string().optional() });
 export async function readInstagramAccount(tokens: Tokens): Promise<AutopostProfile | null> {
 	if (!tokens.accessToken) return null;
-	const parsed = instagramUser.safeParse(await readJson("https://graph.instagram.com/v23.0/me?fields=user_id,username,account_type", bearer(tokens.accessToken)));
+	const parsed = instagramUser.safeParse(await readJson("https://graph.instagram.com/v23.0/me?fields=id,user_id,username,account_type", bearer(tokens.accessToken)));
 	if (!parsed.success) return null;
-	const { user_id: subject, username, account_type: type } = parsed.data;
+	// `user_id` is the account to post to. Meta names people by their ID for this app when they remove Clipify.
+	const { id: subject, user_id: externalId, username, account_type: type } = parsed.data;
 	if (type && !["BUSINESS", "MEDIA_CREATOR"].includes(type)) return { subject, error: "instagram_professional_required" };
-	return { subject, account: { externalId: subject, name: `@${username}` } };
+	return { subject, account: { externalId, name: `@${username}` } };
 }

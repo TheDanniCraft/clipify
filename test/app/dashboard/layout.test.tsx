@@ -1,5 +1,8 @@
 const navbarIdentity = jest.fn();
 const migrationNotice = jest.fn();
+const providersFor = jest.fn();
+jest.mock("@/auth/session-principal", () => ({ getVerifiedSessionPrincipal: async () => ({ kind: "session", authUserId: "person" }) }));
+jest.mock("@/auth/autopost-access", () => ({ autopostProvidersFor: (...args: unknown[]) => providersFor(...args) }));
 jest.mock("@/auth/navigation-user", () => ({ getDashboardNavbarUser: () => navbarIdentity() }));
 jest.mock("@actions/userTour", () => ({ getUserTourProgress: async () => ({ progress: { version: 2, completed: [], skipped: [], active: null, minimized: false }, importLegacy: false }) }));
 jest.mock("@lib/overdueSubscription", () => ({ findOverdueProSubscription: async () => undefined }));
@@ -68,11 +71,12 @@ describe("app/dashboard/layout", () => {
 });
 
 const authorize = jest.fn();
+beforeEach(() => providersFor.mockResolvedValue({ discord: true, youtube: false, tiktok: true, instagram: false }));
 jest.mock("@/auth/authorize-operation", () => ({ authorizeCreatorOperation: (...args: unknown[]) => authorize(...args) }));
 jest.mock("@components/dashboardShell", () => ({
 	__esModule: true,
-	default: ({ children, creatorId, permissions, showClipped }: { children: React.ReactNode; creatorId: string; permissions: string[]; showClipped: boolean }) => (
-		<div data-testid='shell' data-creator={creatorId} data-permissions={permissions.join(",")} data-clipped={showClipped}>
+	default: ({ children, creatorId, permissions, showClipped, automationProviders }: { children: React.ReactNode; creatorId: string; permissions: string[]; showClipped: boolean; automationProviders: string[] }) => (
+		<div data-testid='shell' data-creator={creatorId} data-permissions={permissions.join(",")} data-clipped={showClipped} data-automations={automationProviders.join(",")}>
 			{children}
 		</div>
 	),
@@ -85,6 +89,9 @@ it("filters navigation using each permission for a delegated account", async () 
 	render(await Layout({ children: <div>Delegated editor</div> }));
 	expect(screen.getByTestId("shell")).toHaveAttribute("data-permissions", "playlist:read");
 	expect(screen.getByTestId("shell")).toHaveAttribute("data-creator", "delegated");
+	// Which platforms are open depends on the person, not on the creator they work on.
+	expect(providersFor).toHaveBeenCalledWith("person");
+	expect(screen.getByTestId("shell")).toHaveAttribute("data-automations", "discord,tiktok");
 	expect(screen.getByTestId("shell")).toHaveAttribute("data-clipped", "false");
 	expect(screen.getByTestId("user-tour")).not.toHaveAttribute("data-upgrade-account");
 });

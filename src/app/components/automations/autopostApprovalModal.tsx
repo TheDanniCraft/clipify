@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
-import { Alert, Button, Checkbox, Description, Input, Label, Link, Modal, Radio, RadioGroup, Spinner, Switch, TextArea, TextField } from "@heroui/react";
+import { Alert, Button, Checkbox, Description, Input, Label, Link, ListBox, Modal, Select, Spinner, Switch, TextArea, TextField } from "@heroui/react";
 import { IconPlayerPlay } from "@tabler/icons-react";
 import { approveAutopostPostAction, listAutopostDiscordChannelsAction, readTikTokApprovalInfoAction } from "@actions/automations";
 import { autopostTextLimits, type AutopostProvider, type DiscordRole } from "@lib/autopost";
@@ -223,20 +223,24 @@ export default function AutopostApprovalModal({ ownerId, post, onClose, onDone }
 						<Spinner size='sm' aria-label='Loading TikTok settings' />
 					) : (
 						<div className='space-y-4'>
-							<RadioGroup variant='secondary' value={privacy} onChange={setPrivacy} isRequired>
+							<Select variant='secondary' fullWidth isRequired placeholder='Choose who can view this video' value={privacy} onChange={(value) => setPrivacy(value === null ? null : String(value))} disabledKeys={branded ? ["SELF_ONLY"] : []}>
 								<Label>Who can view this video</Label>
-								{info.privacyLevels.map((level) => (
-									<Radio key={level} value={level} isDisabled={branded && level === "SELF_ONLY"}>
-										<Radio.Content>
-											<Radio.Control>
-												<Radio.Indicator />
-											</Radio.Control>
-											{privacyLabels[level] ?? "Another TikTok setting"}
-										</Radio.Content>
-									</Radio>
-								))}
+								<Select.Trigger>
+									<Select.Value />
+									<Select.Indicator />
+								</Select.Trigger>
 								{branded && info.privacyLevels.includes("SELF_ONLY") ? <Description>Branded content visibility cannot be set to private.</Description> : null}
-							</RadioGroup>
+								<Select.Popover>
+									<ListBox>
+										{info.privacyLevels.map((level) => (
+											<ListBox.Item key={level} id={level} textValue={privacyLabels[level] ?? "Another TikTok setting"}>
+												{privacyLabels[level] ?? "Another TikTok setting"}
+												<ListBox.ItemIndicator />
+											</ListBox.Item>
+										))}
+									</ListBox>
+								</Select.Popover>
+							</Select>
 							<div className='flex flex-wrap gap-4'>
 								<Toggle label='Allow comments' isSelected={allowComments} isDisabled={info.commentDisabled} onChange={setAllowComments} />
 								<Toggle label='Allow Duet' isSelected={allowDuet} isDisabled={info.duetDisabled} onChange={setAllowDuet} />

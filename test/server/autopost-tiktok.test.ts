@@ -14,6 +14,7 @@ jest.mock("@/server/autopost/render", () => ({
 }));
 jest.mock("@/server/autopost/discord", () => ({ postDiscordClip: jest.fn() }));
 jest.mock("@/server/autopost/connections", () => ({ withAutopostConnection: (_creator: string, _connection: string, _signal: AbortSignal, run: (account: { accessToken: string }) => unknown) => run({ accessToken: "token" }) }));
+import { GET } from "@/app/api/automations/videos/[token]/route";
 import { publishAutopost } from "@/server/autopost/publishers";
 
 const publish = (externalId: string | null = null) => publishAutopost({ creatorId: "creator", provider: "tiktok", connectionId: "connection", runnerConnectionId: null, target: null, privacy: "public" }, { id: "post", title: "", caption: "Clip", clipUrl: "https://clips.twitch.tv/x", options: { privacyLevel: "SELF_ONLY", disableComment: true, disableDuet: true, disableStitch: true }, externalId }, async () => ({ bytes: new Uint8Array(4), mimeType: "video/mp4" }), new AbortController().signal);
@@ -47,4 +48,44 @@ it("links to the exact video although its ID is larger than a safe number", asyn
 	} finally {
 		fetch.mockRestore();
 	}
+});
+
+describe("in production", () => {
+	const environment = process.env.APP_ENV;
+	beforeEach(() => void (process.env.APP_ENV = "production"));
+	afterEach(() => {
+		if (environment === undefined) delete process.env.APP_ENV;
+		else process.env.APP_ENV = environment;
+		jest.restoreAllMocks();
+	});
+	const collect = (url: string) => GET(new Request(url), { params: Promise.resolve({ token: url.split("/").pop()! }) });
+	const source = (init?: RequestInit) => JSON.parse(String(init?.body)).source_info as { source: string; video_url: string };
+
+	it("lets TikTok collect the video and takes it down afterwards", async () => {
+		let status = "PROCESSING_DOWNLOAD";
+		const fetch = jest.spyOn(globalThis, "fetch").mockImplementation(async (url) => (String(url).includes("/status/") ? Response.json({ data: { status }, error: { code: "ok" } }) : Response.json({ data: { publish_id: "publish-2" }, error: { code: "ok" } })));
+		await expect(publish()).resolves.toEqual({ status: "processing", externalId: "publish-2" });
+		expect(fetch).toHaveBeenCalledTimes(1);
+		const { video_url: url, ...rest } = source(fetch.mock.calls[0][1]);
+		expect(rest).toEqual({ source: "PULL_FROM_URL" });
+		await publish("publish-2");
+		expect((await collect(url)).status).toBe(200);
+		status = "PROCESSING_UPLOAD";
+		await publish("publish-2");
+		expect((await collect(url)).status).toBe(404);
+	});
+
+	it("takes the video down when TikTok refuses the post", async () => {
+		const fetch = jest.spyOn(globalThis, "fetch").mockImplementation(async () => Response.json({ data: {}, error: { code: "url_ownership_unverified", message: "" } }, { status: 403 }));
+		await expect(publish()).rejects.toMatchObject({ code: "tiktok_domain_unverified", retryable: false });
+		expect((await collect(source(fetch.mock.calls[0][1]).video_url)).status).toBe(404);
+	});
+
+	it("does not post again on its own when the answer got lost after TikTok started the download", async () => {
+		jest.spyOn(globalThis, "fetch").mockImplementation(async (_url, init) => {
+			await collect(source(init).video_url);
+			throw new TypeError("network");
+		});
+		await expect(publish()).rejects.toMatchObject({ code: "interrupted", retryable: false });
+	});
 });

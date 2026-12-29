@@ -1,6 +1,6 @@
-import { and, eq, inArray, notExists, or, sql } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, notExists, or, sql } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
-import { db, type TransactionClient } from "@/db/client";
+import { db, type DatabaseClient, type TransactionClient } from "@/db/client";
 import { account as authAccount, member as authMember } from "@/db/auth-schema";
 import { agencyCreatorLinksTable, autopostConnectionsTable as connections, creatorAccountsTable } from "@/db/schema";
 import { autopostAccountProviders, autopostProviderConfiguration } from "@/auth/autopost-providers";
@@ -45,6 +45,33 @@ export async function revokePostingAccounts(accounts: { providerId: string; acce
 	} catch {
 		// The person can also remove Clipify in TikTok's own settings.
 	}
+}
+
+/** Someone removed Clipify on Instagram: deletes the account, its tokens and, with the connection, its destinations and posts. */
+export async function removeInstagramPerson(userId: string, client: DatabaseClient = db) {
+	await client.transaction(async (tx) => {
+		const linked = await tx
+			.select({ id: authAccount.id })
+			.from(authAccount)
+			.where(
+				and(
+					eq(authAccount.providerId, "instagram"),
+					or(
+						eq(authAccount.accountId, userId),
+						inArray(
+							authAccount.id,
+							tx
+								.select({ id: sql<string>`${connections.authAccountId}` })
+								.from(connections)
+								.where(and(eq(connections.provider, "instagram"), eq(connections.externalId, userId), isNotNull(connections.authAccountId))),
+						),
+					),
+				),
+			);
+		const ids = linked.map(({ id }) => id);
+		await tx.delete(connections).where(and(eq(connections.provider, "instagram"), or(eq(connections.externalId, userId), inArray(connections.authAccountId, ids))));
+		await tx.delete(authAccount).where(inArray(authAccount.id, ids));
+	});
 }
 
 /** Someone who left the team must not keep posting from their own account; the team connects it again. */

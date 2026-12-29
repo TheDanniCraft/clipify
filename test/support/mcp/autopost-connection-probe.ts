@@ -64,7 +64,7 @@ async function main() {
 			world.instagramRefreshes++;
 			return Response.json({ access_token: "instagram-long-2", token_type: "bearer", expires_in: 5184000 });
 		}
-		if (key === "graph.instagram.com/v23.0/me") return Response.json({ user_id: "17841400000000001", username: "fixture", account_type: world.instagramType });
+		if (key === "graph.instagram.com/v23.0/me") return Response.json({ id: "17", user_id: "17841400000000001", username: "fixture", account_type: world.instagramType });
 		throw new Error(`Unexpected request to ${key}`);
 	}) as typeof fetch;
 	const { auth } = await import("@/auth/config");
@@ -221,6 +221,26 @@ async function main() {
 		// Unlinking the account on its own leaves a connection that asks to reconnect.
 		await query("DELETE FROM auth.account WHERE provider_id='instagram'");
 		await assert.rejects(token(instagram.result.connectionId), { code: "instagram_reconnect_required" });
+
+		// Meta reports that someone removed Clipify, with their ID for this app or the one of the account.
+		const { POST: removed } = await import("@/app/api/automations/instagram/removed/route");
+		const report = (userId: string, secret = "instagram-secret") => {
+			const payload = Buffer.from(`{"algorithm":"HMAC-SHA256","issued_at":1,"user_id":${userId}}`).toString("base64url");
+			return removed(new Request(`${origin}/api/automations/instagram/removed`, { method: "POST", body: new URLSearchParams({ signed_request: `${createHmac("sha256", secret).update(payload).digest("base64url")}.${payload}` }) }));
+		};
+		for (const id of ['"17"', "17841400000000001"]) {
+			assert((await connect("instagram")).result.success);
+			assert.equal((await report(id, "wrong")).status, 400);
+			assert.equal((await report("99")).status, 200);
+			assert.deepEqual([(await accounts("instagram")).length, (await connections("instagram")).length], [1, 1]);
+			const answer = await report(id);
+			assert.equal(answer.status, 200);
+			const { url, confirmation_code: code } = await answer.json();
+			assert.equal(url, `${origin}/legal/privacy-requests#instagram`);
+			assert.match(code, /^[a-f0-9]{16}$/);
+			assert.deepEqual([(await accounts("instagram")).length, (await connections("instagram")).length], [0, 0]);
+		}
+		assert((await connections("discord")).length > 0);
 
 		assert((await auth.api.getSession({ headers: new Headers({ cookie }) }))?.user.email === "actor@example.invalid");
 		assert(world.redirects.every((redirect) => redirect === `${origin}/api/auth/callback/discord` || /^https:\/\/clipify\.us\/api\/auth\/callback\/(tiktok|instagram)$/.test(redirect ?? "")));
