@@ -26,11 +26,11 @@ export function autopostProviderConfiguration(provider: AutopostAccountProvider,
 }
 
 /** Built and tested on previews. In production only admins can use these until the platform has approved Clipify. */
-const awaitingApproval: readonly AutopostProvider[] = ["tiktok"];
+const awaitingApproval: readonly AutopostProvider[] = ["tiktok", "instagram"];
 
 /**
  * Destinations creators can use here. YouTube uses the Runner's Google connection. Production keeps the
- * TikTok credentials to answer preview callbacks, so credentials alone do not open a destination.
+ * TikTok and Instagram credentials to answer preview callbacks, so credentials alone do not open a destination.
  */
 export function availableAutopostProviders(environment: Readonly<Record<string, string | undefined>> = process.env, { admin = false } = {}): Record<AutopostProvider, boolean> {
 	const production = isProductionEnvironment(environment);

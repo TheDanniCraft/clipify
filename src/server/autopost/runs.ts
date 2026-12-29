@@ -441,8 +441,8 @@ async function publishClaimedPost(post: typeof autopostPostsTable.$inferSelect, 
 		if (!(error instanceof AutopostError) && !shutdown?.aborted) captureUnexpectedError(error, "autopost", "publish-post");
 		const retryable = error instanceof AutopostError ? error.retryable : true;
 		if (!retryable || post.attempts + 1 >= (wasProcessing ? MAX_PROCESSING_POLLS : MAX_POST_ATTEMPTS)) {
-			// Only a video the platform refused may be sent again; for everything else a retry asks for its state first.
-			return { status: "failed", lastError: code.slice(0, 80), ...(code.endsWith("_processing_failed") ? { externalId: null } : {}) };
+			// Only a video the platform refused, or Instagram never published, may be sent again; for everything else a retry asks for its state first.
+			return { status: "failed", lastError: code.slice(0, 80), ...(code.endsWith("_processing_failed") || code === "instagram_post_limit" ? { externalId: null } : {}) };
 		}
 		return { status: wasProcessing ? "processing" : "queued", lastError: code.slice(0, 80), scheduledAt: new Date(Date.now() + retryDelayMs(code, post.attempts)) };
 	}

@@ -38,7 +38,7 @@ describe("LegalDocumentLayout", () => {
 
 		expect(screen.getByRole("main")).toBeInTheDocument();
 		expect(screen.getByRole("heading", { level: 1, name: "Privacy Policy" })).toBeInTheDocument();
-		expect(screen.getByText("Version 1.7.0")).toBeInTheDocument();
+		expect(screen.getByText("Version 1.8.0")).toBeInTheDocument();
 		expect(screen.getByText("12/29/2026").parentElement).toHaveTextContent("Effective 12/29/2026");
 		expect(screen.getByText(document!.description)).toBeInTheDocument();
 		expect(screen.queryByText(document!.scope)).not.toBeInTheDocument();

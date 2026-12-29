@@ -33,10 +33,7 @@ for (const width of [390, 1440])
 			await expect(page.getByText("Post your best clips after every stream")).toBeVisible();
 			await expect(page.getByRole("heading", { name: "Where to post" })).toBeVisible();
 			await expect(page.getByText("#clips on Test server")).toBeVisible();
-			// Destinations that do not work here yet are announced but cannot be opened.
-			await expect(page.locator('a[href="/dashboard/automations/tiktok"]').filter({ visible: true }).first()).toBeVisible();
-			await expect(page.getByRole("listitem").filter({ hasText: "Instagram Reels" }).filter({ hasText: "Coming soon" })).toBeVisible();
-			await expect(page.locator('a[href="/dashboard/automations/instagram"]')).toHaveCount(0);
+			for (const id of ["tiktok", "instagram"]) await expect(page.locator(`a[href="/dashboard/automations/${id}"]`).filter({ visible: true }).first()).toBeVisible();
 			await expect(page.getByRole("tab", { name: "Needs review (1)" })).toHaveAttribute("aria-selected", "true");
 			const review = page.getByRole("grid", { name: "Needs review" });
 			await expect(review.getByRole("row", { name: /Unbelievable clutch/ })).toBeVisible();
@@ -205,5 +202,31 @@ for (const [width, theme] of [
 		await expect(dialog).toHaveCount(0);
 		const post = (await pool.query("SELECT status,options FROM autopost_posts WHERE clip_id='waiting-clip'")).rows[0];
 		expect(post).toMatchObject({ status: "queued", options: { privacyLevel: "MUTUAL_FOLLOW_FRIENDS", disableComment: true, disableDuet: true, disableStitch: true, brandContent: true, brandOrganic: false } });
+		expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+	});
+
+for (const [width, theme] of [
+	[390, "light"],
+	[1440, "dark"],
+] as const)
+	test(`Instagram posts on its own or after a review at ${width}px in ${theme}`, async ({ page, request, tourWorld }, info) => {
+		test.setTimeout(90000);
+		await page.setViewportSize({ width, height: 900 });
+		await page.emulateMedia({ reducedMotion: "reduce" });
+		await page.addInitScript((value) => localStorage.setItem("theme", value), theme);
+		const { creatorId } = await seedCreatorLibrary({ page, request, tourWorld });
+		const pool = tourWorld.fixture.pool;
+		const [automationId, connectionId] = [randomUUID(), randomUUID()];
+		await pool.query("INSERT INTO autopost_automations(id,creator_id,enabled,settings) VALUES($1,$2,true,'{}')", [automationId, creatorId]);
+		await page.goto(`${tourWorld.origin}/dashboard/automations/instagram`);
+		await Promise.all([page.waitForEvent("load"), page.getByRole("button", { name: "Reject optional", exact: true }).click()]);
+		await expect(page.getByRole("button", { name: "Connect Instagram" })).toBeVisible();
+		await page.screenshot({ path: info.outputPath("instagram-connect.png"), fullPage: true, animations: "disabled" });
+		await pool.query("INSERT INTO autopost_connections(id,owner_id,provider,external_id,name) VALUES($1,$2,'instagram','17841400000000001','@fixture')", [connectionId, creatorId]);
+		await page.reload();
+		await page.getByRole("button", { name: "Post here" }).click();
+		await expect.poll(async () => (await pool.query("SELECT connection_id FROM autopost_destinations WHERE automation_id=$1 AND provider='instagram'", [automationId])).rows[0]?.connection_id).toBe(connectionId);
+		await expect(page.getByRole("button", { name: "Stop posting here" })).toBeVisible();
+		await page.screenshot({ path: info.outputPath("instagram.png"), fullPage: true, animations: "disabled" });
 		expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
 	});

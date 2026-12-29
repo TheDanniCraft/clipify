@@ -20,7 +20,7 @@ declare global {
 const videos = () => (globalThis.__autopostHostedVideos ??= new Map());
 const file = (directory: string) => join(directory, "video.mp4");
 
-/** TikTok only downloads from a verified domain, and that is the production one. Everywhere else the video is uploaded. */
+/** TikTok only downloads from a verified domain, and that is the production one. Everywhere else it gets an upload. Instagram always downloads. */
 export const hostsAutopostVideos = () => isProductionEnvironment();
 
 async function remove(token: string) {
