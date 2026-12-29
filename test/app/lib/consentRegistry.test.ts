@@ -1,6 +1,6 @@
 /** @jest-environment node */
 
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { consentCategoryDetails, consentServices, findConsentServicesForOrigin, matchesStorageDeclaration, necessaryConsentServices, validateConsentServiceDeclaration } from "@lib/consent/registry";
 import { privacyPolicySections } from "@lib/legal/documents";
 

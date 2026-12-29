@@ -209,4 +209,14 @@ const customJestConfig = {
 	},
 };
 
-module.exports = createJestConfig(customJestConfig);
+// These test dependencies only ship ES modules, so Jest has to transpile them. next/jest always
+// ignores node_modules itself, which is why its resolved patterns are narrowed afterwards.
+const esmTestPackages = ["fast-check", "pure-rand"];
+
+module.exports = async () => {
+	const config = await createJestConfig(customJestConfig)();
+	return {
+		...config,
+		transformIgnorePatterns: config.transformIgnorePatterns.map((pattern) => (pattern.startsWith("/node_modules/") ? `/node_modules/(?!(?:${esmTestPackages.join("|")})/)${pattern.slice("/node_modules/".length)}` : pattern)),
+	};
+};

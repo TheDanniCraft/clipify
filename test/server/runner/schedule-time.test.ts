@@ -1,5 +1,5 @@
 /** @jest-environment node */
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { scheduleOccurrenceKey } from "@/server/runner/schedule-time";
 
 test("TDD-US3-DEC004 U234: occurrence identity depends on event and immutable anchor across arbitrary revisions", () => {
