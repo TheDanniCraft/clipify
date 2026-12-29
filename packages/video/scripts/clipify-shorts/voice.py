@@ -14,7 +14,6 @@ import soundfile as sf
 ROOT = Path(__file__).resolve().parents[2]
 PUBLIC = ROOT / "public/clipify-shorts"
 MODELS = ROOT / "out/clipify-shorts/models"
-SPEED = 1.12
 CLIPIFY = "klˈɪpᵻfˌaɪ"  # the model mispronounces the product name without this
 
 command, video = sys.argv[1:3]
@@ -30,11 +29,14 @@ def speak():
 
     model = Kokoro(str(MODELS / "kokoro-v1.0.onnx"), str(MODELS / "voices-v1.0.bin"))
     wavs.mkdir(parents=True, exist_ok=True)
+    # "af_heart+am_puck" blends voices in equal parts
+    parts = (sample or script["voice"]).split("+")
+    voice = np.mean([model.get_voice_style(part) for part in parts], axis=0) if len(parts) > 1 else parts[0]
     for name, _caption, spoken in lines:
         phonemes = model.tokenizer.phonemize(spoken, "en-us")
         if "clipify" in spoken.lower():
             phonemes = re.sub(r"kl\S*?f\S*", CLIPIFY, phonemes)
-        audio, rate = model.create(phonemes, voice=sample or script["voice"], speed=SPEED, lang="en-us", is_phonemes=True)
+        audio, rate = model.create(phonemes, voice=voice, speed=script.get("speed", 1.12), lang="en-us", is_phonemes=True)
         loud = np.flatnonzero(np.abs(audio) > 0.012)
         audio = audio[max(0, loud[0] - 600) : loud[-1] + 1501]
         sf.write(wavs / f"{name}.wav", audio, rate)

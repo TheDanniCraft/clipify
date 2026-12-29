@@ -22,7 +22,7 @@ const CAPS: [Id, number, string, string][] = [
 	["hook", 8, "this year", ""],
 	["open", 0, "so I opened", ""],
 	["open", 3, "my Clipify recap", "Clipify"],
-	["open", 8, "to find out who", "who"],
+	["open", 6, "to find out who", "who"],
 	["guess", 0, "I was so sure", "sure"],
 	["guess", 4, "it was mossyfox", "mossyfox"],
 	["nope", 0, "nope.", "nope."],
@@ -33,7 +33,7 @@ const CAPS: [Id, number, string, string][] = [
 	["cta", 0, "go find out", ""],
 	["cta", 3, "who clipped you", "you"],
 	["cta", 6, "the most", "most"],
-	["cta", 8, "it's free", "free"],
+	["free", 0, "it's free", "free"],
 ];
 const Captions: React.FC = () => {
 	const f = useCurrentFrame();
@@ -89,7 +89,7 @@ const Panel: React.FC = () => {
 	const f = useCurrentFrame();
 	const n = Math.round(tw(f, 0, at("hook", 6) + 4, 1, 64));
 	const tapOpen = at("open", 3);
-	const count = tw(f, tapOpen + 6, at("open", 11), 0, 1, inout);
+	const count = tw(f, tapOpen + 6, at("open", 9), 0, 1, inout);
 	const pick = at("guess", 6);
 	const flip = tw(f, CUT.reveal - 2, CUT.reveal + 13, 180, 0, inout);
 	const cell = 32;
@@ -191,7 +191,7 @@ const Panel: React.FC = () => {
 				<div style={{ ...abs(65, 252, 875), display: "flex", justifyContent: "center", ...pop(f, at("cta", 3) - 4) }}>
 					<div style={{ background: "#fff", color: C.accent, borderRadius: 999, padding: "34px 56px", fontSize: 100, fontWeight: 850, letterSpacing: "-0.045em", lineHeight: 1, boxShadow: "0 26px 70px rgba(20,0,70,.5)", transform: `scale(${1 + 0.02 * Math.sin(f / 5)})` }}>clipify.us/recap</div>
 				</div>
-				<div style={{ ...abs(65, 474, 875), textAlign: "center", fontSize: 56, fontWeight: 750, ...pop(f, at("cta", 8) - 3) }}>Free. Just log in with Twitch.</div>
+				<div style={{ ...abs(65, 474, 875), textAlign: "center", fontSize: 56, fontWeight: 750, ...pop(f, at("free", 0) - 3) }}>Free. Just log in with Twitch.</div>
 			</Scene>
 		</div>
 	);
@@ -239,7 +239,7 @@ const SFX: [number, keyof typeof F, number, number?][] = [
 	[CUT.hi + 8, "click", 0.9],
 	[CUT.hi + 14, "impact", 0.6],
 	[CUT.cta - 3, "whoosh", 0.32],
-	[at("cta", 8) - 2, "sparkle", 0.35],
+	[at("free", 0) - 2, "sparkle", 0.35],
 ];
 const talk = (f: number) => Math.max(...IDS.map((k) => interpolate(f, [s(VO[k]) - 6, s(VO[k]), s(VO[k] + DUR[k]), s(VO[k] + DUR[k]) + 10], [0, 1, 1, 0], { extrapolateLeft: "clamp", extrapolateRight: "clamp" })));
 /** The music drops out for "nope" and for the first chat message. */

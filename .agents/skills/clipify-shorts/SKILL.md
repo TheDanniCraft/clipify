@@ -52,7 +52,8 @@ Start from `clipped-story/` for these channels. The polished product tour (`clip
 
 - English narration and text.
 - Vary voice and music, keep the look. The feed should feel like a real social team made it, not like one template on repeat. Never use the voice or the track of the previous video again. The colours, type, captions and fake clips are what stay recognisable.
-- Voices: `af_heart`, `am_fenrir` and `am_puck`; `am_michael` is acceptable. Do not use `af_bella`. Set `voice` in `script.json`; listen first with `bun run shorts:voice <video> --try am_puck`.
+- Voices: `af_heart`, `am_fenrir` and `am_puck`; `am_michael` is acceptable. Do not use `af_bella`. Set `voice` in `script.json`; listen first with `bun run shorts:voice <video> --try am_puck`. Join two names with `+` to blend them (`af_heart+am_puck`), which gives a new voice; `speed` is optional (default 1.12).
+- Give every sentence its own line in `script.json` and leave 0.35 to 0.55 seconds between them in `timeline.ts`. Never squeeze or stretch finished recordings, it makes voices sound hoarse.
 - Music: pick a track whose mood fits the topic and change the genre between videos. Add it to `assets.json`, check that it has no vocals, and match its level with `gain`.
 - Also vary the hook type, for example a question, a claim or a direct tip.
 - Product tours: dark background, Clipify purple, large Inter headlines, word-by-word captions with one lilac keyword. Stories: bright purple and pink, yellow keyword.

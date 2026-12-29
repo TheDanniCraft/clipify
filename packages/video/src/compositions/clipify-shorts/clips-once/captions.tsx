@@ -21,7 +21,7 @@ export const PAGES: Page[] = TXT.flatMap(([id, txt, len]) => {
 		const ws = pg
 			.trim()
 			.split(/\s+/)
-			.map((w) => ({ t: w.replace("*", ""), k: w.startsWith("*"), f: at(id, n++) }));
+			.map((w) => ({ t: w.replaceAll("*", ""), k: w.startsWith("*"), f: at(id, n++) }));
 		return { from: ws[0].f, to: 0, hold: 0, words: ws };
 	});
 	ps.forEach((p, i) => {
