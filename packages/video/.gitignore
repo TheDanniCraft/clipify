@@ -20,3 +20,6 @@
 /graphify-out/manifest.json
 /graphify-out/cost.json
 /graphify-out/[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]/
+
+# Clipify shorts: `bun run shorts:setup` rebuilds font, music, sounds, voice model and narration.
+/public/clipify-shorts/

@@ -37,6 +37,17 @@ on both axes (requires Python's standard library plus FFmpeg/FFprobe only).
 Use `--images-dir` and `--report` to check native frames extracted from MP4s too.
 The final three-format handoff and thumbnails are in `out/clipify-final-end-screen/`.
 
+## Clipify shorts
+
+Narrated social videos in one shared style. `bun run shorts:setup` rebuilds everything that is not committed (font, music, sound effects, voice model, narration); it needs Python 3.10 or newer and FFmpeg.
+
+| Video                | Compositions                      | Render                            |
+| -------------------- | --------------------------------- | --------------------------------- |
+| Clips once, 43.8 s   | `ClipsOnce-9x16`, `-4x5`, `-16x9` | `bun run shorts:render ClipsOnce` |
+| Clipped 2026, 33.2 s | `Clipped-9x16`, `-4x5`, `-16x9`   | `bun run shorts:render Clipped`   |
+
+The full workflow, house style, safe zones and posting rules are in the [`clipify-shorts` skill](../../.agents/skills/clipify-shorts/SKILL.md). Asset sources, checksums and licences are in [`assets.json`](./scripts/clipify-shorts/assets.json).
+
 ## Clipify Flow
 
 `ClipifyFlow` is the current connected 30.8-second trailer. It uses actual moving
