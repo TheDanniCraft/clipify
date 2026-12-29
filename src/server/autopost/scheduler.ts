@@ -2,6 +2,7 @@ import "server-only";
 import { sql } from "drizzle-orm";
 import { db } from "@/db/client";
 import { autopostProviderConfiguration } from "@/auth/autopost-providers";
+import { previewName } from "./discord-preview";
 import { captureUnexpectedError } from "@lib/sentryServer";
 import { renderWorkerCapacity } from "@/server/render-worker/broker";
 import { processAutopostPosts, processAutopostRuns } from "./runs";
@@ -73,7 +74,8 @@ export function startAutopostScheduler() {
 	};
 	globalThis.__autopostSchedulerStarted = true;
 	// Production and the test environments each have their own Discord app, so every server serves the commands of its own bot.
-	void import("./discord").then(({ syncDiscordCommands }) => syncDiscordCommands()).catch((error) => captureUnexpectedError(error, "autopost-scheduler", "sync-discord-commands"));
+	const syncCommands = () => void import("./discord").then(({ syncDiscordCommands }) => syncDiscordCommands()).catch((error) => captureUnexpectedError(error, "autopost-scheduler", "sync-discord-commands"));
+	syncCommands();
 	const tick = () => {
 		void run();
 		void runFollows();
@@ -81,6 +83,10 @@ export function startAutopostScheduler() {
 		void import("./discord-gateway").then(({ connectDiscordBot }) => connectDiscordBot()).catch((error) => captureUnexpectedError(error, "autopost-scheduler", "connect-discord-bot"));
 	};
 	tick();
-	globalThis.__autopostSchedulerTimer = setInterval(tick, 30_000);
+	globalThis.__autopostSchedulerTimer = setInterval(() => {
+		tick();
+		// A preview stays quiet until it knows which one was chosen.
+		if (previewName() && !globalThis.__discordPreview) syncCommands();
+	}, 30_000);
 	globalThis.__autopostSchedulerTimer.unref?.();
 }

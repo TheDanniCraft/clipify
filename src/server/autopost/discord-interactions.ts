@@ -43,6 +43,8 @@ const NAME = /^[a-zA-Z0-9_]{3,25}$/;
 const CLIPS_SHOWN = 5;
 const noClips = (name: string) => `${bold(name)} has no public clips on Clipify.`;
 
+export { reply as discordReply };
+
 const stringOption = (interaction: Interaction, name: string) => {
 	const value = interaction.data?.options?.find((option) => option.name === name)?.value;
 	return typeof value === "string" ? value : null;

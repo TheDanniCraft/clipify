@@ -2,7 +2,9 @@ import "server-only";
 import { Client, DiscordAPIError, DiscordjsError, DiscordjsErrorCodes, ActivityType, Events, GatewayDispatchEvents, InteractionResponseType, InteractionType, RESTJSONErrorCodes, Routes, type GatewayDispatchPayload } from "discord.js";
 import { captureUnexpectedError } from "@lib/sentryServer";
 import { autopostProviderConfiguration } from "@/auth/autopost-providers";
-import { answerDiscordInteraction } from "./discord-interactions";
+import { syncDiscordCommands } from "./discord";
+import { answerDiscordInteraction, discordReply } from "./discord-interactions";
+import { previewName, requestedPreview } from "./discord-preview";
 
 declare global {
 	var __discordBot: Client | undefined;
@@ -10,8 +12,25 @@ declare global {
 
 const SLOW_BUTTON_MS = 2000;
 
-/** During a deployment, or with several previews, more than one server is connected; the first answer wins and Discord turns the other down. */
+/** During a deployment more than one server is connected; the first answer wins and Discord turns the other down. */
 const alreadyAnswered = (error: unknown) => error instanceof DiscordAPIError && (error.code === RESTJSONErrorCodes.InteractionHasAlreadyBeenAcknowledged || error.code === RESTJSONErrorCodes.UnknownInteraction);
+
+/** The chosen preview gets this long to answer /preview before the others say that it is not running. */
+const PREVIEW_WAIT_MS = 2000;
+
+/** Every preview hears /preview. The chosen one takes over the test bot, the others check afterwards whether that happened. */
+async function answerPreviewChoice(own: string, requested: string, respond: (body: unknown) => Promise<unknown>) {
+	if (requested === own) {
+		await syncDiscordCommands({ claim: true });
+		return respond(discordReply(`Preview ${own} answers now.`));
+	}
+	await new Promise((resolve) => setTimeout(resolve, PREVIEW_WAIT_MS));
+	try {
+		await respond(discordReply("This preview is not running. Nothing changed."));
+	} finally {
+		await syncDiscordCommands();
+	}
+}
 
 /** Keeps the bot online and answers its commands. Does nothing while it is connected or without a bot token. */
 export async function connectDiscordBot() {
@@ -30,6 +49,12 @@ export async function connectDiscordBot() {
 		void (async () => {
 			const { id, token: reply } = packet.d;
 			const respond = (body: unknown) => client.rest.post(Routes.interactionCallback(id, reply), { body, auth: false });
+			const own = previewName();
+			if (own) {
+				const requested = requestedPreview(packet.d);
+				if (requested !== null) return void (await answerPreviewChoice(own, requested, respond));
+				if (globalThis.__discordPreview !== own) return;
+			}
 			const answer = answerDiscordInteraction(packet.d);
 			const first = packet.d.type === InteractionType.MessageComponent ? await Promise.race([answer, new Promise<"slow">((resolve) => setTimeout(resolve, SLOW_BUTTON_MS, "slow"))]) : await answer;
 			if (first !== "slow") return void (first && (await respond(first)));
