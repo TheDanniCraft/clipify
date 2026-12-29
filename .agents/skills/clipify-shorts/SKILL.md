@@ -30,9 +30,9 @@ This downloads the font, music, sound effects and voice model (about 360 MB, che
 ## Make a video
 
 1. **Check the facts.** Only show features that are live in the latest release. Verify them in the code of that release, including which plan they need. Say so when a feature needs Pro.
-2. **Write the script.** 15 to 45 seconds, one problem, one answer, hook in the first second. Copy the folder of the closest existing video and edit `script.json`: `[id, caption text, spoken text]`. Spell out what the voice should say, for example "Clipify dot U S".
+2. **Write the script.** 15 to 45 seconds, one problem, one answer, hook in the first second. Copy the folder of the closest existing video and edit `script.json`: the `voice`, and one `[id, caption text, spoken text]` per line. Spell out what the voice should say, for example "Clipify dot U S".
 3. **Record.** `bun run shorts:voice <video>` writes the WAV files and `words.json`. Check the printed transcript for misheard words.
-4. **Build.** Put narration starts, scene boundaries and the total in `timeline.ts`. Pin visuals and sounds to spoken words with `at(id, wordIndex)`, never to guessed timestamps. Register the video in `Compositions.tsx`.
+4. **Build.** Put narration starts and lengths, scene boundaries, music and the total in `timeline.ts`. Pin visuals and sounds to spoken words with `at(id, wordIndex)`, never to guessed timestamps. Register the video in `Compositions.tsx`.
 5. **Look at it.** `bun run shorts:stills <Video>-9x16:20,140,300 --safe` writes a contact sheet with the covered areas in red. Check all three formats and the frames around every scene change.
 6. **Render.** `bun run shorts:render <Video>` writes 9:16, 4:5 and 16:9, each with and without music, plus covers to `out/clipify-shorts/<Video>/`.
 7. **Check the files.** Watch a dense frame sheet, transcribe the final mix, confirm about -14 LUFS, and have a fresh reviewer look at the result.
@@ -40,7 +40,11 @@ This downloads the font, music, sound effects and voice model (about 360 MB, che
 
 ## House style
 
-- English narration and text. Voice `af_heart` at speed 1.12 for every video, so the channel stays recognisable. Liked alternatives are `am_fenrir` and `am_puck`; do not use `af_bella`. Try one with `bun run shorts:voice <video> --try am_fenrir`.
+- English narration and text.
+- Vary voice and music, keep the look. The feed should feel like a real social team made it, not like one template on repeat. Never use the voice or the track of the previous video again. The colours, type, captions and fake clips are what stay recognisable.
+- Voices: `af_heart`, `am_fenrir` and `am_puck`; `am_michael` is acceptable. Do not use `af_bella`. Set `voice` in `script.json`; listen first with `bun run shorts:voice <video> --try am_puck`.
+- Music: pick a track whose mood fits the topic and change the genre between videos. Add it to `assets.json`, check that it has no vocals, and match its level with `gain`.
+- Also vary the hook type, for example a question, a claim or a direct tip.
 - Dark background, Clipify purple, large Inter headlines, word-by-word captions with one lilac keyword.
 - Invented channels, names and numbers are welcome and may look good. Label a scene "Example stream" or "example channel" when it shows numbers. Never use real streamers, games or viewer names.
 - Say "your streaming software", not a product name, in narration.

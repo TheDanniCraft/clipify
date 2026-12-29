@@ -1,7 +1,9 @@
 import words from "./words.json";
 import { s } from "../shared/lib";
 export const VO = { hook: 0.2, intro: 2.6, year: 6.8, night: 11.2, vote: 15.3, win: 19.0, share: 23.5, cta: 26.7 } as const;
-export const DUR = { hook: 1.36, intro: 3.39, year: 2.07, night: 2.87, vote: 2.71, win: 2, share: 1.78, cta: 3.54 };
+export const DUR = { hook: 1.37, intro: 3.48, year: 2.12, night: 2.77, vote: 2.6, win: 1.98, share: 1.61, cta: 3.44 };
+/** Start in seconds and gain that brings the track to the level of House Vibez. */
+export const MUSIC = { file: "light-it-up-boy", from: 0, gain: 1.64 };
 export type Id = keyof typeof VO;
 /** Global frame at which the nth word of a line is spoken. */
 export const at = (id: Id, n: number) => s(VO[id] + (words as unknown as Record<string, [string, number, number, number][]>)[id][n][1]);

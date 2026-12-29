@@ -5,7 +5,7 @@ import { C, sp } from "../shared/lib";
 import { useFont } from "../shared/font";
 import { stage, useFmt } from "../shared/format";
 import { Logo } from "../shared/ui";
-import { at, DUR, Id, SHOTS, TOTAL, VO } from "./timeline";
+import { at, DUR, Id, MUSIC, SHOTS, TOTAL, VO } from "./timeline";
 import { Cta, Hook, Intro, Night, Share, Vote, Win, Year } from "./scenes";
 import { Face, FoilCard } from "./parts";
 const S = { hook: Hook, intro: Intro, year: Year, night: Night, vote: Vote, win: Win, share: Share, cta: Cta };
@@ -117,7 +117,7 @@ export const Clipped: React.FC<{ bgm: boolean }> = ({ bgm }) => {
 					<Audio src={staticFile(`clipify-shorts/sfx/${F[n]}.mp3`)} volume={v} />
 				</Sequence>
 			))}
-			{bgm ? <Audio src={staticFile("clipify-shorts/music/house-vibez.mp3")} startFrom={s(32)} volume={(f) => (0.24 - 0.13 * talk(f)) * interpolate(f, [0, 3, TOTAL - 40, TOTAL], [0, 1, 1, 0], { extrapolateRight: "clamp" })} /> : null}
+			{bgm ? <Audio src={staticFile(`clipify-shorts/music/${MUSIC.file}.mp3`)} startFrom={s(MUSIC.from)} volume={(f) => MUSIC.gain * (0.24 - 0.13 * talk(f)) * interpolate(f, [0, 3, TOTAL - 40, TOTAL], [0, 1, 1, 0], { extrapolateRight: "clamp" })} /> : null}
 		</AbsoluteFill>
 	);
 };

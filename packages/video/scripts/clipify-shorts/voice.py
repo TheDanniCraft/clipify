@@ -14,12 +14,13 @@ import soundfile as sf
 ROOT = Path(__file__).resolve().parents[2]
 PUBLIC = ROOT / "public/clipify-shorts"
 MODELS = ROOT / "out/clipify-shorts/models"
-VOICE, SPEED = "af_heart", 1.12
+SPEED = 1.12
 CLIPIFY = "klˈɪpᵻfˌaɪ"  # the model mispronounces the product name without this
 
 command, video = sys.argv[1:3]
 source = ROOT / "src/compositions/clipify-shorts" / video
-lines = json.loads((source / "script.json").read_text("utf-8"))
+script = json.loads((source / "script.json").read_text("utf-8"))
+lines = script["lines"]
 sample = sys.argv[3] if len(sys.argv) > 3 else None
 wavs = ROOT / "out/clipify-shorts/voices" / sample / video if sample else PUBLIC / "voice" / video
 
@@ -33,7 +34,7 @@ def speak():
         phonemes = model.tokenizer.phonemize(spoken, "en-us")
         if "clipify" in spoken.lower():
             phonemes = re.sub(r"kl\S*?f\S*", CLIPIFY, phonemes)
-        audio, rate = model.create(phonemes, voice=sample or VOICE, speed=SPEED, lang="en-us", is_phonemes=True)
+        audio, rate = model.create(phonemes, voice=sample or script["voice"], speed=SPEED, lang="en-us", is_phonemes=True)
         loud = np.flatnonzero(np.abs(audio) > 0.012)
         audio = audio[max(0, loud[0] - 600) : loud[-1] + 1501]
         sf.write(wavs / f"{name}.wav", audio, rate)
