@@ -25,6 +25,23 @@ it("renders playable full and stacked portrait MP4s with audio and literal hosti
 		await rm(dir, { recursive: true, force: true });
 	}
 }, 30000);
+it("starts FFmpeg without the server's own variables, which can be too large for Linux to pass on", async () => {
+	const cp = (await import("node:child_process")).default;
+	const { EventEmitter } = await import("node:events");
+	const spy = jest.spyOn(cp, "spawn").mockImplementation(() => {
+		const child = new EventEmitter();
+		queueMicrotask(() => child.emit("error", new Error("not started")));
+		return child as never;
+	});
+	process.env.__NEXT_PRIVATE_STANDALONE_CONFIG = "x".repeat(150_000);
+	try {
+		await expect(renderClipLayout(new Uint8Array([1]), defaultClipLayout, { title: "T" }, AbortSignal.timeout(1000))).rejects.toThrow("render_failed");
+		expect(spy.mock.calls[0][2].env).toEqual({ NODE_ENV: process.env.NODE_ENV, PATH: process.env.PATH });
+	} finally {
+		delete process.env.__NEXT_PRIVATE_STANDALONE_CONFIG;
+		spy.mockRestore();
+	}
+});
 it("rejects invalid media and a cancelled render", async () => {
 	await expect(renderClipLayout(new Uint8Array([1, 2, 3]), defaultClipLayout, { title: "bad" }, AbortSignal.timeout(5000))).rejects.toThrow();
 	const controller = new AbortController();
