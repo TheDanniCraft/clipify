@@ -16,7 +16,7 @@ export async function providerFetch(url: string | URL, init: RequestInit & { sig
 }
 
 /** Post IDs can be larger than JavaScript's safe integers; those keep their exact digits as text. */
-function keepLargeIds(_key: string, value: unknown, context?: { source?: string }) {
+export function keepLargeIds(_key: string, value: unknown, context?: { source?: string }) {
 	return typeof value === "number" && Number.isInteger(value) && !Number.isSafeInteger(value) && context?.source ? context.source : value;
 }
 

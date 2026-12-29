@@ -4,7 +4,9 @@ import { PERMISSIONS, type Permission } from "@/auth/permissions";
 import { Suspense, type ReactNode } from "react";
 import { connection } from "next/server";
 import { getDashboardNavbarUser } from "@/auth/navigation-user";
+import { getVerifiedSessionPrincipal } from "@/auth/session-principal";
 import { availableAutopostProviders } from "@/auth/autopost-providers";
+import { autopostProvidersFor } from "@/auth/autopost-access";
 import { autopostProviders } from "@lib/autopost";
 import { validateAuth } from "@actions/auth";
 import { UserTourProvider } from "@components/user-tour/provider";
@@ -24,13 +26,15 @@ export default async function DashboardLayout({ children }: { children: ReactNod
 	const creator = await validateAuth();
 	const user = creator || (await getDashboardNavbarUser());
 	const grant = creator ? await authorizeCreatorOperation({ creatorId: creator.id, resourceOwnerId: creator.id, permission: "creator:read" }) : null;
+	const principal = creator ? await getVerifiedSessionPrincipal() : null;
+	const available = principal ? await autopostProvidersFor(principal.authUserId) : availableAutopostProviders();
 	const needed: Permission[] = ["creator:read", "overlay:read", "overlay:create", "overlay:update", "playlist:read", "gallery:read", "runner:read", "account:read", "member:read", "billing:read", "subscription:manage"];
 	const permissions: Permission[] = grant?.allowed && grant.accessPath === "owner" ? [...PERMISSIONS] : creator ? (await Promise.all(needed.map(async (permission) => ({ permission, result: await authorizeCreatorOperation({ creatorId: creator.id, resourceOwnerId: creator.id, permission }) })))).filter((item) => item.result.allowed).map((item) => item.permission) : [];
 	const billingOwner = creator && grant?.allowed && grant.accessPath === "owner" && !creator.adminView?.active ? creator : undefined;
 	const [items, guide, overdue, migrationNotice] = await Promise.all([creator ? getPendingDashboardContent(creator) : Promise.resolve([]), creator ? getUserTourProgress(creator.id) : Promise.resolve(null), billingOwner ? findOverdueProSubscription(billingOwner.id) : Promise.resolve(undefined), billingOwner ? getMigrationNotice(billingOwner.id).catch(() => null) : Promise.resolve(null)]);
 	const migrationBanner = migrationNotice ? <MigrationBanner notice={migrationNotice} /> : null;
 	const content = user ? (
-		<DashboardShell key={user.id} creatorId={user.id} permissions={permissions} isAdmin={user.role === "admin" && !user.adminView?.active} automationProviders={autopostProviders.filter((provider) => availableAutopostProviders()[provider])} showClipped={Boolean(user.adminView?.active) || Boolean(grant?.allowed && grant.accessPath === "owner")}>
+		<DashboardShell key={user.id} creatorId={user.id} permissions={permissions} isAdmin={user.role === "admin" && !user.adminView?.active} automationProviders={autopostProviders.filter((provider) => available[provider])} showClipped={Boolean(user.adminView?.active) || Boolean(grant?.allowed && grant.accessPath === "owner")}>
 			<DashboardNoticeProvider notice={migrationBanner}>{children}</DashboardNoticeProvider>
 		</DashboardShell>
 	) : (

@@ -102,7 +102,7 @@ const oauthProxySecret = process.env.OAUTH_PROXY_SECRET?.trim() || undefined;
 export const auth = betterAuth({
 	appName: "Clipify",
 	baseURL,
-	trustedOrigins: [baseURL, productionURL, "https://www.clipify.us", "https://es.clipify.us", "http://localhost:3000", "https://*.clipify.cloud.thedannicraft.de"],
+	trustedOrigins: [baseURL, productionURL, "https://www.clipify.us", "http://localhost:3000", "https://*.clipify.cloud.thedannicraft.de"],
 	secret: requiredAuthSetting("BETTER_AUTH_SECRET", "JWT_SECRET"),
 	database: withResourceSeedErrorCompatibility(
 		drizzleAdapter(db, {
@@ -133,7 +133,7 @@ export const auth = betterAuth({
 			const providerId = source.oauth?.providerId;
 			if (isAutopostAccountProvider(providerId)) {
 				const state = await getOAuthState();
-				const admitted = admitAutopostAccount(providerId, source, state);
+				const admitted = await admitAutopostAccount(providerId, source, state);
 				if ("error" in admitted) return admitted;
 				// This request-local state is already consumed and is never sent back to the provider.
 				if (state) state.serverContext = { ...state.serverContext, autopostAccount: admitted.account };

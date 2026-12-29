@@ -5,9 +5,10 @@ import { and, desc, eq, gt, lt, or } from "drizzle-orm";
 import { db, type DatabaseClient } from "@/db/client";
 import { account as authAccount, session as authSession, verification as authVerification } from "@/db/auth-schema";
 import { autopostConnectionStatesTable as states, autopostConnectionsTable as connections } from "@/db/schema";
-import { autopostAccountProviders, availableAutopostProviders, isAutopostAccountProvider, type AutopostAccount, type AutopostAccountProvider } from "@/auth/autopost-providers";
+import { autopostAccountProviders, isAutopostAccountProvider, type AutopostAccount, type AutopostAccountProvider } from "@/auth/autopost-providers";
 import type { TrustedCreatorPrincipal } from "@/auth/authorize-operation";
 import { authorizeLockedMutation } from "@/server/resources/mutation";
+import { autopostProvidersFor } from "@/auth/autopost-access";
 import { resolveBaseUrl } from "@lib/baseUrl";
 
 export const connectableProviderSchema = z.enum(autopostAccountProviders);
@@ -39,7 +40,7 @@ export async function beginAutopostConnection(principal: TrustedCreatorPrincipal
 	if (!parsed.success) return { success: false as const, code: "INVALID_INPUT" as const, error: "Choose an account to connect." };
 	if (principal.kind !== "session" || !principal.sessionId) return { success: false as const, code: "ACCESS_DENIED" as const, error: "Sign in to Clipify to connect an account." };
 	const { ownerId, provider } = parsed.data;
-	if (!availableAutopostProviders()[provider]) return { success: false as const, code: "PROVIDER_UNAVAILABLE" as const, error: "This connection is not available yet." };
+	if (!(await autopostProvidersFor(principal.authUserId, client))[provider]) return { success: false as const, code: "PROVIDER_UNAVAILABLE" as const, error: "This connection is not available yet." };
 	const intent = randomBytes(32).toString("base64url");
 	const sessionId = principal.sessionId;
 	await client.transaction(async (tx) => {

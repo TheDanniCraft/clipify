@@ -95,6 +95,13 @@ export default function PrivacyRequestsPage() {
 					</ul>
 				</section>
 
+				<section aria-labelledby='instagram' className='border-b border-default pb-9'>
+					<h2 id='instagram' className='text-2xl font-semibold tracking-tight'>
+						Deleting Instagram data
+					</h2>
+					<p className='mt-3 max-w-3xl leading-7 text-foreground/75'>When you remove Clipify in your Instagram settings or ask Instagram to delete your data, Clipify deletes the connection, its access token, and the list of its posts right away. If Instagram gave you a confirmation code, the deletion is complete. Reels that are already published stay on Instagram until you delete them there.</p>
+				</section>
+
 				<section aria-labelledby='complaint-routes'>
 					<h2 id='complaint-routes' className='text-2xl font-semibold tracking-tight'>
 						Questions and complaints

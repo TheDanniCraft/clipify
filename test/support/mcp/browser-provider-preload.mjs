@@ -33,6 +33,8 @@ globalThis.fetch = async (input, init) => {
 			]);
 		return Response.json({ message: "Unknown Guild", code: 10004 }, { status: 404 });
 	}
+	// The review of a TikTok post shows what TikTok allows for the connected account.
+	if (url.href === "https://open.tiktokapis.com/v2/post/publish/creator_info/query/") return Response.json({ data: { creator_nickname: "Fixture Tok", privacy_level_options: ["PUBLIC_TO_EVERYONE", "MUTUAL_FOLLOW_FRIENDS", "SELF_ONLY"], comment_disabled: false, duet_disabled: true, stitch_disabled: false, max_video_post_duration_sec: 600 }, error: { code: "ok" } });
 	const ids = url.searchParams.getAll("id");
 	if (url.origin !== "https://api.twitch.tv" || url.pathname !== "/helix/clips" || ids.length !== 1 || !/^SdkBrowser_[a-f0-9-]{36}$/.test(ids[0])) return nativeFetch(input, init);
 	const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined));

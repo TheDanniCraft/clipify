@@ -25,16 +25,16 @@ export function autopostProviderConfiguration(provider: AutopostAccountProvider,
 	return { clientId, clientSecret, botToken };
 }
 
-/** Built and tested on previews, but production waits for TikTok's review. */
-const awaitingApproval: readonly AutopostProvider[] = ["tiktok"];
+/** Built and tested on previews. In production only admins can use these until the platform has approved Clipify. */
+const awaitingApproval: readonly AutopostProvider[] = ["tiktok", "instagram"];
 
 /**
  * Destinations creators can use here. YouTube uses the Runner's Google connection. Production keeps the
- * TikTok credentials to answer preview callbacks, so credentials alone do not open a destination.
+ * TikTok and Instagram credentials to answer preview callbacks, so credentials alone do not open a destination.
  */
-export function availableAutopostProviders(environment: Readonly<Record<string, string | undefined>> = process.env): Record<AutopostProvider, boolean> {
+export function availableAutopostProviders(environment: Readonly<Record<string, string | undefined>> = process.env, { admin = false } = {}): Record<AutopostProvider, boolean> {
 	const production = isProductionEnvironment(environment);
-	const open = (provider: AutopostProvider) => !production || !awaitingApproval.includes(provider);
+	const open = (provider: AutopostProvider) => !production || admin || !awaitingApproval.includes(provider);
 	const configured = (provider: AutopostAccountProvider) => open(provider) && Boolean(autopostProviderConfiguration(provider, environment));
 	return { discord: configured("discord"), youtube: open("youtube") && Boolean(environment.YOUTUBE_CLIENT_ID && environment.YOUTUBE_CLIENT_SECRET), tiktok: configured("tiktok"), instagram: configured("instagram") };
 }
@@ -125,10 +125,11 @@ export function autopostGenericProviders(environment: Readonly<Record<string, st
 }
 
 /** Accepts a posting account only as the answer to a connection started on the Automations page. */
-export function admitAutopostAccount(provider: AutopostAccountProvider, source: { action?: string; oauth?: { profile?: Record<string, unknown> } }, state: { link?: unknown; autopostConnectionIntent?: unknown } | null): { error: string; errorDescription: string } | { account: AutopostAccount } {
+export async function admitAutopostAccount(provider: AutopostAccountProvider, source: { action?: string; oauth?: { profile?: Record<string, unknown> } }, state: { link?: { userId: string }; autopostConnectionIntent?: unknown } | null): Promise<{ error: string; errorDescription: string } | { account: AutopostAccount }> {
 	if (source.action !== "link-account" || !state?.link || typeof state.autopostConnectionIntent !== "string") return { error: "autopost_link_only", errorDescription: "This account can only be connected on the Automations page." };
 	// Runs only where the account is saved, so production still answers for previews.
-	if (!availableAutopostProviders()[provider]) return { error: "autopost_unavailable", errorDescription: "This connection is not available yet." };
+	const { autopostProvidersFor } = await import("./autopost-access");
+	if (!(await autopostProvidersFor(state.link.userId))[provider]) return { error: "autopost_unavailable", errorDescription: "This connection is not available yet." };
 	const profile = source.oauth?.profile?.autopost as AutopostProfile | undefined;
 	if (!profile || !("account" in profile)) return { error: profile?.error ?? "unable_to_get_user_info", errorDescription: "The account could not be connected." };
 	return { account: profile.account };

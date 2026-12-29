@@ -33,14 +33,7 @@ for (const width of [390, 1440])
 			await expect(page.getByText("Post your best clips after every stream")).toBeVisible();
 			await expect(page.getByRole("heading", { name: "Where to post" })).toBeVisible();
 			await expect(page.getByText("#clips on Test server")).toBeVisible();
-			// Destinations that do not work here yet are announced but cannot be opened.
-			for (const [name, id] of [
-				["TikTok", "tiktok"],
-				["Instagram Reels", "instagram"],
-			]) {
-				await expect(page.getByRole("listitem").filter({ hasText: name }).filter({ hasText: "Coming soon" })).toBeVisible();
-				await expect(page.locator(`a[href="/dashboard/automations/${id}"]`)).toHaveCount(0);
-			}
+			for (const id of ["tiktok", "instagram"]) await expect(page.locator(`a[href="/dashboard/automations/${id}"]`).filter({ visible: true }).first()).toBeVisible();
 			await expect(page.getByRole("tab", { name: "Needs review (1)" })).toHaveAttribute("aria-selected", "true");
 			const review = page.getByRole("grid", { name: "Needs review" });
 			await expect(review.getByRole("row", { name: /Unbelievable clutch/ })).toBeVisible();
@@ -156,3 +149,84 @@ for (const width of [390, 1440])
 			expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
 		});
 	}
+
+for (const [width, theme] of [
+	[390, "dark"],
+	[1440, "light"],
+] as const)
+	test(`TikTok review asks for the visibility at ${width}px in ${theme}`, async ({ page, request, tourWorld }, info) => {
+		test.setTimeout(90000);
+		await page.setViewportSize({ width, height: 900 });
+		await page.emulateMedia({ reducedMotion: "reduce" });
+		await page.addInitScript((value) => localStorage.setItem("theme", value), theme);
+		const { creatorId } = await seedCreatorLibrary({ page, request, tourWorld });
+		const pool = tourWorld.fixture.pool;
+		const [automationId, connectionId, destinationId, runId, accountId] = Array.from({ length: 5 }, () => randomUUID());
+		const person = (await pool.query("SELECT m.user_id FROM auth.member m JOIN creator_accounts a ON a.organization_id=m.organization_id WHERE a.creator_id=$1 LIMIT 1", [creatorId])).rows[0].user_id;
+		await pool.query("INSERT INTO auth.account(id,account_id,provider_id,user_id,access_token,access_token_expires_at,updated_at) VALUES($1,'open-id','tiktok',$2,'isolated-tiktok-token',now()+interval '1 day',now())", [accountId, person]);
+		await pool.query("INSERT INTO autopost_automations(id,creator_id,enabled,settings) VALUES($1,$2,true,'{}')", [automationId, creatorId]);
+		await pool.query("INSERT INTO autopost_connections(id,owner_id,provider,external_id,name,auth_account_id) VALUES($1,$2,'tiktok','open-id','Fixture Tok',$3)", [connectionId, creatorId, accountId]);
+		await pool.query("INSERT INTO autopost_destinations(id,automation_id,provider,mode,connection_id) VALUES($1,$2,'tiktok','approve',$3)", [destinationId, automationId, connectionId]);
+		await pool.query("INSERT INTO autopost_runs(id,automation_id,creator_id,stream_started_at,stream_ended_at,due_at,status,candidate_count) VALUES($1,$2,$3,now()-interval '4 hours',now()-interval '1 hour',now()-interval '25 minutes','done',1)", [runId, automationId, creatorId]);
+		await pool.query("INSERT INTO autopost_posts(run_id,destination_id,creator_id,clip_id,clip_title,clippers,rank,title,caption,status) VALUES($1,$2,$3,'waiting-clip','Unbelievable clutch','[]',1,'','Unbelievable clutch','awaiting_approval')", [runId, destinationId, creatorId]);
+
+		await page.goto(`${tourWorld.origin}/dashboard/automations`);
+		await Promise.all([page.waitForEvent("load"), page.getByRole("button", { name: "Reject optional", exact: true }).click()]);
+		await page.getByRole("button", { name: "Review and post" }).filter({ visible: true }).click();
+		const dialog = page.getByRole("dialog", { name: "Review before posting" });
+		await expect(dialog.getByText("Posting to Fixture Tok on TikTok")).toBeVisible();
+		// Nothing is chosen in advance, and the list opens from the keyboard.
+		const visibility = dialog.getByRole("button", { name: /Who can view this video/ });
+		await expect(visibility).toContainText("Choose who can view this video");
+		await expect(dialog.getByRole("button", { name: "Post", exact: true })).toBeDisabled();
+		await expect(dialog.getByRole("switch", { name: "Allow Duet" })).toBeDisabled();
+		await visibility.focus();
+		await page.keyboard.press("Enter");
+		await expect(page.getByRole("option")).toHaveText(["Everyone", "Friends", "Only me"]);
+		await page.screenshot({ path: info.outputPath("tiktok-visibility.png"), animations: "disabled" });
+		await page.getByRole("option", { name: "Only me" }).click();
+		await expect(visibility).toContainText("Only me");
+		await expect(visibility).toBeFocused();
+		// Branded content cannot be private, so that choice is taken back.
+		await dialog.getByRole("switch", { name: "Disclose video content" }).click({ force: true });
+		await dialog.getByRole("checkbox", { name: "Branded content" }).click({ force: true });
+		await expect(visibility).toContainText("Choose who can view this video");
+		await expect(dialog.getByText("Branded content visibility cannot be set to private.")).toBeVisible();
+		await visibility.click();
+		await expect(page.getByRole("option", { name: "Only me" })).toBeDisabled();
+		await page.getByRole("option", { name: "Friends" }).click();
+		await expect(page.getByRole("listbox")).toHaveCount(0);
+		await dialog.getByRole("checkbox", { name: /By posting, you agree/ }).click({ force: true });
+		await page.screenshot({ path: info.outputPath("tiktok-review.png"), animations: "disabled" });
+		await dialog.getByRole("button", { name: "Post", exact: true }).click();
+		await expect(dialog).toHaveCount(0);
+		const post = (await pool.query("SELECT status,options FROM autopost_posts WHERE clip_id='waiting-clip'")).rows[0];
+		expect(post).toMatchObject({ status: "queued", options: { privacyLevel: "MUTUAL_FOLLOW_FRIENDS", disableComment: true, disableDuet: true, disableStitch: true, brandContent: true, brandOrganic: false } });
+		expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+	});
+
+for (const [width, theme] of [
+	[390, "light"],
+	[1440, "dark"],
+] as const)
+	test(`Instagram posts on its own or after a review at ${width}px in ${theme}`, async ({ page, request, tourWorld }, info) => {
+		test.setTimeout(90000);
+		await page.setViewportSize({ width, height: 900 });
+		await page.emulateMedia({ reducedMotion: "reduce" });
+		await page.addInitScript((value) => localStorage.setItem("theme", value), theme);
+		const { creatorId } = await seedCreatorLibrary({ page, request, tourWorld });
+		const pool = tourWorld.fixture.pool;
+		const [automationId, connectionId] = [randomUUID(), randomUUID()];
+		await pool.query("INSERT INTO autopost_automations(id,creator_id,enabled,settings) VALUES($1,$2,true,'{}')", [automationId, creatorId]);
+		await page.goto(`${tourWorld.origin}/dashboard/automations/instagram`);
+		await Promise.all([page.waitForEvent("load"), page.getByRole("button", { name: "Reject optional", exact: true }).click()]);
+		await expect(page.getByRole("button", { name: "Connect Instagram" })).toBeVisible();
+		await page.screenshot({ path: info.outputPath("instagram-connect.png"), fullPage: true, animations: "disabled" });
+		await pool.query("INSERT INTO autopost_connections(id,owner_id,provider,external_id,name) VALUES($1,$2,'instagram','17841400000000001','@fixture')", [connectionId, creatorId]);
+		await page.reload();
+		await page.getByRole("button", { name: "Post here" }).click();
+		await expect.poll(async () => (await pool.query("SELECT connection_id FROM autopost_destinations WHERE automation_id=$1 AND provider='instagram'", [automationId])).rows[0]?.connection_id).toBe(connectionId);
+		await expect(page.getByRole("button", { name: "Stop posting here" })).toBeVisible();
+		await page.screenshot({ path: info.outputPath("instagram.png"), fullPage: true, animations: "disabled" });
+		expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+	});

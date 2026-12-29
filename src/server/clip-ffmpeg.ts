@@ -64,6 +64,11 @@ async function sourceFrameRate(bytes: Uint8Array): Promise<ExportFrameRate> {
 		input.dispose();
 	}
 }
+/** Next.js keeps its whole config in one variable of the server. Linux refuses to start a program with a variable over 128 KB, so FFmpeg gets only what it needs, which also keeps the app's secrets out of it. */
+function ffmpegEnvironment(): NodeJS.ProcessEnv {
+	const { NODE_ENV, PATH } = process.env;
+	return { NODE_ENV, ...(PATH && { PATH }) };
+}
 /** All media travels through bounded pipes; no source, output or widget files are created. */
 async function renderOnce(bytes: Uint8Array, clip: PreparedClip, signal: AbortSignal, encoding: ExportEncoding | undefined, frameRate: ExportFrameRate) {
 	const { composition } = clip;
@@ -138,7 +143,7 @@ async function renderOnce(bytes: Uint8Array, clip: PreparedClip, signal: AbortSi
 	const chunks: Buffer[] = [];
 	let length = 0;
 	await new Promise<void>((resolve, reject) => {
-		const child = spawn("ffmpeg", args, { stdio: ["pipe", "pipe", "pipe", ...images.map(() => "pipe" as const)], signal, killSignal: "SIGKILL", timeout: clip.timeoutMs ?? 90000 });
+		const child = spawn("ffmpeg", args, { stdio: ["pipe", "pipe", "pipe", ...images.map(() => "pipe" as const)], signal, killSignal: "SIGKILL", timeout: clip.timeoutMs ?? 90000, env: ffmpegEnvironment() });
 		let stderr = "",
 			oversized = false;
 		child.stderr?.on("data", (chunk: Buffer) => {
