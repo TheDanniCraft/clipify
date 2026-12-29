@@ -102,7 +102,7 @@ const oauthProxySecret = process.env.OAUTH_PROXY_SECRET?.trim() || undefined;
 export const auth = betterAuth({
 	appName: "Clipify",
 	baseURL,
-	trustedOrigins: [baseURL, productionURL, "https://www.clipify.us", "https://es.clipify.us", "http://localhost:3000", "https://*.clipify.cloud.thedannicraft.de"],
+	trustedOrigins: [baseURL, productionURL, "https://www.clipify.us", "http://localhost:3000", "https://*.clipify.cloud.thedannicraft.de"],
 	secret: requiredAuthSetting("BETTER_AUTH_SECRET", "JWT_SECRET"),
 	database: withResourceSeedErrorCompatibility(
 		drizzleAdapter(db, {
