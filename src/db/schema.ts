@@ -1455,3 +1455,29 @@ export const autopostPostsTable = pgTable(
 	},
 	(table) => [unique("autopost_posts_clip_destination").on(table.destinationId, table.clipId), index("autopost_posts_due_idx").on(table.status, table.scheduledAt), index("autopost_posts_run_idx").on(table.runId), index("autopost_posts_creator_idx").on(table.creatorId, table.createdAt), check("autopost_posts_status_valid", sql`${table.status} IN ('awaiting_approval','queued','claimed','processing','posted','failed','dismissed')`)],
 );
+
+/** A Discord server that follows a streamer. Any server with the bot can follow a public creator, without a Clipify account. */
+export const discordFollowsTable = pgTable(
+	"discord_follows",
+	{
+		id: uuid("id").defaultRandom().primaryKey(),
+		guildId: varchar("guild_id", { length: 32 }).notNull(),
+		channelId: varchar("channel_id", { length: 32 }).notNull(),
+		creatorId: varchar("creator_id")
+			.notNull()
+			.references(() => usersTable.id, { onDelete: "cascade" }),
+		postClips: boolean("post_clips").notNull().default(true),
+		postLive: boolean("post_live").notNull().default(false),
+		/** The last ended stream. Its clips are posted once clipsDueAt has passed. */
+		streamStartedAt: timestamp("stream_started_at", { withTimezone: true }),
+		streamEndedAt: timestamp("stream_ended_at", { withTimezone: true }),
+		clipsDueAt: timestamp("clips_due_at", { withTimezone: true }),
+		liveStartedAt: timestamp("live_started_at", { withTimezone: true }),
+		liveDueAt: timestamp("live_due_at", { withTimezone: true }),
+		/** Posts Discord refused in a row. */
+		refusals: integer("refusals").notNull().default(0),
+		createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+		updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+	},
+	(table) => [unique("discord_follows_guild_creator").on(table.guildId, table.creatorId), index("discord_follows_creator_idx").on(table.creatorId), index("discord_follows_clips_due_idx").on(table.clipsDueAt), index("discord_follows_live_due_idx").on(table.liveDueAt)],
+);

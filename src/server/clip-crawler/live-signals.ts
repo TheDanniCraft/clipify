@@ -105,6 +105,16 @@ export async function recordLiveObservation(observed: LiveObservation, now = Dat
 				captureUnexpectedError(error, "autopost", "enqueue-stream-runs");
 			}
 		}
+		if (next.ended.length || next.wentLive.length) {
+			await client.query("SAVEPOINT discord_follows");
+			try {
+				const { queueDiscordFollows } = await import("@/server/autopost/discord-follows");
+				await queueDiscordFollows({ ended: next.ended, started: next.wentLive.map((creatorId) => ({ creatorId, ...next.state.live[creatorId] })) }, now, drizzle(client, { schema }));
+			} catch (error) {
+				await client.query("ROLLBACK TO SAVEPOINT discord_follows");
+				captureUnexpectedError(error, "discord-bot", "queue-followed-streamers");
+			}
+		}
 		await client.query("COMMIT");
 		memo = { at: now, state: Promise.resolve(next.state) };
 		return next;

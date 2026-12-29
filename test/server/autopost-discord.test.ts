@@ -7,7 +7,7 @@ jest.mock("discord.js", () => {
 	return { ...actual, REST: jest.fn().mockImplementation(() => ({ setToken: () => ({ post, get }), post })) };
 });
 import { DiscordAPIError, MessageFlags } from "discord.js";
-import { DISCORD_UPLOAD_LIMIT, discordUserInstallUrl, listDiscordChannels, listDiscordRoles, postDiscordClip } from "@/server/autopost/discord";
+import { DISCORD_UPLOAD_LIMIT, discordServerInstallUrl, discordUserInstallUrl, listDiscordChannels, listDiscordRoles, postDiscordClip } from "@/server/autopost/discord";
 import { discordCommands } from "@/server/autopost/discord-commands";
 
 beforeEach(() => {
@@ -106,14 +106,17 @@ it("lists only text and announcement channels in order", async () => {
 });
 
 it("offers the commands to server and user installs", () => {
-	const [clips, person, message] = discordCommands;
-	expect([person, message]).toMatchObject([
-		{ name: "Show clips", type: 2, integration_types: [0, 1], contexts: [0, 1, 2] },
-		{ name: "More clips from this streamer", type: 3, integration_types: [0, 1], contexts: [0, 1, 2] },
+	const everywhere = discordCommands.filter(({ integration_types }) => integration_types?.includes(1));
+	expect(everywhere.map(({ name, type }) => [name, type])).toEqual([
+		["clips", 1],
+		["random", 1],
+		["help", 1],
+		["Show clips", 2],
+		["Random clip", 2],
+		["More clips from this streamer", 3],
 	]);
-	expect(clips.name).toBe("clips");
-	expect(clips.integration_types).toEqual([0, 1]);
-	expect(clips.contexts).toEqual([0, 1, 2]);
+	for (const command of everywhere) expect(command).toMatchObject({ integration_types: [0, 1], contexts: [0, 1, 2] });
+	expect(new URL(discordServerInstallUrl()!).searchParams.get("permissions")).toBe("52224");
 	const url = new URL(discordUserInstallUrl()!);
 	expect(url.searchParams.get("integration_type")).toBe("1");
 	expect(url.searchParams.get("scope")).toBe("applications.commands");

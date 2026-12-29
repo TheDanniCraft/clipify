@@ -1,23 +1,30 @@
 import "server-only";
+import { randomInt } from "node:crypto";
 import { z } from "zod";
-import { and, eq, inArray, sql } from "drizzle-orm";
-import { ContainerBuilder, ApplicationCommandType, InteractionResponseType, InteractionType, MessageFlags, SeparatorSpacingSize, escapeMarkdown, type APIInteractionResponse } from "discord.js";
+import { and, eq, inArray } from "drizzle-orm";
+import { ApplicationCommandType, ButtonBuilder, ButtonStyle, ChannelType, InteractionResponseType, InteractionType, MessageFlags, PermissionFlagsBits, PollLayoutType, escapeMarkdown, type APIInteractionResponse, type ContainerBuilder } from "discord.js";
 import { captureUnexpectedError } from "@lib/sentryServer";
 import { db } from "@/db/client";
 import { account as authAccountTable } from "@/db/auth-schema";
-import { autopostAutomationsTable, autopostConnectionsTable, autopostPostsTable, usersTable } from "@/db/schema";
-import { creatorNotSuspended } from "./accounts";
+import { autopostConnectionsTable, autopostPostsTable, settingsTable, usersTable } from "@/db/schema";
 import { readStreamClips } from "./runs";
-import { CLIPS_PERIODS, MESSAGE_CLIPS_COMMAND, USER_CLIPS_COMMAND } from "./discord-commands";
-import { DISCORD_ACCENT, escapeDiscordText } from "./discord";
+import { canBotPostIn, discordServerInstallUrl } from "./discord";
+import { buttonRow, byViews, clipLink, clipListCard, shortText, textCard } from "./discord-cards";
+import { CLIPS_PERIODS, MESSAGE_CLIPS_COMMAND, MESSAGE_PLAY_COMMAND, USER_CLIPS_COMMAND, USER_RANDOM_COMMAND } from "./discord-commands";
+import { activeCreator, creatorFields, findCreator, findCreatorById, findFollowableCreator, serverCreators, suggestCreators, type DiscordCreator } from "./discord-creators";
+import { MAX_FOLLOWS, followCreator, followedCreators, listFollows, unfollowCreator } from "./discord-follows";
 
-const optionSchema = z.object({ name: z.string(), value: z.unknown() });
+const optionSchema = z.object({ name: z.string(), value: z.unknown(), focused: z.boolean().optional() });
 const interactionSchema = z.object({
 	type: z.number(),
 	guild_id: z.string().optional(),
+	channel_id: z.string().optional(),
+	channel: z.object({ type: z.number() }).optional(),
+	member: z.object({ permissions: z.string().regex(/^\d+$/) }).optional(),
 	data: z
 		.object({
-			name: z.string(),
+			name: z.string().optional(),
+			custom_id: z.string().optional(),
 			type: z.number().optional(),
 			options: z.array(optionSchema).optional(),
 			target_id: z.string().optional(),
@@ -25,137 +32,267 @@ const interactionSchema = z.object({
 		})
 		.optional(),
 });
-
-/** Only the person who asked sees an answer, so commands never fill a channel. */
-const ANSWER_FLAGS = MessageFlags.IsComponentsV2 | MessageFlags.Ephemeral;
-
-const reply = (text: string): APIInteractionResponse => ({
-	type: InteractionResponseType.ChannelMessageWithSource,
-	data: {
-		flags: ANSWER_FLAGS,
-		components: [
-			new ContainerBuilder()
-				.setAccentColor(DISCORD_ACCENT)
-				.addTextDisplayComponents((display) => display.setContent(text))
-				.toJSON(),
-		],
-		allowed_mentions: { parse: [] },
-	},
-});
-
-/** Creators whose Clipify connection added the bot to this server. */
-async function serverCreators(guildId: string | undefined) {
-	if (!guildId) return [];
-	return db
-		.select({ id: usersTable.id, username: usersTable.username })
-		.from(autopostConnectionsTable)
-		.innerJoin(usersTable, eq(usersTable.id, autopostConnectionsTable.ownerId))
-		.where(and(eq(autopostConnectionsTable.provider, "discord"), eq(autopostConnectionsTable.externalId, guildId), eq(usersTable.disabled, false), creatorNotSuspended(usersTable.id)));
-}
-
-/** Only creators who share clips through Clipify can be looked up: their own server, or autopost turned on. */
-async function findCreator(name: string, guildCreators: { id: string; username: string }[]) {
-	const own = guildCreators.find((creator) => creator.username.toLowerCase() === name.toLowerCase());
-	if (own) return own;
-	const [creator] = await db
-		.select({ id: usersTable.id, username: usersTable.username })
-		.from(usersTable)
-		.innerJoin(autopostAutomationsTable, eq(autopostAutomationsTable.creatorId, usersTable.id))
-		.where(and(sql`lower(${usersTable.username}) = ${name.toLowerCase()}`, eq(usersTable.disabled, false), eq(autopostAutomationsTable.enabled, true), creatorNotSuspended(usersTable.id)))
-		.limit(1);
-	return creator ?? null;
-}
-
-type ClipsPeriod = keyof typeof CLIPS_PERIODS;
-type Creator = { id: string; username: string };
 type Interaction = z.infer<typeof interactionSchema>;
+type ClipsPeriod = keyof typeof CLIPS_PERIODS;
 
-async function clipsCommand(interaction: Interaction, now: Date): Promise<APIInteractionResponse> {
-	const options = new Map((interaction.data?.options ?? []).map((option) => [option.name, typeof option.value === "string" ? option.value : null]));
-	const streamer = options.get("streamer")?.trim().replace(/^@/, "") ?? null;
-	const period = options.get("period");
-	const guildCreators = await serverCreators(interaction.guild_id);
-	let creator: { id: string; username: string } | null = null;
+const NAME = /^[a-zA-Z0-9_]{3,25}$/;
+const CLIPS_SHOWN = 5;
+const bold = (name: string) => `**${escapeMarkdown(name)}**`;
+const noClips = (name: string) => `${bold(name)} has no public clips on Clipify.`;
+
+/** Only the person who asked sees the answer, unless they chose to show it to everyone. */
+function answer(card: ContainerBuilder, options: { everyone?: boolean; row?: ReturnType<typeof buttonRow> } = {}): APIInteractionResponse {
+	return {
+		type: InteractionResponseType.ChannelMessageWithSource,
+		data: { flags: options.everyone ? MessageFlags.IsComponentsV2 : MessageFlags.IsComponentsV2 | MessageFlags.Ephemeral, components: [card.toJSON(), ...(options.row ? [options.row] : [])], allowed_mentions: { parse: [] } },
+	};
+}
+const reply = (text: string) => answer(textCard(text));
+
+const stringOption = (interaction: Interaction, name: string) => {
+	const value = interaction.data?.options?.find((option) => option.name === name)?.value;
+	return typeof value === "string" ? value : null;
+};
+const periodOption = (value: string | null | undefined): ClipsPeriod | null => (value && Object.hasOwn(CLIPS_PERIODS, value) ? (value as ClipsPeriod) : null);
+
+/** The named streamer. Without a name, the only one this server belongs to or follows. */
+async function chosenCreator(interaction: Interaction): Promise<DiscordCreator | APIInteractionResponse> {
+	const streamer = stringOption(interaction, "streamer")?.trim().replace(/^@/, "");
+	const own = await serverCreators(interaction.guild_id);
 	if (streamer) {
-		if (!/^[a-zA-Z0-9_]{3,25}$/.test(streamer)) return reply("That is not a valid Twitch name.");
-		creator = await findCreator(streamer, guildCreators);
-		if (!creator) return reply(`**${escapeMarkdown(streamer)}** does not share clips through Clipify yet.`);
-	} else if (guildCreators.length === 1) creator = guildCreators[0];
-	else return reply(guildCreators.length ? "Several streamers use Clipify in this server. Add `streamer` to pick one." : "Add `streamer` with a Twitch name to see their clips.");
-
-	return topClips(creator, now, period && period in CLIPS_PERIODS ? (period as ClipsPeriod) : null);
+		if (!NAME.test(streamer)) return reply("That is not a valid Twitch name.");
+		return (await findCreator(streamer, own)) ?? reply(noClips(streamer));
+	}
+	if (own.length === 1) return own[0];
+	const known = own.length || !interaction.guild_id ? own : await followedCreators(interaction.guild_id);
+	if (known.length === 1) return known[0];
+	return reply(known.length ? "This server has several streamers. Add `streamer` to pick one." : "Add `streamer` with a Twitch name to see their clips.");
 }
 
-/** Clips of the person who connected this server, or of the streamer with the same name. Who runs which channel stays inside their own server. */
-async function userClips(interaction: Interaction, now: Date) {
+const isResponse = (value: DiscordCreator | APIInteractionResponse): value is APIInteractionResponse => "type" in value;
+
+/** Without a chosen period, a quiet week falls back to the last 30 days and then to every clip. */
+async function readTopClips(creator: DiscordCreator, now: Date, period: ClipsPeriod | null) {
+	const since = (days: ClipsPeriod) => now.getTime() - Number(days) * 86_400_000;
+	const stored = await readStreamClips(creator.id, new Date(period ? since(period) : 0), now);
+	const within = (days: ClipsPeriod) => stored.filter((clip) => Date.parse(clip.created_at) >= since(days));
+	const shown = period ?? (["7", "30"] as const).find((days) => within(days).length);
+	return { label: shown ? CLIPS_PERIODS[shown] : "all time", clips: (shown ? within(shown) : stored).sort(byViews).slice(0, CLIPS_SHOWN) };
+}
+
+async function topClips(creator: DiscordCreator, now: Date, period: ClipsPeriod | null = null, everyone = false) {
+	const { label, clips } = await readTopClips(creator, now, period);
+	const card = clipListCard({ creator, clips, heading: `Top clips from ${escapeMarkdown(creator.username)}`, subheading: label, empty: period ? `No clips from ${label} yet.` : "No clips yet." });
+	if (everyone || !clips.length) return answer(card, { everyone });
+	return answer(card, {
+		row: buttonRow(
+			new ButtonBuilder()
+				.setStyle(ButtonStyle.Secondary)
+				.setLabel("Show in this chat")
+				.setCustomId(`share:${creator.id}:${period ?? "auto"}`),
+		),
+	});
+}
+
+/** Someone who may not write in a channel must not get around that with a button. */
+function mayWrite(interaction: Interaction) {
+	if (!interaction.guild_id) return true;
+	const permissions = BigInt(interaction.member?.permissions ?? 0);
+	const thread = [ChannelType.AnnouncementThread, ChannelType.PublicThread, ChannelType.PrivateThread].includes(interaction.channel?.type as number);
+	const needed = thread ? PermissionFlagsBits.SendMessagesInThreads : PermissionFlagsBits.SendMessages;
+	return Boolean(permissions & (needed | PermissionFlagsBits.Administrator));
+}
+
+async function shareClips(interaction: Interaction, now: Date) {
+	const [, id, period] = interaction.data?.custom_id?.match(/^share:([^:]{1,60}):(\w{1,4})$/) ?? [];
+	if (!id) return reply("This button does not work anymore.");
+	if (!mayWrite(interaction)) return reply("You cannot write in this channel.");
+	const creator = await findCreatorById(id, await serverCreators(interaction.guild_id));
+	return creator ? topClips(creator, now, periodOption(period), true) : reply("This streamer has no public clips on Clipify.");
+}
+
+/** Plain text with the link, because Discord then plays the clip right in the chat. */
+async function randomClip(interaction: Interaction, creator: DiscordCreator, now: Date): Promise<APIInteractionResponse> {
+	const clips = await readStreamClips(creator.id, new Date(0), now);
+	if (!clips.length) return reply(`${bold(creator.username)} has no clips yet.`);
+	const clip = clips[randomInt(clips.length)];
+	return {
+		type: InteractionResponseType.ChannelMessageWithSource,
+		data: { content: `A random clip from ${bold(creator.username)}: ${clipLink(clip)}`, allowed_mentions: { parse: [] }, ...(mayWrite(interaction) ? {} : { flags: MessageFlags.Ephemeral }) },
+	};
+}
+
+async function voteCommand(interaction: Interaction, creator: DiscordCreator, now: Date): Promise<APIInteractionResponse> {
+	const period = periodOption(stringOption(interaction, "period")) ?? "7";
+	const { label, clips } = await readTopClips(creator, now, period);
+	if (clips.length < 2) return reply(`A vote needs at least two clips, and ${bold(creator.username)} has ${clips.length ? "only one" : "none"} from ${label}. Try a longer \`period\`.`);
+	const hours = Number(interaction.data?.options?.find(({ name }) => name === "hours")?.value);
+	return {
+		type: InteractionResponseType.ChannelMessageWithSource,
+		data: {
+			content: clips.map((clip, index) => `**${index + 1}.** ${clipLink(clip)}`).join("\n"),
+			poll: {
+				question: { text: `Best clip from ${creator.username}?` },
+				answers: clips.map((clip, index) => ({ poll_media: { text: shortText(`${index + 1}. ${clip.title}`, 55) } })),
+				duration: Number.isInteger(hours) && hours >= 1 && hours <= 168 ? hours : 24,
+				allow_multiselect: false,
+				layout_type: PollLayoutType.Default,
+			},
+			allowed_mentions: { parse: [] },
+		},
+	};
+}
+
+async function followCommand(interaction: Interaction) {
+	const guildId = interaction.guild_id;
+	const channelId = stringOption(interaction, "channel") ?? interaction.channel_id;
+	const streamer = stringOption(interaction, "streamer")?.trim().replace(/^@/, "") ?? "";
+	if (!guildId || !channelId) return reply("This works only in a server.");
+	if (!NAME.test(streamer)) return reply("That is not a valid Twitch name.");
+	const [creator, postable] = await Promise.all([serverCreators(guildId).then((own) => findFollowableCreator(streamer, own)), canBotPostIn(guildId, channelId)]);
+	if (!creator) return reply(`${bold(streamer)} has no public creator page on Clipify. Streamers get one for free at [clipify.us](https://clipify.us).`);
+	if (postable === false) return reply(`Clipify may not post in <#${channelId}>. Allow it to view the channel, send messages, embed links and attach files there, then try again.`);
+	const posts = stringOption(interaction, "posts") ?? "clips";
+	const result = await followCreator(guildId, creator.id, { channelId, postClips: posts !== "live", postLive: posts !== "clips" });
+	if (result === "limit") return reply(`A server can follow up to ${MAX_FOLLOWS} streamers. Use \`/unfollow\` to make room.`);
+	return reply(`This server now follows ${bold(creator.username)}. ${describePosts(posts !== "live", posts !== "clips")} will appear in <#${channelId}>.`);
+}
+
+const describePosts = (clips: boolean, live: boolean) => (clips && live ? "The best clips after each stream and a message when a stream starts" : live ? "A message when a stream starts" : "The best clips after each stream");
+
+async function unfollowCommand(interaction: Interaction) {
+	const streamer = stringOption(interaction, "streamer")?.trim().replace(/^@/, "") ?? "";
+	const name = interaction.guild_id ? await unfollowCreator(interaction.guild_id, streamer) : null;
+	return reply(name ? `This server no longer follows ${bold(name)}.` : "This server does not follow that streamer.");
+}
+
+async function followingCommand(interaction: Interaction) {
+	const followed = interaction.guild_id ? await listFollows(interaction.guild_id) : [];
+	if (!followed.length) return reply("This server does not follow anyone yet. Use `/follow` to get a streamer's best clips after every stream.");
+	return reply(`## Followed streamers\n${followed.map((follow) => `${bold(follow.username)} in <#${follow.channelId}>\n-# ${describePosts(follow.postClips, follow.postLive)}`).join("\n")}`);
+}
+
+function helpCommand() {
+	const url = discordServerInstallUrl();
+	const lines = ["`/clips` shows a streamer's most watched clips", "`/random` posts a random clip", "`/vote` lets the server pick the best clip", "`/follow` posts the best clips after every stream, or tells you when it starts", "`/following` and `/unfollow` manage those streamers"];
+	const menus = [`**${USER_CLIPS_COMMAND}** and **${USER_RANDOM_COMMAND}** on a person`, `**${MESSAGE_CLIPS_COMMAND}** on a message with a Twitch link`, `**${MESSAGE_PLAY_COMMAND}** on a clip, to show it in the streamer's Clipify overlay`];
+	const card = textCard(`## What Clipify can do\n${lines.join("\n")}\n### Right-click, then Apps\n${menus.join("\n")}`);
+	const buttons = [...(url ? [new ButtonBuilder().setStyle(ButtonStyle.Link).setLabel("Add to a server").setURL(url)] : []), new ButtonBuilder().setStyle(ButtonStyle.Link).setLabel("Clipify for streamers").setURL("https://clipify.us")];
+	return answer(card, { row: buttonRow(...buttons) });
+}
+
+/** The person who connected this server, or the streamer with the same name. Who runs which channel stays inside their own server. */
+async function creatorOfUser(interaction: Interaction): Promise<DiscordCreator | APIInteractionResponse | null> {
 	const target = interaction.data?.target_id ?? "";
 	const username = interaction.data?.resolved?.users?.[target]?.username;
 	if (!username) return null;
 	const connected = interaction.guild_id
 		? await db
-				.select({ id: usersTable.id, username: usersTable.username })
+				.select(creatorFields)
 				.from(autopostConnectionsTable)
 				.innerJoin(authAccountTable, eq(authAccountTable.id, autopostConnectionsTable.authAccountId))
 				.innerJoin(usersTable, eq(usersTable.id, autopostConnectionsTable.ownerId))
-				.where(and(eq(autopostConnectionsTable.provider, "discord"), eq(authAccountTable.accountId, `${interaction.guild_id}-${target}`), eq(usersTable.disabled, false), creatorNotSuspended(usersTable.id)))
+				.leftJoin(settingsTable, eq(settingsTable.id, usersTable.id))
+				.where(and(eq(autopostConnectionsTable.provider, "discord"), eq(authAccountTable.accountId, `${interaction.guild_id}-${target}`), activeCreator))
 		: [];
-	const creator = connected.length === 1 ? connected[0] : await findCreator(username, connected);
-	return creator ? topClips(creator, now) : reply(`**${escapeMarkdown(username)}** does not share clips through Clipify yet. Try \`/clips\` with their Twitch name.`);
+	if (connected.length === 1) return connected[0];
+	return (await findCreator(username, connected)) ?? reply(`${noClips(username)} Try \`/clips\` with their Twitch name.`);
+}
+
+function messageLinks(interaction: Interaction) {
+	const message = interaction.data?.resolved?.messages?.[interaction.data.target_id ?? ""];
+	if (!message) return null;
+	const text = JSON.stringify([message.content, message.embeds, message.components, message.message_snapshots]);
+	const unique = (pattern: RegExp) => [...new Set([...text.matchAll(pattern)].map((match) => match[1]))];
+	return { slugs: unique(/(?:clips\.twitch\.tv\/|twitch\.tv\/\w+\/clip\/)([\w-]{1,100})/gi).slice(0, 5), channels: unique(/(?<![\w-]\.)(?:www\.|m\.)?twitch\.tv\/(\w{3,25})/gi).slice(0, 3) };
 }
 
 /** Clips of the streamer a message links to: one of Clipify's own posts, or any Twitch link. */
 async function messageClips(interaction: Interaction, now: Date) {
-	const message = interaction.data?.resolved?.messages?.[interaction.data.target_id ?? ""];
-	if (!message) return null;
-	const text = JSON.stringify([message.content, message.embeds, message.components, message.message_snapshots]);
-	const slugs = [...text.matchAll(/(?:clips\.twitch\.tv\/|twitch\.tv\/\w+\/clip\/)([\w-]{1,100})/gi)].map((match) => match[1]);
-	if (slugs.length) {
+	const links = messageLinks(interaction);
+	if (!links) return null;
+	if (links.slugs.length) {
 		const [creator] = await db
-			.select({ id: usersTable.id, username: usersTable.username })
+			.select(creatorFields)
 			.from(autopostPostsTable)
 			.innerJoin(usersTable, eq(usersTable.id, autopostPostsTable.creatorId))
-			.where(and(inArray(autopostPostsTable.clipId, slugs.slice(0, 5)), eq(usersTable.disabled, false), creatorNotSuspended(usersTable.id)))
+			.leftJoin(settingsTable, eq(settingsTable.id, usersTable.id))
+			.where(and(inArray(autopostPostsTable.clipId, links.slugs), activeCreator))
 			.limit(1);
 		if (creator) return topClips(creator, now);
 	}
-	const channels = [...new Set([...text.matchAll(/(?<![\w-]\.)(?:www\.|m\.)?twitch\.tv\/(\w{3,25})/gi)].map((match) => match[1].toLowerCase()))];
-	for (const channel of channels.slice(0, 3)) {
+	for (const channel of links.channels) {
 		const creator = await findCreator(channel, []);
 		if (creator) return topClips(creator, now);
 	}
-	return reply(slugs.length || channels.length ? "This streamer does not share clips through Clipify yet." : "This message has no Twitch link.");
+	return reply(links.slugs.length || links.channels.length ? "This streamer has no public clips on Clipify." : "This message has no Twitch link.");
 }
 
-/** Without a chosen period, a quiet week falls back to the last 30 days and then to every clip. */
-async function topClips(creator: Creator, now: Date, period: ClipsPeriod | null = null): Promise<APIInteractionResponse> {
-	const since = (days: ClipsPeriod) => now.getTime() - Number(days) * 86_400_000;
-	const stored = await readStreamClips(creator.id, new Date(period ? since(period) : 0), now);
-	const within = (days: ClipsPeriod) => stored.filter((clip) => Date.parse(clip.created_at) >= since(days));
-	const shown = period ?? (["7", "30"] as const).find((days) => within(days).length);
-	const label = shown ? CLIPS_PERIODS[shown] : "all time";
-	const clips = (shown ? within(shown) : stored).sort((a, b) => (b.view_count ?? 0) - (a.view_count ?? 0)).slice(0, 5);
-	const name = escapeMarkdown(creator.username);
-	const container = new ContainerBuilder().setAccentColor(DISCORD_ACCENT).addTextDisplayComponents((display) => display.setContent(`## Top clips from ${name}\n-# ${label}`));
-	if (!clips.length) container.addTextDisplayComponents((display) => display.setContent(period ? `No clips from ${label} yet.` : "No clips yet."));
-	for (const [index, clip] of clips.entries()) {
-		container.addSeparatorComponents((separator) => separator.setSpacing(SeparatorSpacingSize.Small));
-		const views = new Intl.NumberFormat("en-US").format(clip.view_count ?? 0);
-		const text = `**${index + 1}. [${escapeDiscordText(Array.from(clip.title).slice(0, 100).join(""))}](${clip.url})**\n${views} views, clipped by ${escapeDiscordText(clip.creator_name || creator.username)}`;
-		const thumbnail = "thumbnail_url" in clip && typeof clip.thumbnail_url === "string" && clip.thumbnail_url.startsWith("https://") ? clip.thumbnail_url : null;
-		if (thumbnail) container.addSectionComponents((section) => section.addTextDisplayComponents((display) => display.setContent(text)).setThumbnailAccessory((accessory) => accessory.setURL(thumbnail).setDescription(Array.from(clip.title).slice(0, 100).join(""))));
-		else container.addTextDisplayComponents((display) => display.setContent(text));
+/** The same as `!play` in the Twitch chat: a clip of the streamer who connected this server goes to their overlays. */
+async function playOnStream(interaction: Interaction) {
+	const slug = messageLinks(interaction)?.slugs[0];
+	if (!slug) return reply("This message has no Twitch clip.");
+	const own = await serverCreators(interaction.guild_id);
+	if (!own.length) return reply("This works in the server of a streamer who connected it on the Clipify Automations page.");
+	const [{ canUseChatCommands }, { handleClip }, { sendMessage }, { addVerifiedDiscordClipToModQueue }] = await Promise.all([import("@actions/commands"), import("@actions/twitch"), import("@actions/websocket"), import("@/server/clip-queue")]);
+	for (const creator of own) {
+		const clip = await handleClip(`https://clips.twitch.tv/${slug}`, creator.id);
+		if ("errorCode" in clip) continue;
+		if (!(await canUseChatCommands(creator.id))) return reply(`Playing clips on stream from Discord needs Clipify Pro for ${bold(creator.username)}.`);
+		if (!(await addVerifiedDiscordClipToModQueue(creator.id, clip.id))) return reply("This clip is already waiting to be played.");
+		await sendMessage("command", { name: "play", data: { clip } }, creator.id);
+		return reply(`${clipLink(clip)} will play in the overlay of ${bold(creator.username)}.`);
 	}
-	container.addTextDisplayComponents((display) => display.setContent(`-# [Clipify](https://clipify.us) posts the best clips after every stream`));
-	return { type: InteractionResponseType.ChannelMessageWithSource, data: { flags: ANSWER_FLAGS, components: [container.toJSON()], allowed_mentions: { parse: [] } } };
+	return reply(`Only clips from ${own.map(({ username }) => bold(username)).join(" or ")} can be played here.`);
+}
+
+async function autocomplete(interaction: Interaction): Promise<APIInteractionResponse> {
+	const focused = interaction.data?.options?.find((option) => option.focused);
+	const typed = typeof focused?.value === "string" ? focused.value.trim().replace(/^@/, "") : "";
+	const names = interaction.data?.name === "unfollow" ? (interaction.guild_id ? await listFollows(interaction.guild_id) : []).map(({ username }) => username).filter((name) => name.toLowerCase().startsWith(typed.toLowerCase())) : await suggestCreators(typed);
+	return { type: InteractionResponseType.ApplicationCommandAutocompleteResult, data: { choices: names.slice(0, 25).map((name) => ({ name, value: name })) } };
+}
+
+async function slashCommand(interaction: Interaction, now: Date) {
+	switch (interaction.data?.name) {
+		case "help":
+			return helpCommand();
+		case "follow":
+			return followCommand(interaction);
+		case "unfollow":
+			return unfollowCommand(interaction);
+		case "following":
+			return followingCommand(interaction);
+		case "clips":
+		case "random":
+		case "vote": {
+			const creator = await chosenCreator(interaction);
+			if (isResponse(creator)) return creator;
+			if (interaction.data.name === "random") return randomClip(interaction, creator, now);
+			if (interaction.data.name === "vote") return voteCommand(interaction, creator, now);
+			return topClips(creator, now, periodOption(stringOption(interaction, "period")));
+		}
+		default:
+			return reply("This command is not available anymore.");
+	}
 }
 
 export async function handleDiscordInteraction(raw: unknown, now = new Date()): Promise<APIInteractionResponse | null> {
-	const interaction = interactionSchema.safeParse(raw);
-	if (!interaction.success || interaction.data.type !== InteractionType.ApplicationCommand) return null;
-	const { name, type = ApplicationCommandType.ChatInput } = interaction.data.data ?? {};
-	if (type === ApplicationCommandType.ChatInput && name === "clips") return clipsCommand(interaction.data, now);
-	if (type === ApplicationCommandType.User && name === USER_CLIPS_COMMAND) return userClips(interaction.data, now);
-	if (type === ApplicationCommandType.Message && name === MESSAGE_CLIPS_COMMAND) return messageClips(interaction.data, now);
+	const parsed = interactionSchema.safeParse(raw);
+	if (!parsed.success) return null;
+	const interaction = parsed.data;
+	if (interaction.type === InteractionType.MessageComponent) return shareClips(interaction, now);
+	if (interaction.type === InteractionType.ApplicationCommandAutocomplete) return autocomplete(interaction);
+	if (interaction.type !== InteractionType.ApplicationCommand) return null;
+	const { name, type = ApplicationCommandType.ChatInput } = interaction.data ?? {};
+	if (type === ApplicationCommandType.ChatInput) return slashCommand(interaction, now);
+	if (type === ApplicationCommandType.User && (name === USER_CLIPS_COMMAND || name === USER_RANDOM_COMMAND)) {
+		const creator = await creatorOfUser(interaction);
+		if (!creator || isResponse(creator)) return creator;
+		return name === USER_RANDOM_COMMAND ? randomClip(interaction, creator, now) : topClips(creator, now);
+	}
+	if (type === ApplicationCommandType.Message && name === MESSAGE_CLIPS_COMMAND) return messageClips(interaction, now);
+	if (type === ApplicationCommandType.Message && name === MESSAGE_PLAY_COMMAND) return playOnStream(interaction);
 	return reply("This command is not available anymore.");
 }
 
@@ -164,6 +301,8 @@ export async function answerDiscordInteraction(raw: unknown) {
 		return await handleDiscordInteraction(raw);
 	} catch (error) {
 		captureUnexpectedError(error, "discord-bot", "handle-command");
+		// Suggestions cannot carry a message.
+		if ((raw as { type?: unknown })?.type === InteractionType.ApplicationCommandAutocomplete) return { type: InteractionResponseType.ApplicationCommandAutocompleteResult, data: { choices: [] } } satisfies APIInteractionResponse;
 		return reply("Something went wrong. Try again in a moment.");
 	}
 }

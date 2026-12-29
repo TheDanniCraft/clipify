@@ -30,7 +30,7 @@ async function getUpgradeSettingsUrl() {
 	return cachedUpgradeUrl;
 }
 
-async function canUseChatCommands(userId: string) {
+export async function canUseChatCommands(userId: string) {
 	const now = Date.now();
 	if (now >= nextChatCommandCacheCleanupAt) {
 		nextChatCommandCacheCleanupAt = now + CHAT_COMMAND_ACCESS_TTL_MS;

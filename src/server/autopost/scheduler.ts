@@ -8,6 +8,7 @@ import { processAutopostPosts, processAutopostRuns } from "./runs";
 declare global {
 	var __autopostSchedulerStarted: boolean | undefined;
 	var __autopostSchedulerRunning: boolean | undefined;
+	var __discordFollowsRunning: boolean | undefined;
 	var __autopostSchedulerTimer: ReturnType<typeof setInterval> | undefined;
 }
 
@@ -41,11 +42,26 @@ export function startAutopostScheduler() {
 			globalThis.__autopostSchedulerRunning = false;
 		}
 	};
+	// Separate from the videos, which can take minutes: a live message has to go out right away.
+	const runFollows = async () => {
+		if (globalThis.__discordFollowsRunning) return;
+		globalThis.__discordFollowsRunning = true;
+		try {
+			const schema = await db.execute<{ present: boolean }>(sql`SELECT to_regclass('public.discord_follows') IS NOT NULL AS present`);
+			if (!schema.rows[0]?.present) return;
+			await (await import("./discord-follows")).deliverDiscordFollows();
+		} catch (error) {
+			captureUnexpectedError(error, "autopost-scheduler", "post-followed-streamers");
+		} finally {
+			globalThis.__discordFollowsRunning = false;
+		}
+	};
 	globalThis.__autopostSchedulerStarted = true;
 	// Production and the test environments each have their own Discord app, so every server serves the commands of its own bot.
 	void import("./discord").then(({ syncDiscordCommands }) => syncDiscordCommands()).catch((error) => captureUnexpectedError(error, "autopost-scheduler", "sync-discord-commands"));
 	const tick = () => {
 		void run();
+		void runFollows();
 		void import("./discord-gateway").then(({ connectDiscordBot }) => connectDiscordBot()).catch((error) => captureUnexpectedError(error, "autopost-scheduler", "connect-discord-bot"));
 	};
 	tick();
