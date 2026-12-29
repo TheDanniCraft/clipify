@@ -6,6 +6,8 @@ export const settingsSections = [
 	{ key: "connections", title: "Connections", href: "/dashboard/settings?tab=connections", permission: "account:read", tour: "settings-connections-tab" },
 	{ key: "creator", title: "Creator Page", href: "/dashboard/settings?tab=creator", permission: "creator:read", tour: "settings-creator-tab" },
 	{ key: "billing", title: "Billing", href: "/dashboard/settings?tab=billing", permission: "billing:read" },
+	// Gifts belong to the creator, and only the creator has this permission.
+	{ key: "gifts", title: "Gifts", href: "/dashboard/settings?tab=gifts", permission: "account:export" },
 	{ key: "team", title: "Team", href: "/dashboard/settings?tab=team", permission: "member:read", tour: "settings-team-tab" },
 ] as const satisfies readonly { key: string; title: string; href: string; permission: Permission; tour?: string }[];
 export type SettingsSection = (typeof settingsSections)[number]["key"];

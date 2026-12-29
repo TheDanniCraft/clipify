@@ -65,42 +65,16 @@ describe("components/Pricing index", () => {
 		runner: { monthly: { amount: 3, currency: "EUR", formatted: "3 EUR" }, yearly: { amount: 30, currency: "EUR", formatted: "30 EUR" } },
 	};
 
-	it("shows campaign-configured promo copy on the pro tier", () => {
-		render(
-			<TiersComponent
-				pricing={pricing}
-				campaignOffer={{
-					id: "offer-1",
-					name: "Launch Offer",
-					slug: "launch-offer",
-					isEnabled: true,
-					startAt: "2026-01-01T00:00:00.000Z",
-					endAt: null,
-					priority: 100,
-					showFloatingBanner: true,
-					showPricingCard: true,
-					showPricingTierPromo: true,
-					title: "Launch Offer",
-					subtitle: "for 50% OFF your first year.",
-					badgeText: "We're launched!",
-					ctaLabel: "Register To Claim Offer",
-					floatingCtaLabel: "Claim Now",
-					ctaHref: "/redeem?code=EARLYCLIPPY",
-					offerCode: "EARLYCLIPPY",
-					utmCampaign: "launch_offer",
-					pricingMonthlyPromo: 1,
-					pricingYearlyPromo: 10,
-					iconUrl: null,
-					updated: null,
-				}}
-			/>,
-		);
+	const half = { percent: 50, amount: 0, months: 1 };
+
+	it("shows the reduced price of the campaign on the pro tier", () => {
+		render(<TiersComponent pricing={pricing} campaign={{ slug: "launch", title: "Launch Offer", text: "", buttonLabel: "Get Pro", icon: null, endAt: null, code: "EARLYCLIPPY", href: "/redeem", isAboutGifts: false, discount: { monthly: half, yearly: half } }} />);
 
 		expect(screen.getByText("Limited offer")).toBeInTheDocument();
-		expect(screen.getByText("10 EUR")).toBeInTheDocument();
+		expect(screen.getByText("€10.00")).toBeInTheDocument();
 
 		fireEvent.click(screen.getByRole("button", { name: /Pay Monthly/i }));
-		expect(screen.getByText("1 EUR")).toBeInTheDocument();
+		expect(screen.getByText("€1.00")).toBeInTheDocument();
 	});
 
 	it("falls back to non-promo pricing when there is no active campaign", () => {

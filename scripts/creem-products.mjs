@@ -7,9 +7,9 @@
 // --discounts-expire=YYYY-MM-DD makes the early supporter codes stop working after that day (end of day, UTC),
 // usually the migration cutoff. Subscriptions that already use a code keep their discount.
 // Automatic affiliate enrollment has no API setting: turn it on per product in the Creem dashboard.
-//   CREEM_API_KEY=creem_test_... bun scripts/creem-products.mjs [--dry-run] [--discounts-expire=2027-02-28]
+//   CREEM_API_KEY=creem_test_... bun scripts/creem-products.mjs [--dry-run] [--only-gifts] [--discounts-expire=2027-02-28]
 import { Creem } from "creem";
-import { CREEM_PRODUCTS, EARLY_SUPPORTER_CODE_ENV, EARLY_SUPPORTER_DISCOUNT_MINOR } from "../src/app/lib/creemCatalog.ts";
+import { CREEM_GIFT_PRODUCTS, CREEM_PRODUCTS, EARLY_SUPPORTER_CODE_ENV, EARLY_SUPPORTER_DISCOUNT_MINOR } from "../src/app/lib/creemCatalog.ts";
 
 const apiKey = process.env.CREEM_API_KEY;
 if (!apiKey) {
@@ -25,6 +25,28 @@ if (expireArgument && (!/^\d{4}-\d{2}-\d{2}$/.test(expireArgument) || Number.isN
 	console.error("--discounts-expire needs a date like 2027-02-28");
 	process.exit(1);
 }
+
+for (const spec of CREEM_GIFT_PRODUCTS) {
+	const body = {
+		externalId: spec.externalId,
+		name: spec.name,
+		description: spec.description,
+		price: spec.price,
+		currency: spec.currency,
+		billingType: "onetime",
+		taxMode: process.env.CREEM_TAX_MODE === "exclusive" ? "exclusive" : "inclusive",
+		taxCategory: "saas",
+		metadata: { product: "pro_gift", months: String(spec.months) },
+	};
+	if (dryRun) {
+		console.log(`[dry-run] ${server}: would upsert ${spec.externalId} (${spec.price / 100} ${spec.currency}, one-time)`);
+		continue;
+	}
+	const { result: product } = await creem.products.create({ createProductRequestEntity: body, idempotencyKey: `clipify-${spec.externalId}-${spec.price}` });
+	console.log(`${server}: ${spec.externalId} -> ${product.id}`);
+}
+// Adding the gifts must not touch the subscription products and discounts.
+if (process.argv.includes("--only-gifts")) process.exit(0);
 
 for (const spec of CREEM_PRODUCTS) {
 	const body = {

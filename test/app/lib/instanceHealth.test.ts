@@ -1,5 +1,6 @@
 /** @jest-environment node */
 jest.mock("@/server/creator-presence-health", () => ({ getCreatorPresenceHealth: jest.fn(async () => ({ twitchOnline: 2, twitchOffline: 3, twitchUnknown: 0, twitchSnapshotFresh: 1, twitchSnapshotAgeSeconds: 10, connectedCreators: 1, onlineUsingClipify: 1 })) }));
+jest.mock("@/server/gifts-health", () => ({ getGiftHealth: jest.fn(async () => ({ links: { total: 4 } })) }));
 jest.mock("@/server/autopost/health", () => ({ getAutopostHealth: jest.fn(async () => ({ queue: { waiting: 3 } })) }));
 jest.mock("@/server/conversion-health", () => ({ getConversionHealth: jest.fn(async () => ({ signups30d: 0, activated30d: 0, checkoutCreators30d: 0, paidCreators30d: 0, mature7dCreators: 0, activatedWithin7d: 0, operations: {} })) }));
 jest.mock("@/server/user-tour/metrics", () => ({ getUserTourHealthStats: jest.fn(async () => ({ startedAccounts: 0, inProgressAccounts: 0, overlayLinkCopiedAccounts: 0, tasks: {}, trackedAccounts: 0, untrackedAccounts: 0, invalidProgressAccounts: 0, tasksPerAccount: 18, accountsWithProgress: 0, completedAccounts: 0, completedTasks: 0, skippedTasks: 0, completionRate: 0, averageProgress: 0, sections: {} })) }));
@@ -244,6 +245,7 @@ describe("lib/instanceHealth", () => {
 		expect(dbSelect).toHaveBeenCalledTimes(32);
 		expect(snapshot.crawler).toMatchObject({ dueRecent: 2, dueBackfill: 3, manualPending: 1, expiredLeases: 0, oldestDueAgeSeconds: 15.5 });
 		expect(snapshot.notifications).toMatchObject({ duePending: 4, expiredClaims: 1, failed: 1, skipped: 2 });
+		expect(snapshot.gifts).toEqual({ links: { total: 4 } });
 		expect(snapshot.autopost).toEqual({ queue: { waiting: 3 } });
 		expect(snapshot.counts.users).toBe(10);
 		expect(snapshot.counts.overlaysTotal).toBe(20);

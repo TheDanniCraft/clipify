@@ -1,6 +1,7 @@
 import { queuePaymentRecoveryEnded } from "@/server/notifications/pro-events";
 import "server-only";
 
+import { startSavedGifts } from "@/server/gifts";
 import { queueCancellationEmail, queueSubscriptionCancellationReminders } from "@/server/notifications/benefit-events";
 import { queueBillingMigrationEmail } from "@/server/notifications/billing-migration-events";
 import Stripe from "stripe";
@@ -183,5 +184,7 @@ export async function recomputeBillingEntitlements(userId: string, customer: { s
 		.set({ plan: hasPro ? Plan.Pro : Plan.Free, ...(customer.stripeCustomerId ? { stripeCustomerId: customer.stripeCustomerId } : {}), ...(customer.creemCustomerId ? { creemCustomerId: customer.creemCustomerId } : {}), updatedAt: now })
 		.where(eq(usersTable.id, userId));
 
+	// Before the reconciliation, so someone with a saved gift keeps Pro without a gap.
+	if (!hasPro) await startSavedGifts(userId, now);
 	await reconcileUserEntitlements(userId);
 }
