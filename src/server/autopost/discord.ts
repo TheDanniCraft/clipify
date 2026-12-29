@@ -1,9 +1,15 @@
 import "server-only";
 import { ButtonBuilder, ButtonStyle, ChannelType, ContainerBuilder, DiscordAPIError, TextDisplayBuilder, MessageFlags, OAuth2Scopes, PermissionFlagsBits, REST, RESTJSONErrorCodes, Routes, escapeMarkdown, type APIChannel, type APIGuildMember, type APIMessage, type APIRole, type ResponseLike } from "discord.js";
 import { discordCommands } from "./discord-commands";
+import { chosenPreview, previewCommand, previewName } from "./discord-preview";
 import { discordPostSchema, splitRoleMentions, type DiscordStyle } from "@lib/autopost";
 import { AutopostError } from "./render";
 import { autopostProviderConfiguration } from "@/auth/autopost-providers";
+
+declare global {
+	/** The preview that answers for the shared test bot. Undefined until Discord was asked. */
+	var __discordPreview: string | undefined;
+}
 
 /** Twitch purple, the accent of every Clipify message. */
 export const DISCORD_ACCENT = 0x9146ff;
@@ -30,12 +36,24 @@ export function discordUserInstallUrl() {
 	return url.toString();
 }
 
-/** Publishes the slash commands for server and user installs. The overwrite is idempotent. */
-export async function syncDiscordCommands() {
+/**
+ * Publishes the slash commands for server and user installs. The overwrite is idempotent.
+ * Previews share one bot: only the chosen one publishes its commands, so Discord shows what that preview can do. The first preview, or one chosen with /preview, claims the bot.
+ */
+export async function syncDiscordCommands({ claim = false } = {}) {
 	const config = autopostProviderConfiguration("discord");
 	if (!config?.botToken) return false;
-	await discordRest(30000).setToken(config.botToken).put(Routes.applicationCommands(config.clientId), { body: discordCommands });
-	return true;
+	const rest = discordRest(30000).setToken(config.botToken);
+	const route = Routes.applicationCommands(config.clientId);
+	const own = previewName();
+	if (!own) {
+		await rest.put(route, { body: discordCommands });
+		return true;
+	}
+	const chosen = claim ? own : (chosenPreview(await rest.get(route)) ?? own);
+	if (chosen === own) await rest.put(route, { body: [...discordCommands, previewCommand(own)] });
+	globalThis.__discordPreview = chosen;
+	return chosen === own;
 }
 
 /** Viewers write clip titles, so their text must not turn into formatting or into a link that hides its target. */

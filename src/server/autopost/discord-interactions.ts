@@ -47,7 +47,8 @@ function answer(card: ContainerBuilder, options: { everyone?: boolean; row?: Ret
 		data: { flags: options.everyone ? MessageFlags.IsComponentsV2 : MessageFlags.IsComponentsV2 | MessageFlags.Ephemeral, components: [card.toJSON(), ...(options.row ? [options.row] : [])], allowed_mentions: { parse: [] } },
 	};
 }
-const reply = (text: string) => answer(textCard(text));
+export const discordReply = (text: string) => answer(textCard(text));
+const reply = discordReply;
 
 const stringOption = (interaction: Interaction, name: string) => {
 	const value = interaction.data?.options?.find((option) => option.name === name)?.value;

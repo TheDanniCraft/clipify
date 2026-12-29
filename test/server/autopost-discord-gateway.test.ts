@@ -17,11 +17,13 @@ jest.mock("discord.js", () => {
 	return { ...jest.requireActual("discord.js"), Client };
 });
 const answer = jest.fn();
-jest.mock("@/server/autopost/discord-interactions", () => ({ answerDiscordInteraction: (...args: unknown[]) => answer(...args) }));
+jest.mock("@/server/autopost/discord-interactions", () => ({ answerDiscordInteraction: (...args: unknown[]) => answer(...args), discordReply: (text: string) => ({ text }) }));
 const capture = jest.fn();
 jest.mock("@lib/sentryServer", () => ({ captureUnexpectedError: (...args: unknown[]) => capture(...args) }));
 import { DiscordAPIError } from "discord.js";
+import { syncDiscordCommands } from "@/server/autopost/discord";
 import { connectDiscordBot } from "@/server/autopost/discord-gateway";
+import { previewName } from "@/server/autopost/discord-preview";
 
 const flush = () => new Promise((resolve) => setImmediate(resolve));
 beforeEach(() => {
@@ -73,4 +75,79 @@ it("does nothing without a bot token", async () => {
 	delete process.env.DISCORD_BOT_TOKEN;
 	await connectDiscordBot();
 	expect(clients).toHaveLength(0);
+});
+
+describe("previews that share the test bot", () => {
+	const environment = { ...process.env };
+	const discord = { commands: [] as { name: string; description?: string }[] };
+	const command = (number: string) => ({ t: "INTERACTION_CREATE", d: { id: number, token: "t", type: 2, data: { name: "preview", type: 1, options: [{ name: "number", value: number }] } } });
+	const help = { t: "INTERACTION_CREATE", d: { id: "help", token: "t", type: 2, data: { name: "help", type: 1 } } };
+	const answers = () => clients[0].rest.post.mock.calls.map(([, { body }]) => body.text ?? body.type);
+	const names = () => discord.commands.map(({ name }) => name);
+	beforeEach(() => {
+		discord.commands = [];
+		globalThis.__discordPreview = undefined;
+		Object.assign(process.env, { IS_PREVIEW: "true", COOLIFY_URL: "https://beta-667.clipify.example", COOLIFY_RESOURCE_UUID: "app" });
+		jest.spyOn(globalThis, "fetch").mockImplementation(async (_url, init) => {
+			if (init?.method === "PUT") discord.commands = JSON.parse(String(init.body));
+			return Response.json(discord.commands);
+		});
+	});
+	afterEach(() => {
+		jest.restoreAllMocks();
+		jest.useRealTimers();
+		process.env = { ...environment };
+	});
+
+	it("claims a bot nobody uses and stays quiet once another preview was chosen", async () => {
+		await expect(syncDiscordCommands()).resolves.toBe(true);
+		expect(discord.commands.at(-1)).toMatchObject({ name: "preview", description: "Choose which preview answers, now 667", default_member_permissions: "32" });
+		await connectDiscordBot();
+		clients[0].emit("raw", help);
+		await flush();
+		expect(answers()).toEqual([4]);
+
+		discord.commands = [{ name: "preview", description: "Choose which preview answers, now 700" }];
+		await expect(syncDiscordCommands()).resolves.toBe(false);
+		expect(names()).toEqual(["preview"]);
+		clients[0].emit("raw", help);
+		await flush();
+		expect(answers()).toEqual([4]);
+	});
+
+	it("takes over when it is chosen and publishes its own commands", async () => {
+		discord.commands = [{ name: "preview", description: "Choose which preview answers, now 700" }];
+		await syncDiscordCommands();
+		await connectDiscordBot();
+		clients[0].emit("raw", command("#667"));
+		await new Promise((resolve) => setTimeout(resolve, 100));
+		expect(answers()).toEqual(["Preview 667 answers now."]);
+		expect(names()).toContain("help");
+		clients[0].emit("raw", help);
+		await flush();
+		expect(answers()).toHaveLength(2);
+	});
+
+	it("hands over to a running preview and says when the chosen one is not running", async () => {
+		await syncDiscordCommands();
+		await connectDiscordBot();
+		clients[0].emit("raw", command("999"));
+		await new Promise((resolve) => setTimeout(resolve, 2200));
+		expect(answers()).toEqual(["This preview is not running. Nothing changed."]);
+		expect(globalThis.__discordPreview).toBe("667");
+
+		clients[0].rest.post.mockRejectedValueOnce(new DiscordAPIError({ code: 40060, message: "x" }, 40060, 400, "POST", "https://discord.com", { body: undefined, files: undefined }));
+		clients[0].emit("raw", command("700"));
+		discord.commands = [{ name: "preview", description: "Choose which preview answers, now 700" }];
+		await new Promise((resolve) => setTimeout(resolve, 2200));
+		expect(globalThis.__discordPreview).toBe("700");
+		expect(capture).not.toHaveBeenCalled();
+	});
+});
+
+it("knows previews by their number and never treats production as one", () => {
+	const env = (values: Record<string, string>) => values as unknown as NodeJS.ProcessEnv;
+	expect(previewName(env({ IS_PREVIEW: "true", COOLIFY_URL: "https://beta-12.clipify.example", COOLIFY_RESOURCE_UUID: "app" }))).toBe("12");
+	expect(previewName(env({ NODE_ENV: "development" }))).toBe("local");
+	expect(previewName(env({ NODE_ENV: "production", COOLIFY_URL: "https://clipify.us", COOLIFY_RESOURCE_UUID: "app" }))).toBeNull();
 });
