@@ -273,22 +273,22 @@ export default function AutopostApprovalModal({ ownerId, post, onClose, onDone }
 									</div>
 								) : null}
 							</div>
-							<Checkbox variant='secondary' isSelected={consent} onChange={setConsent}>
+							<Checkbox variant='secondary' isRequired isSelected={consent} onChange={setConsent}>
 								<Checkbox.Content>
 									<Checkbox.Control>
 										<Checkbox.Indicator />
 									</Checkbox.Control>
-									<Label>
+									<Label isRequired>
 										By posting, you agree to TikTok&apos;s{" "}
 										{branded ? (
 											<>
-												<Link href='https://www.tiktok.com/legal/page/global/bc-policy/en' target='_blank' rel='noopener noreferrer'>
+												<Link className='text-accent-soft-foreground underline' href='https://www.tiktok.com/legal/page/global/bc-policy/en' target='_blank' rel='noopener noreferrer'>
 													Branded Content Policy
 												</Link>{" "}
 												and{" "}
 											</>
 										) : null}
-										<Link href='https://www.tiktok.com/legal/page/global/music-usage-confirmation/en' target='_blank' rel='noopener noreferrer'>
+										<Link className='text-accent-soft-foreground underline' href='https://www.tiktok.com/legal/page/global/music-usage-confirmation/en' target='_blank' rel='noopener noreferrer'>
 											Music Usage Confirmation
 										</Link>
 										.
