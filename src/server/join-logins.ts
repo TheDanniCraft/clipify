@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { and, eq, inArray, or } from "drizzle-orm";
 import { db } from "@/db/client";
 import { account, invitation, member, oauthAccessToken, oauthClient, oauthConsent, oauthRefreshToken, passkey, session, user } from "@/db/auth-schema";
-import { accountDeletionRequestsTable, agencyAccountsTable, agencyCreatorLinksTable, auditEventsTable, connectedAppGrantsTable, creatorAccountsTable, creatorIdentityLinksTable, mcpConnectionGrantsTable, mcpMutationRetriesTable, runnerProviderStatesTable, usersTable } from "@/db/schema";
+import { accountDeletionRequestsTable, agencyAccountsTable, agencyCreatorLinksTable, auditEventsTable, connectedAppGrantsTable, creatorAccountsTable, creatorIdentityLinksTable, discordMutedPeopleTable, mcpConnectionGrantsTable, mcpMutationRetriesTable, runnerProviderStatesTable, usersTable } from "@/db/schema";
 import { hasConfirmedSignInEmail } from "@/auth/confirmed-email";
 
 export type JoinOutcome = "joined" | "already-joined" | "twitch-login-has-email" | "email-login-unconfirmed" | "email-login-has-creator";
@@ -45,6 +45,9 @@ async function moveReferences(tx: Transaction, from: string, to: string) {
 	await tx.update(accountDeletionRequestsTable).set({ requestedBy: to }).where(eq(accountDeletionRequestsTable.requestedBy, from));
 	await tx.update(accountDeletionRequestsTable).set({ recoveredBy: to }).where(eq(accountDeletionRequestsTable.recoveredBy, from));
 	await tx.update(auditEventsTable).set({ actorUserId: to }).where(eq(auditEventsTable.actorUserId, from));
+	// Both logins may have turned the messages off, so the row is copied; the old one ends with its login.
+	const muted = await tx.select().from(discordMutedPeopleTable).where(eq(discordMutedPeopleTable.authUserId, from));
+	if (muted.length) await tx.insert(discordMutedPeopleTable).values({ authUserId: to, createdAt: muted[0].createdAt }).onConflictDoNothing();
 }
 
 /**
