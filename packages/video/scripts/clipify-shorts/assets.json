@@ -16,18 +16,10 @@
 		"source": "https://mixkit.co/license/#musicFree"
 	},
 	{
-		"path": "music/light-it-up-boy.mp3",
-		"url": "https://assets.mixkit.co/music/849/849.mp3",
-		"sha256": "81524013af681bb0ae425281b889ad4c69165e363cdc858eac248d315512f2a1",
-		"credit": "Light it Up Boy by Michael Ramir C.",
-		"license": "Mixkit Stock Music Free License",
-		"source": "https://mixkit.co/license/#musicFree"
-	},
-	{
-		"path": "music/tonight.mp3",
-		"url": "https://assets.mixkit.co/music/841/841.mp3",
-		"sha256": "d5166b70a80bb4b42a6ff1713d3e36b2ab3bdf55edda89f573454e060ac7819e",
-		"credit": "Tonight by Michael Ramir C.",
+		"path": "music/this-our-year.mp3",
+		"url": "https://assets.mixkit.co/music/927/927.mp3",
+		"sha256": "ffadc3e3e48938e9a16f302567fe2298144382e69a643195c7a35f01b13e2ad4",
+		"credit": "This Our Year! (Happy New Year!) by Michael Ramir C.",
 		"license": "Mixkit Stock Music Free License",
 		"source": "https://mixkit.co/license/#musicFree"
 	},

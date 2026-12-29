@@ -2,7 +2,7 @@
 
 - **Message:** see your year in Twitch clips and who clipped you the most.
 - **Format:** 30 fps, 996 frames (33.2 s), 9:16, 4:5 and 16:9. TikTok, Shorts, Reddit.
-- **Voice:** `am_fenrir`, speed 1.12. **Music:** Light it Up Boy, continuous.
+- **Voice:** `am_fenrir`, speed 1.12. **Music:** This Our Year! (Happy New Year!), continuous, full band enters on "Clipped 2026".
 
 | Scene | Frames     | Purpose                                |
 | ----- | ---------- | -------------------------------------- |
