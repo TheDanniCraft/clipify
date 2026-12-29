@@ -13,7 +13,7 @@ import { validateAuth } from "@actions/auth";
 import { db } from "@/db/client";
 import { auditEventsTable, billingSubscriptionItemsTable, billingSubscriptionsTable, overlaysTable, usersTable } from "@/db/schema";
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
-import { getActiveCampaignOffer } from "@lib/campaignOffers";
+import { getActiveCampaigns } from "@/server/campaigns";
 import { tryRateLimit } from "@actions/rateLimit";
 import { resolveUserEntitlements } from "@lib/entitlements";
 import { EntitlementGrantSource } from "@types";
@@ -373,10 +373,10 @@ export async function generateCheckout(productKeys: BillingProduct[] | Array<{ p
 	}
 
 	const rawCode = cookieStore.get("offer")?.value;
-	const campaignOffer = productsToBuy.length === 1 && productsToBuy[0] === BillingProduct.Pro ? await getActiveCampaignOffer() : null;
+	const campaign = productsToBuy.length === 1 && productsToBuy[0] === BillingProduct.Pro ? (await getActiveCampaigns()).pricing : null;
 	const normalizedCookieCode = rawCode?.trim().toUpperCase();
-	const normalizedCampaignCode = campaignOffer?.offerCode?.trim().toUpperCase();
-	const offerCode = normalizedCookieCode || (campaignOffer?.autoApplyAtCheckout ? normalizedCampaignCode : undefined);
+	const normalizedCampaignCode = campaign?.code;
+	const offerCode = normalizedCookieCode || normalizedCampaignCode || undefined;
 	let promo: Stripe.PromotionCode | null = null;
 	if (offerCode && /^[A-Za-z0-9]+$/.test(offerCode)) {
 		const promoList = await stripe.promotionCodes.list({
@@ -412,7 +412,7 @@ export async function generateCheckout(productKeys: BillingProduct[] | Array<{ p
 			billingCycle: checkoutCycle,
 			products: productsToBuy.join(","),
 			billingCycles: checkoutProducts.map((entry) => `${entry.product}:${entry.billingCycle}`).join(","),
-			campaignSlug: campaignOffer?.slug ?? "",
+			campaignSlug: campaign?.slug ?? "",
 			offerCode: offerCode ?? "",
 			...(analyticsFeature ? { analyticsFeature } : {}),
 		},
@@ -484,13 +484,20 @@ async function generateCreemCheckout(authUser: { id: string; email: string }, cy
 		successUrl: successUrl.toString(),
 		metadata: { userId: authUser.id, source: source ?? "upgrade_modal", billingCycle: cycle, products: BillingProduct.Pro, ...(analyticsFeature ? { analyticsFeature } : {}) },
 	};
-	const discountCode = offerCode && /^[A-Z0-9]+$/.test(offerCode) ? offerCode : undefined;
-	const checkout = await createCreemCheckout({ ...input, ...(discountCode ? { discountCode } : {}) }).catch((error: unknown) => {
-		// Creem rejects the whole checkout when a code is unknown (404), expired or for the other plan (400). A stale offer must not stop a purchase.
-		const status = (error as { statusCode?: number } | null)?.statusCode;
-		if (!discountCode || (status !== 400 && status !== 404)) throw error;
-		return createCreemCheckout(input);
-	});
+	const { pricing: campaign } = await getActiveCampaigns();
+	const codes = [...new Set([offerCode, campaign?.code])].filter((code): code is string => Boolean(code && /^[A-Z0-9]+$/.test(code)));
+	let checkout: Awaited<ReturnType<typeof createCreemCheckout>> | null = null;
+	for (const discountCode of codes) {
+		const isCampaign = discountCode === campaign?.code;
+		checkout = await createCreemCheckout({ ...input, discountCode, metadata: { ...input.metadata, ...(isCampaign ? { campaignSlug: campaign.slug } : {}) } }).catch((error: unknown) => {
+			// Creem rejects the whole checkout when a code is unknown (404), expired or for the other plan (400). A stale offer must not stop a purchase.
+			const status = (error as { statusCode?: number } | null)?.statusCode;
+			if (status !== 400 && status !== 404) throw error;
+			return null;
+		});
+		if (checkout) break;
+	}
+	checkout ??= await createCreemCheckout(input);
 	await recordProductOutcome({ outcome: "checkout_created", creatorId: authUser.id, key: checkout.id, metadata: { cycle, source: source ?? "upgrade_modal", ...(analyticsFeature ? { feature: analyticsFeature } : {}) } });
 	return checkout.checkoutUrl ?? null;
 }

@@ -67,7 +67,7 @@ describe("Better Auth hooks own Clipify creator setup", () => {
 		const allocations = (await fixture.pool.query("SELECT * FROM agency_license_allocations WHERE id=$1", [allocationId])).rows;
 		migrate();
 		migrate();
-		expect((await fixture.pool.query("SELECT * FROM entitlement_grants WHERE id=$1", [grantId])).rows).toEqual(grants);
+		expect((await fixture.pool.query("SELECT * FROM entitlement_grants WHERE id=$1", [grantId])).rows).toEqual(grants.map((grant) => ({ ...grant, gift: null })));
 		expect((await fixture.pool.query("SELECT * FROM agency_license_allocations WHERE id=$1", [allocationId])).rows).toEqual(allocations);
 	});
 

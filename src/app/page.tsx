@@ -1,7 +1,7 @@
 import { socialPreview } from "@lib/socialPreview";
 import HomePageClient from "./HomePageClient";
 import type { Metadata } from "next";
-import { getActiveCampaignOffer } from "@lib/campaignOffers";
+import { getActiveCampaigns } from "@/server/campaigns";
 import { resolvePublicPricing } from "@/server/publicPricing";
 
 export const dynamic = "force-dynamic";
@@ -18,7 +18,7 @@ export const metadata: Metadata = {
 };
 
 export default async function Home() {
-	const [campaignOffer, pricing] = await Promise.all([getActiveCampaignOffer(), resolvePublicPricing()]);
+	const [campaigns, pricing] = await Promise.all([getActiveCampaigns(), resolvePublicPricing()]);
 
-	return <HomePageClient campaignOffer={campaignOffer} pricing={pricing} />;
+	return <HomePageClient banner={campaigns.landing} campaign={campaigns.pricing} pricing={pricing} />;
 }

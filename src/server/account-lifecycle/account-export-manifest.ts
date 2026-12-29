@@ -30,6 +30,8 @@ export const accountExportCoverage: Record<string, { paths: string[] } | { exclu
 	"public.creator_identity_links": { paths: ["identity.identityLinks"] },
 	"public.entitlement_grants": { paths: ["billing.entitlements"] },
 	"public.galleries": { paths: ["content.galleries"] },
+	"public.gift_links": { paths: ["billing.giftLinks"] },
+	"public.gift_openings": { paths: ["billing.giftOpenings"] },
 	"public.mcp_connection_grants": { paths: ["mcp.grants"] },
 	"public.mcp_grant_creators": { paths: ["mcp.creatorApprovals"] },
 	"public.mcp_mutation_retries": { paths: ["aiApps.retryRecords"] },

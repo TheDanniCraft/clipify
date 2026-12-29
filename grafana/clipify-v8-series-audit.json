@@ -696,6 +696,42 @@
 			"title": "Failure reasons in 24 hours",
 			"policy": "shared-gauge",
 			"queryChanged": true
+		},
+		{
+			"id": 820,
+			"title": "Gift links",
+			"policy": "shared-gauge",
+			"queryChanged": true
+		},
+		{
+			"id": 821,
+			"title": "Gift links that can be opened",
+			"policy": "shared-gauge",
+			"queryChanged": true
+		},
+		{
+			"id": 822,
+			"title": "Gifts not opened yet",
+			"policy": "shared-gauge",
+			"queryChanged": true
+		},
+		{
+			"id": 823,
+			"title": "Gifts opened",
+			"policy": "shared-gauge",
+			"queryChanged": true
+		},
+		{
+			"id": 824,
+			"title": "Gifts opened in 24 hours",
+			"policy": "shared-gauge",
+			"queryChanged": true
+		},
+		{
+			"id": 825,
+			"title": "Gifts saved for later",
+			"policy": "shared-gauge",
+			"queryChanged": true
 		}
 	]
 }

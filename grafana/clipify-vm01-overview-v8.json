@@ -16058,6 +16058,552 @@
 						}
 					}
 				}
+			},
+			"panel-820": {
+				"kind": "Panel",
+				"spec": {
+					"id": 820,
+					"title": "Gift links",
+					"description": "All gift links, without unpaid ones.",
+					"links": [],
+					"data": {
+						"kind": "QueryGroup",
+						"spec": {
+							"queries": [
+								{
+									"kind": "PanelQuery",
+									"spec": {
+										"query": {
+											"kind": "DataQuery",
+											"group": "influxdb",
+											"version": "v0",
+											"datasource": {
+												"name": "efg3es37pgh6ob"
+											},
+											"spec": {
+												"query": "from(bucket: \"clipify_monitor\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"clipify_vm01\")\n  |> filter(fn: (r) => r._field == \"gifts_links_total\")\n  |> keep(columns: [\"_time\", \"_value\", \"_field\"])\n  |> group(columns: [\"_field\"])\n  |> sort(columns: [\"_time\"])\n  |> last()"
+											}
+										},
+										"refId": "A",
+										"hidden": false
+									}
+								}
+							],
+							"transformations": [],
+							"queryOptions": {}
+						}
+					},
+					"vizConfig": {
+						"kind": "VizConfig",
+						"group": "stat",
+						"version": "13.2.0-31775358088",
+						"spec": {
+							"options": {
+								"colorMode": "value",
+								"graphMode": "area",
+								"justifyMode": "center",
+								"orientation": "auto",
+								"percentChangeColorMode": "standard",
+								"reduceOptions": {
+									"calcs": ["lastNotNull"],
+									"fields": "",
+									"values": false
+								},
+								"showPercentChange": false,
+								"textMode": "auto",
+								"wideLayout": true
+							},
+							"fieldConfig": {
+								"defaults": {
+									"unit": "short",
+									"decimals": 0,
+									"thresholds": {
+										"mode": "absolute",
+										"steps": [
+											{
+												"value": 0,
+												"color": "green"
+											}
+										]
+									},
+									"color": {
+										"mode": "thresholds"
+									},
+									"noValue": "No data yet"
+								},
+								"overrides": [
+									{
+										"matcher": {
+											"id": "byRegexp",
+											"options": "^(?:(?:_value\\s+)?gifts_links_total(?:\\s*\\{[^}]*\\})?|_value\\s*\\{[^}]*\\b_field=\"gifts_links_total\"[^}]*\\})$"
+										},
+										"properties": [
+											{
+												"id": "displayName",
+												"value": "Gift links"
+											}
+										]
+									}
+								]
+							}
+						}
+					}
+				}
+			},
+			"panel-821": {
+				"kind": "Panel",
+				"spec": {
+					"id": 821,
+					"title": "Gift links that can be opened",
+					"description": "Links that have not ended and still have uses left.",
+					"links": [],
+					"data": {
+						"kind": "QueryGroup",
+						"spec": {
+							"queries": [
+								{
+									"kind": "PanelQuery",
+									"spec": {
+										"query": {
+											"kind": "DataQuery",
+											"group": "influxdb",
+											"version": "v0",
+											"datasource": {
+												"name": "efg3es37pgh6ob"
+											},
+											"spec": {
+												"query": "from(bucket: \"clipify_monitor\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"clipify_vm01\")\n  |> filter(fn: (r) => r._field == \"gifts_links_active\")\n  |> keep(columns: [\"_time\", \"_value\", \"_field\"])\n  |> group(columns: [\"_field\"])\n  |> sort(columns: [\"_time\"])\n  |> last()"
+											}
+										},
+										"refId": "A",
+										"hidden": false
+									}
+								}
+							],
+							"transformations": [],
+							"queryOptions": {}
+						}
+					},
+					"vizConfig": {
+						"kind": "VizConfig",
+						"group": "stat",
+						"version": "13.2.0-31775358088",
+						"spec": {
+							"options": {
+								"colorMode": "value",
+								"graphMode": "area",
+								"justifyMode": "center",
+								"orientation": "auto",
+								"percentChangeColorMode": "standard",
+								"reduceOptions": {
+									"calcs": ["lastNotNull"],
+									"fields": "",
+									"values": false
+								},
+								"showPercentChange": false,
+								"textMode": "auto",
+								"wideLayout": true
+							},
+							"fieldConfig": {
+								"defaults": {
+									"unit": "short",
+									"decimals": 0,
+									"thresholds": {
+										"mode": "absolute",
+										"steps": [
+											{
+												"value": 0,
+												"color": "green"
+											}
+										]
+									},
+									"color": {
+										"mode": "thresholds"
+									},
+									"noValue": "No data yet"
+								},
+								"overrides": [
+									{
+										"matcher": {
+											"id": "byRegexp",
+											"options": "^(?:(?:_value\\s+)?gifts_links_active(?:\\s*\\{[^}]*\\})?|_value\\s*\\{[^}]*\\b_field=\"gifts_links_active\"[^}]*\\})$"
+										},
+										"properties": [
+											{
+												"id": "displayName",
+												"value": "Gift links that can be opened"
+											}
+										]
+									}
+								]
+							}
+						}
+					}
+				}
+			},
+			"panel-822": {
+				"kind": "Panel",
+				"spec": {
+					"id": 822,
+					"title": "Gifts not opened yet",
+					"description": "Active links nobody has opened so far.",
+					"links": [],
+					"data": {
+						"kind": "QueryGroup",
+						"spec": {
+							"queries": [
+								{
+									"kind": "PanelQuery",
+									"spec": {
+										"query": {
+											"kind": "DataQuery",
+											"group": "influxdb",
+											"version": "v0",
+											"datasource": {
+												"name": "efg3es37pgh6ob"
+											},
+											"spec": {
+												"query": "from(bucket: \"clipify_monitor\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"clipify_vm01\")\n  |> filter(fn: (r) => r._field == \"gifts_links_unopened\")\n  |> keep(columns: [\"_time\", \"_value\", \"_field\"])\n  |> group(columns: [\"_field\"])\n  |> sort(columns: [\"_time\"])\n  |> last()"
+											}
+										},
+										"refId": "A",
+										"hidden": false
+									}
+								}
+							],
+							"transformations": [],
+							"queryOptions": {}
+						}
+					},
+					"vizConfig": {
+						"kind": "VizConfig",
+						"group": "stat",
+						"version": "13.2.0-31775358088",
+						"spec": {
+							"options": {
+								"colorMode": "value",
+								"graphMode": "area",
+								"justifyMode": "center",
+								"orientation": "auto",
+								"percentChangeColorMode": "standard",
+								"reduceOptions": {
+									"calcs": ["lastNotNull"],
+									"fields": "",
+									"values": false
+								},
+								"showPercentChange": false,
+								"textMode": "auto",
+								"wideLayout": true
+							},
+							"fieldConfig": {
+								"defaults": {
+									"unit": "short",
+									"decimals": 0,
+									"thresholds": {
+										"mode": "absolute",
+										"steps": [
+											{
+												"value": 0,
+												"color": "green"
+											}
+										]
+									},
+									"color": {
+										"mode": "thresholds"
+									},
+									"noValue": "No data yet"
+								},
+								"overrides": [
+									{
+										"matcher": {
+											"id": "byRegexp",
+											"options": "^(?:(?:_value\\s+)?gifts_links_unopened(?:\\s*\\{[^}]*\\})?|_value\\s*\\{[^}]*\\b_field=\"gifts_links_unopened\"[^}]*\\})$"
+										},
+										"properties": [
+											{
+												"id": "displayName",
+												"value": "Gifts not opened yet"
+											}
+										]
+									}
+								]
+							}
+						}
+					}
+				}
+			},
+			"panel-823": {
+				"kind": "Panel",
+				"spec": {
+					"id": 823,
+					"title": "Gifts opened",
+					"description": "How many times someone opened a gift link.",
+					"links": [],
+					"data": {
+						"kind": "QueryGroup",
+						"spec": {
+							"queries": [
+								{
+									"kind": "PanelQuery",
+									"spec": {
+										"query": {
+											"kind": "DataQuery",
+											"group": "influxdb",
+											"version": "v0",
+											"datasource": {
+												"name": "efg3es37pgh6ob"
+											},
+											"spec": {
+												"query": "from(bucket: \"clipify_monitor\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"clipify_vm01\")\n  |> filter(fn: (r) => r._field == \"gifts_opened_total\")\n  |> keep(columns: [\"_time\", \"_value\", \"_field\"])\n  |> group(columns: [\"_field\"])\n  |> sort(columns: [\"_time\"])\n  |> last()"
+											}
+										},
+										"refId": "A",
+										"hidden": false
+									}
+								}
+							],
+							"transformations": [],
+							"queryOptions": {}
+						}
+					},
+					"vizConfig": {
+						"kind": "VizConfig",
+						"group": "stat",
+						"version": "13.2.0-31775358088",
+						"spec": {
+							"options": {
+								"colorMode": "value",
+								"graphMode": "area",
+								"justifyMode": "center",
+								"orientation": "auto",
+								"percentChangeColorMode": "standard",
+								"reduceOptions": {
+									"calcs": ["lastNotNull"],
+									"fields": "",
+									"values": false
+								},
+								"showPercentChange": false,
+								"textMode": "auto",
+								"wideLayout": true
+							},
+							"fieldConfig": {
+								"defaults": {
+									"unit": "short",
+									"decimals": 0,
+									"thresholds": {
+										"mode": "absolute",
+										"steps": [
+											{
+												"value": 0,
+												"color": "green"
+											}
+										]
+									},
+									"color": {
+										"mode": "thresholds"
+									},
+									"noValue": "No data yet"
+								},
+								"overrides": [
+									{
+										"matcher": {
+											"id": "byRegexp",
+											"options": "^(?:(?:_value\\s+)?gifts_opened_total(?:\\s*\\{[^}]*\\})?|_value\\s*\\{[^}]*\\b_field=\"gifts_opened_total\"[^}]*\\})$"
+										},
+										"properties": [
+											{
+												"id": "displayName",
+												"value": "Gifts opened"
+											}
+										]
+									}
+								]
+							}
+						}
+					}
+				}
+			},
+			"panel-824": {
+				"kind": "Panel",
+				"spec": {
+					"id": 824,
+					"title": "Gifts opened in 24 hours",
+					"description": "Gift openings in the last 24 hours.",
+					"links": [],
+					"data": {
+						"kind": "QueryGroup",
+						"spec": {
+							"queries": [
+								{
+									"kind": "PanelQuery",
+									"spec": {
+										"query": {
+											"kind": "DataQuery",
+											"group": "influxdb",
+											"version": "v0",
+											"datasource": {
+												"name": "efg3es37pgh6ob"
+											},
+											"spec": {
+												"query": "from(bucket: \"clipify_monitor\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"clipify_vm01\")\n  |> filter(fn: (r) => r._field == \"gifts_opened_last24h\")\n  |> keep(columns: [\"_time\", \"_value\", \"_field\"])\n  |> group(columns: [\"_field\"])\n  |> sort(columns: [\"_time\"])\n  |> last()"
+											}
+										},
+										"refId": "A",
+										"hidden": false
+									}
+								}
+							],
+							"transformations": [],
+							"queryOptions": {}
+						}
+					},
+					"vizConfig": {
+						"kind": "VizConfig",
+						"group": "stat",
+						"version": "13.2.0-31775358088",
+						"spec": {
+							"options": {
+								"colorMode": "value",
+								"graphMode": "area",
+								"justifyMode": "center",
+								"orientation": "auto",
+								"percentChangeColorMode": "standard",
+								"reduceOptions": {
+									"calcs": ["lastNotNull"],
+									"fields": "",
+									"values": false
+								},
+								"showPercentChange": false,
+								"textMode": "auto",
+								"wideLayout": true
+							},
+							"fieldConfig": {
+								"defaults": {
+									"unit": "short",
+									"decimals": 0,
+									"thresholds": {
+										"mode": "absolute",
+										"steps": [
+											{
+												"value": 0,
+												"color": "green"
+											}
+										]
+									},
+									"color": {
+										"mode": "thresholds"
+									},
+									"noValue": "No data yet"
+								},
+								"overrides": [
+									{
+										"matcher": {
+											"id": "byRegexp",
+											"options": "^(?:(?:_value\\s+)?gifts_opened_last24h(?:\\s*\\{[^}]*\\})?|_value\\s*\\{[^}]*\\b_field=\"gifts_opened_last24h\"[^}]*\\})$"
+										},
+										"properties": [
+											{
+												"id": "displayName",
+												"value": "Gifts opened in 24 hours"
+											}
+										]
+									}
+								]
+							}
+						}
+					}
+				}
+			},
+			"panel-825": {
+				"kind": "Panel",
+				"spec": {
+					"id": 825,
+					"title": "Gifts saved for later",
+					"description": "Gifts of people who still pay. They start when the paid plan ends.",
+					"links": [],
+					"data": {
+						"kind": "QueryGroup",
+						"spec": {
+							"queries": [
+								{
+									"kind": "PanelQuery",
+									"spec": {
+										"query": {
+											"kind": "DataQuery",
+											"group": "influxdb",
+											"version": "v0",
+											"datasource": {
+												"name": "efg3es37pgh6ob"
+											},
+											"spec": {
+												"query": "from(bucket: \"clipify_monitor\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"clipify_vm01\")\n  |> filter(fn: (r) => r._field == \"gifts_opened_saved\")\n  |> keep(columns: [\"_time\", \"_value\", \"_field\"])\n  |> group(columns: [\"_field\"])\n  |> sort(columns: [\"_time\"])\n  |> last()"
+											}
+										},
+										"refId": "A",
+										"hidden": false
+									}
+								}
+							],
+							"transformations": [],
+							"queryOptions": {}
+						}
+					},
+					"vizConfig": {
+						"kind": "VizConfig",
+						"group": "stat",
+						"version": "13.2.0-31775358088",
+						"spec": {
+							"options": {
+								"colorMode": "value",
+								"graphMode": "area",
+								"justifyMode": "center",
+								"orientation": "auto",
+								"percentChangeColorMode": "standard",
+								"reduceOptions": {
+									"calcs": ["lastNotNull"],
+									"fields": "",
+									"values": false
+								},
+								"showPercentChange": false,
+								"textMode": "auto",
+								"wideLayout": true
+							},
+							"fieldConfig": {
+								"defaults": {
+									"unit": "short",
+									"decimals": 0,
+									"thresholds": {
+										"mode": "absolute",
+										"steps": [
+											{
+												"value": 0,
+												"color": "green"
+											}
+										]
+									},
+									"color": {
+										"mode": "thresholds"
+									},
+									"noValue": "No data yet"
+								},
+								"overrides": [
+									{
+										"matcher": {
+											"id": "byRegexp",
+											"options": "^(?:(?:_value\\s+)?gifts_opened_saved(?:\\s*\\{[^}]*\\})?|_value\\s*\\{[^}]*\\b_field=\"gifts_opened_saved\"[^}]*\\})$"
+										},
+										"properties": [
+											{
+												"id": "displayName",
+												"value": "Gifts saved for later"
+											}
+										]
+									}
+								]
+							}
+						}
+					}
+				}
 			}
 		},
 		"layout": {
@@ -16766,6 +17312,77 @@
 												"element": {
 													"kind": "ElementReference",
 													"name": "panel-49"
+												}
+											}
+										}
+									]
+								}
+							}
+						}
+					},
+					{
+						"kind": "RowsLayoutRow",
+						"spec": {
+							"title": "Gifts",
+							"collapse": false,
+							"layout": {
+								"kind": "AutoGridLayout",
+								"spec": {
+									"maxColumnCount": 3,
+									"columnWidthMode": "narrow",
+									"rowHeightMode": "short",
+									"items": [
+										{
+											"kind": "AutoGridLayoutItem",
+											"spec": {
+												"element": {
+													"kind": "ElementReference",
+													"name": "panel-820"
+												}
+											}
+										},
+										{
+											"kind": "AutoGridLayoutItem",
+											"spec": {
+												"element": {
+													"kind": "ElementReference",
+													"name": "panel-821"
+												}
+											}
+										},
+										{
+											"kind": "AutoGridLayoutItem",
+											"spec": {
+												"element": {
+													"kind": "ElementReference",
+													"name": "panel-822"
+												}
+											}
+										},
+										{
+											"kind": "AutoGridLayoutItem",
+											"spec": {
+												"element": {
+													"kind": "ElementReference",
+													"name": "panel-823"
+												}
+											}
+										},
+										{
+											"kind": "AutoGridLayoutItem",
+											"spec": {
+												"element": {
+													"kind": "ElementReference",
+													"name": "panel-824"
+												}
+											}
+										},
+										{
+											"kind": "AutoGridLayoutItem",
+											"spec": {
+												"element": {
+													"kind": "ElementReference",
+													"name": "panel-825"
 												}
 											}
 										}

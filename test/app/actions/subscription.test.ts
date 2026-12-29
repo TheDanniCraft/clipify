@@ -22,7 +22,7 @@ const pricesList = jest.fn();
 const validateAuth = jest.fn();
 const getBaseUrl = jest.fn();
 const cookies = jest.fn();
-const getActiveCampaignOffer = jest.fn();
+const getActiveCampaigns = jest.fn();
 const resolveUserEntitlements = jest.fn();
 const requestDatabaseAccountDeletion = jest.fn();
 const recoverDatabaseAccountDeletion = jest.fn();
@@ -86,8 +86,8 @@ jest.mock("@/db/client", () => ({
 	db,
 }));
 
-jest.mock("@lib/campaignOffers", () => ({
-	getActiveCampaignOffer: (...args: unknown[]) => getActiveCampaignOffer(...args),
+jest.mock("@/server/campaigns", () => ({
+	getActiveCampaigns: (...args: unknown[]) => getActiveCampaigns(...args),
 }));
 
 jest.mock("@lib/entitlements", () => ({
@@ -131,7 +131,7 @@ describe("actions/subscription", () => {
 			email: "alice@example.com",
 			stripeCustomerId: null,
 		});
-		getActiveCampaignOffer.mockResolvedValue(null);
+		getActiveCampaigns.mockResolvedValue({ landing: null, pricing: null, dashboard: null, giftThemes: [] });
 		resolveUserEntitlements.mockResolvedValue({ proAccess: false, reverseTrialActive: false });
 		tryRateLimit.mockResolvedValue({ success: true });
 		prepareDatabaseAccountDataExport.mockResolvedValue({ authUserId: "auth-1", creatorId: "user-1", organizationId: "org-1", email: "alice@example.com" });
@@ -295,15 +295,15 @@ describe("actions/subscription", () => {
 		expect(customersCreate).not.toHaveBeenCalled();
 	});
 
-	it.each([true, false])("honors campaign auto-apply=%s without needing an offer cookie", async (autoApplyAtCheckout) => {
+	it.each([true, false])("applies the code of the campaign without an offer cookie, on the pricing pages=%s", async (isOnPricing) => {
 		validateAuth.mockResolvedValue({ id: "user-1", email: "alice@example.com", stripeCustomerId: "cus_existing" });
 		subscriptionsList.mockResolvedValue({ data: [] });
-		getActiveCampaignOffer.mockResolvedValue({ slug: "summer", offerCode: "summer", autoApplyAtCheckout });
+		getActiveCampaigns.mockResolvedValue({ pricing: isOnPricing ? { slug: "summer", code: "SUMMER" } : null });
 		promotionCodesList.mockResolvedValue({ data: [{ id: "promo_campaign" }] });
 		checkoutCreate.mockReset().mockResolvedValue({ id: "cs_campaign", url: "https://checkout.stripe.test/campaign" });
 		const { generatePaymentLink } = await loadSubscription();
 		await expect(generatePaymentLink("yearly")).resolves.toBe("https://checkout.stripe.test/campaign");
-		if (autoApplyAtCheckout) {
+		if (isOnPricing) {
 			expect(promotionCodesList).toHaveBeenCalledWith({ code: "SUMMER", limit: 1 });
 			expect(checkoutCreate).toHaveBeenCalledWith(expect.objectContaining({ discounts: [{ promotion_code: "promo_campaign" }] }));
 		} else {
@@ -371,6 +371,25 @@ describe("actions/subscription", () => {
 			await expect(checkout("monthly")).resolves.toBe("https://creem.test/ch_1");
 			expect(creemClient.createCreemCheckout).toHaveBeenCalledTimes(2);
 			expect(creemClient.createCreemCheckout.mock.calls[1][0]).not.toHaveProperty("discountCode");
+		});
+
+		it("applies the code of the running campaign by itself", async () => {
+			cookies.mockResolvedValue({ get: () => undefined });
+			getActiveCampaigns.mockResolvedValue({ pricing: { slug: "spring", code: "SPRING50" } });
+			await checkout("yearly");
+			expect(creemClient.createCreemCheckout).toHaveBeenCalledTimes(1);
+			expect(creemClient.createCreemCheckout).toHaveBeenCalledWith(expect.objectContaining({ discountCode: "SPRING50", metadata: expect.objectContaining({ campaignSlug: "spring" }) }));
+		});
+
+		it("tries the saved offer, then the campaign, then the normal price", async () => {
+			getActiveCampaigns.mockResolvedValue({ pricing: { slug: "spring", code: "SPRING50" } });
+			creemClient.createCreemCheckout.mockRejectedValueOnce(creemError(404)).mockRejectedValueOnce(creemError(400));
+			await expect(checkout("monthly")).resolves.toBe("https://creem.test/ch_1");
+			expect(creemClient.createCreemCheckout.mock.calls.map(([input]) => [input.discountCode, input.metadata.campaignSlug])).toEqual([
+				["SUMMER25", undefined],
+				["SPRING50", "spring"],
+				[undefined, undefined],
+			]);
 		});
 
 		it("does not retry when Creem itself is down", async () => {

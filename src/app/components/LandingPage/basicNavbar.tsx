@@ -24,9 +24,11 @@ type BasicNavbarProps = React.ComponentPropsWithoutRef<"nav"> & {
 		item?: string;
 	};
 	shouldHideOnScroll?: boolean;
+	/** Lies see-through on top of a dark picture instead of taking its own space. */
+	isOverlay?: boolean;
 };
 
-const BasicNavbar = React.forwardRef<HTMLElement, BasicNavbarProps>(({ classNames = {}, shouldHideOnScroll = true, className, ...props }, ref) => {
+const BasicNavbar = React.forwardRef<HTMLElement, BasicNavbarProps>(({ classNames = {}, shouldHideOnScroll = true, isOverlay = false, className, ...props }, ref) => {
 	const [isMenuOpen, setIsMenuOpen] = React.useState(false);
 	const [isHidden, setIsHidden] = React.useState(false);
 	const lastScrollY = React.useRef(0);
@@ -63,7 +65,7 @@ const BasicNavbar = React.forwardRef<HTMLElement, BasicNavbarProps>(({ className
 	}, [isMenuOpen]);
 
 	return (
-		<nav ref={ref} {...props} className={cn("sticky top-0 z-40 w-full bg-background/95 backdrop-blur-lg backdrop-saturate-150 transition-transform duration-300", isMenuOpen && "bg-background", isHidden && "-translate-y-full", classNames.base, className)}>
+		<nav ref={ref} {...props} className={cn("sticky top-0 z-40 w-full bg-background/95 backdrop-blur-lg backdrop-saturate-150 transition-transform duration-300", isOverlay && "dark absolute", isOverlay && !isMenuOpen && "bg-transparent backdrop-blur-none backdrop-saturate-100", isMenuOpen && "bg-background", isHidden && "-translate-y-full", classNames.base, className)}>
 			<header className={cn("mx-auto flex h-[60px] w-full max-w-[1024px] items-center justify-between px-8", classNames.wrapper)}>
 				<Link href='/' className='flex items-center'>
 					<Logo size={34} />

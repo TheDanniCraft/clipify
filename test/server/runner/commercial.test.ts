@@ -46,7 +46,7 @@ jest.mock("@/server/stripe", () => ({ getStripe: () => stripe }));
 jest.mock("@actions/auth", () => ({ validateAuth: jest.fn(async () => ({ id: "fixture-commercial-owner", email: "commercial@example.invalid", stripeCustomerId: "cus_fixture_commercial" })) }));
 jest.mock("@actions/utils", () => ({ getBaseUrl: jest.fn(async () => new URL("https://clipify.example.invalid")) }));
 jest.mock("next/headers", () => ({ cookies: jest.fn(async () => ({ get: cookieGet, set: cookieSet })) }));
-jest.mock("@lib/campaignOffers", () => ({ getActiveCampaignOffer: jest.fn(async () => null) }));
+jest.mock("@/server/campaigns", () => ({ getActiveCampaigns: jest.fn(async () => ({ landing: null, pricing: null, dashboard: null, giftThemes: [] })) }));
 jest.mock("@lib/entitlements", () => ({ resolveUserEntitlements: jest.fn(async () => ({ proAccess: false, reverseTrialActive: false })), getActiveEntitlementGrant: jest.fn(async () => null) }));
 jest.mock("@actions/rateLimit", () => ({ tryRateLimit: jest.fn(async () => ({ success: true })) }));
 jest.mock("@/db/client", () => ({ db: { update: databaseUpdate, select: databaseSelect } }));

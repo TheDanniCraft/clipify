@@ -6,7 +6,7 @@ import { render, screen } from "@testing-library/react";
 const redirect = jest.fn();
 const validateAuth = jest.fn();
 const getAccessTokenResult = jest.fn();
-const getActiveCampaignOffer = jest.fn();
+const getActiveCampaigns = jest.fn();
 
 jest.mock("next/navigation", () => ({
 	redirect: (...args: unknown[]) => redirect(...args),
@@ -20,8 +20,8 @@ jest.mock("@actions/database", () => ({
 	getAccessTokenResult: (...args: unknown[]) => getAccessTokenResult(...args),
 }));
 
-jest.mock("@lib/campaignOffers", () => ({
-	getActiveCampaignOffer: (...args: unknown[]) => getActiveCampaignOffer(...args),
+jest.mock("@/server/campaigns", () => ({
+	getActiveCampaigns: (...args: unknown[]) => getActiveCampaigns(...args),
 }));
 
 jest.mock("@components/OverlayTable", () => ({

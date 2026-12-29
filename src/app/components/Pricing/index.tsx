@@ -3,7 +3,7 @@
 import TierPrice from "./TierPrice";
 
 import React, { useState } from "react";
-import type { CampaignOffer } from "@types";
+import { campaignPrice, type Campaign } from "@lib/campaigns";
 import { Button, Card, Chip, Separator, Link, cn } from "@heroui/react";
 import { buttonVariants } from "@heroui/styles";
 import { IconArrowRight, IconCheck, IconHeart } from "@tabler/icons-react";
@@ -16,7 +16,7 @@ import BillingFrequency from "./BillingFrequency";
 
 type TiersComponentProps = {
 	source?: "homepage" | "pricing_page";
-	campaignOffer?: CampaignOffer | null;
+	campaign?: Campaign | null;
 	context?: "public" | "dashboard";
 	showComparisonLink?: boolean;
 	showPlanActions?: boolean;
@@ -24,16 +24,12 @@ type TiersComponentProps = {
 	pricing?: RuntimePricing | null;
 };
 
-export default function TiersComponent({ source = "pricing_page", campaignOffer = null, context = "public", showComparisonLink = true, showPlanActions = true, showRunner = true, pricing = null }: TiersComponentProps) {
+export default function TiersComponent({ source = "pricing_page", campaign = null, context = "public", showComparisonLink = true, showPlanActions = true, showRunner = true, pricing = null }: TiersComponentProps) {
 	const [selectedFrequency, setSelectedFrequency] = useState(frequencies.find((frequency) => frequency.key === FrequencyEnum.Yearly) ?? frequencies[0]);
 	const [isPlanModalOpen, setIsPlanModalOpen] = useState(false);
 	const runtimePricing = resolveRuntimePricing(pricing);
 
-	const proPromoEnabled = Boolean(campaignOffer?.showPricingTierPromo);
-	const pricingPromoByFrequency = {
-		[FrequencyEnum.Monthly]: campaignOffer?.pricingMonthlyPromo ?? null,
-		[FrequencyEnum.Yearly]: campaignOffer?.pricingYearlyPromo ?? null,
-	};
+	const promo = campaignPrice(campaign, runtimePricing.pro[selectedFrequency.key], selectedFrequency.key);
 
 	const onFrequencyChange = (selectedKey: React.Key) => {
 		const frequency = frequencies.find((item) => item.key === selectedKey);
@@ -48,12 +44,11 @@ export default function TiersComponent({ source = "pricing_page", campaignOffer 
 
 	return (
 		<div className='@container relative mx-auto flex w-full max-w-3xl flex-col items-center'>
-			<BillingFrequency value={selectedFrequency.key} onChange={onFrequencyChange} pricing={proPromoEnabled ? null : pricing} />
+			<BillingFrequency value={selectedFrequency.key} onChange={onFrequencyChange} pricing={campaign?.discount ? null : pricing} />
 
 			<div className='mt-8 grid w-full grid-cols-1 items-stretch gap-4 @min-[32rem]:grid-cols-2'>
 				{tiers.map((tier) => {
-					const promoPrice = pricingPromoByFrequency[selectedFrequency.key];
-					const hasPromoPrice = tier.key === "pro" && proPromoEnabled && promoPrice !== null;
+					const hasPromoPrice = tier.key === "pro" && promo !== null;
 
 					return (
 						<Card key={tier.key} variant='default' className={cn("h-full shadow-md", tier.mostPopular && "border border-accent/50 bg-accent/3")}>
@@ -73,7 +68,7 @@ export default function TiersComponent({ source = "pricing_page", campaignOffer 
 							<Separator />
 							<Card.Content className='flex flex-col gap-5'>
 								<div className='flex min-h-20 flex-col justify-end'>
-									<TierPrice campaignOffer={campaignOffer} pricing={runtimePricing} selectedFrequency={selectedFrequency.key} tier={tier} />
+									<TierPrice campaign={campaign} pricing={runtimePricing} selectedFrequency={selectedFrequency.key} tier={tier} />
 								</div>
 								<ul className='flex flex-col gap-2.5'>
 									{tier.summaryFeatures?.map((feature) => (

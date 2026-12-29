@@ -7,6 +7,7 @@ import { db } from "@/db/client";
 import { galleriesTable, playlistsTable, usersTable } from "@/db/schema";
 import { FREE_GALLERY_LIMIT, downgradeGalleryPatch, normalizeGalleryPatch, normalizeGalleryUpdatePatch, resolveLiveGalleryClips, type GalleryPatch } from "@lib/gallery";
 import { and, asc, eq, inArray } from "drizzle-orm";
+import { z } from "zod";
 import { revalidatePath } from "next/cache";
 import type { Gallery, TwitchClip } from "@types";
 import { resolveUserEntitlements } from "@lib/entitlements";
@@ -165,6 +166,7 @@ export async function deleteGallery(galleryId: string) {
 }
 
 export async function getPublicGallery(galleryId: string) {
+	if (!z.string().uuid().safeParse(galleryId).success) return null;
 	const rows = await db
 		.select({ gallery: galleriesTable, owner: { id: usersTable.id, username: usersTable.username, avatar: usersTable.avatar, disabled: usersTable.disabled, plan: usersTable.plan } })
 		.from(galleriesTable)

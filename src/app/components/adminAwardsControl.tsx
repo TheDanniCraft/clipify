@@ -184,7 +184,7 @@ export default function AdminAwardsControl({ recipients, onChanged, label = "Man
 										{awards.grants.map((grant) => (
 											<div key={grant.id} className='flex items-center justify-between gap-2'>
 												<span>
-													{grant.source === "partner" && grant.entitlement === "pro_access" ? "Partnership" : "Clipify Pro"} · {grant.endsAt ? <LocalizedDate value={grant.endsAt} /> : "No expiry"}
+													{grant.source === "partner" && grant.entitlement === "pro_access" ? "Partnership" : grant.entitlement === "free_gift" ? "One gift to give away" : "Clipify Pro"} · {grant.endsAt ? <LocalizedDate value={grant.endsAt} /> : "No expiry"}
 												</span>
 												<Button size='sm' variant='danger-soft' isPending={pending} isDisabled={grant.partnershipEnded} onPress={() => setRemoval({ grantId: grant.id })}>
 													{grant.partnershipEnded ? "Partnership ended" : grant.source === "partner" && grant.entitlement === "pro_access" ? "End partnership" : "Remove access"}
