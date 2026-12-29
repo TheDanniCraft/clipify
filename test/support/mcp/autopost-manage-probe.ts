@@ -82,6 +82,22 @@ async function main() {
 		const gone = await save(true);
 		assert(!gone.success, JSON.stringify(gone));
 
+		// Production opens TikTok only for admins until TikTok has approved Clipify.
+		Object.assign(process.env, { APP_ENV: "production", TIKTOK_CLIENT_KEY: "key", TIKTOK_CLIENT_SECRET: "secret" });
+		const { admitAutopostAccount } = await import("@/auth/autopost-providers");
+		const tiktok = async () => {
+			const saved = await saveAutopostDestination(principal, { ownerId: "creator", provider: "tiktok", connectionId: randomUUID(), mode: "approve" }, fixture.db);
+			const admitted = await admitAutopostAccount("tiktok", { action: "link-account", oauth: { profile: { autopost: { subject: "open-id", account: { externalId: "open-id", name: "Tok" } } } } }, { link: { userId: "actor" }, autopostConnectionIntent: "intent" });
+			return { listed: (await overview()).available.tiktok, saved: "error" in saved && saved.error, admitted: "account" in admitted };
+		};
+		assert.deepEqual(await tiktok(), { listed: false, saved: "This platform is not available yet.", admitted: false });
+		await q("INSERT INTO creator_identity_links(creator_id,auth_user_id,source) VALUES('creator','actor','twitch_onboarding')");
+		assert.equal((await tiktok()).listed, false);
+		await q("UPDATE users SET role='admin' WHERE id='creator'");
+		assert.deepEqual(await tiktok(), { listed: true, saved: "Connect the account first.", admitted: true });
+		await q("UPDATE users SET role='user' WHERE id='creator'");
+		process.env.APP_ENV = "test";
+
 		// A member who may only look cannot change anything.
 		await q("UPDATE auth.member SET role='viewer' WHERE id='member'");
 		const denied = await updateAutopostPosts(principal, { ownerId: "creator", ids: [queued], action: "dismiss" }, fixture.db).then(

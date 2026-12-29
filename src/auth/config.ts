@@ -133,7 +133,7 @@ export const auth = betterAuth({
 			const providerId = source.oauth?.providerId;
 			if (isAutopostAccountProvider(providerId)) {
 				const state = await getOAuthState();
-				const admitted = admitAutopostAccount(providerId, source, state);
+				const admitted = await admitAutopostAccount(providerId, source, state);
 				if ("error" in admitted) return admitted;
 				// This request-local state is already consumed and is never sent back to the provider.
 				if (state) state.serverContext = { ...state.serverContext, autopostAccount: admitted.account };

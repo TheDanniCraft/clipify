@@ -9,6 +9,7 @@ import { withStreamingConnection } from "@/server/runner/provider-connections";
 import { cleanYouTubeText, youtubeOptionsSchema } from "@lib/autopost";
 import { AutopostError, type RenderedClip } from "./render";
 import { withAutopostConnection } from "./connections";
+import { hostAutopostVideo, hostsAutopostVideos, removeHostedVideo } from "./hosted-video";
 import { postDiscordClip } from "./discord";
 import { providerFetch, providerStatusError, readProviderJson } from "./http";
 
@@ -81,6 +82,7 @@ const tiktokRefusals: Record<string, string> = {
 	unaudited_client_can_only_post_to_private_accounts: "tiktok_private_account_required",
 	spam_risk_too_many_posts: "tiktok_post_limit",
 	reached_active_user_cap: "tiktok_user_cap",
+	url_ownership_unverified: "tiktok_domain_unverified",
 };
 
 /** TikTok reports some problems in the body of a successful answer. */
@@ -117,6 +119,7 @@ async function publishTikTok(target: PublishTarget, post: PublishPost, video: ()
 			const body = await readProviderJson(status, signal);
 			const parsed = tiktokEnvelope(z.object({ status: z.string(), fail_reason: z.string().optional(), publicaly_available_post_id: z.array(z.union([z.string(), z.number()])).optional() })).safeParse(body);
 			if (!status.ok || !parsed.success || parsed.data.error.code !== "ok") throw tiktokError(body, status.status);
+			if (parsed.data.data.status !== "PROCESSING_DOWNLOAD") await removeHostedVideo(post.externalId);
 			if (parsed.data.data.status === "FAILED") throw new AutopostError("tiktok_processing_failed", false);
 			if (parsed.data.data.status !== "PUBLISH_COMPLETE") return { status: "processing", externalId: post.externalId };
 			const postId = parsed.data.data.publicaly_available_post_id?.[0];
@@ -124,24 +127,37 @@ async function publishTikTok(target: PublishTarget, post: PublishPost, video: ()
 		}
 		const rendered = await video();
 		const size = rendered.bytes.length;
-		const init = await providerFetch("https://open.tiktokapis.com/v2/post/publish/video/init/", {
-			method: "POST",
-			signal,
-			headers,
-			body: JSON.stringify({
-				post_info: { title: post.caption, privacy_level: options.data.privacyLevel, disable_comment: options.data.disableComment, disable_duet: options.data.disableDuet, disable_stitch: options.data.disableStitch, brand_content_toggle: options.data.brandContent, brand_organic_toggle: options.data.brandOrganic, video_cover_timestamp_ms: 1000 },
-				source_info: { source: "FILE_UPLOAD", video_size: size, chunk_size: size, total_chunk_count: 1 },
-			}),
-		});
-		const body = await readProviderJson(init, signal);
-		const parsed = tiktokEnvelope(z.object({ publish_id: z.string().min(1).max(128), upload_url: z.string().url() })).safeParse(body);
-		if (!init.ok || !parsed.success || parsed.data.error.code !== "ok") throw tiktokError(body, init.status);
-		const uploadUrl = new URL(parsed.data.data.upload_url);
-		if (uploadUrl.protocol !== "https:" || !uploadUrl.hostname.endsWith(".tiktokapis.com")) throw new AutopostError("tiktok_unavailable");
-		const upload = await providerFetch(uploadUrl, { method: "PUT", signal, timeoutMs: 300000, headers: { "Content-Type": rendered.mimeType, "Content-Range": `bytes 0-${size - 1}/${size}` }, body: rendered.bytes as BodyInit });
-		await upload.body?.cancel();
-		if (!upload.ok) throw providerStatusError("tiktok", upload.status);
-		return { status: "processing", externalId: parsed.data.data.publish_id };
+		const hosted = hostsAutopostVideos() ? await hostAutopostVideo(rendered.bytes) : null;
+		try {
+			const init = await providerFetch("https://open.tiktokapis.com/v2/post/publish/video/init/", {
+				method: "POST",
+				signal,
+				headers,
+				body: JSON.stringify({
+					post_info: { title: post.caption, privacy_level: options.data.privacyLevel, disable_comment: options.data.disableComment, disable_duet: options.data.disableDuet, disable_stitch: options.data.disableStitch, brand_content_toggle: options.data.brandContent, brand_organic_toggle: options.data.brandOrganic, video_cover_timestamp_ms: 1000 },
+					source_info: hosted ? { source: "PULL_FROM_URL", video_url: hosted.url } : { source: "FILE_UPLOAD", video_size: size, chunk_size: size, total_chunk_count: 1 },
+				}),
+			});
+			const body = await readProviderJson(init, signal);
+			const parsed = tiktokEnvelope(z.object({ publish_id: z.string().min(1).max(128), upload_url: z.string().url().optional() })).safeParse(body);
+			if (!init.ok || !parsed.success || parsed.data.error.code !== "ok") throw tiktokError(body, init.status);
+			const { publish_id: publishId, upload_url: uploadAddress } = parsed.data.data;
+			if (hosted) {
+				hosted.assign(publishId);
+				return { status: "processing", externalId: publishId };
+			}
+			const uploadUrl = uploadAddress ? new URL(uploadAddress) : null;
+			if (uploadUrl?.protocol !== "https:" || !uploadUrl.hostname.endsWith(".tiktokapis.com")) throw new AutopostError("tiktok_unavailable");
+			const upload = await providerFetch(uploadUrl, { method: "PUT", signal, timeoutMs: 300000, headers: { "Content-Type": rendered.mimeType, "Content-Range": `bytes 0-${size - 1}/${size}` }, body: rendered.bytes as BodyInit });
+			await upload.body?.cancel();
+			if (!upload.ok) throw providerStatusError("tiktok", upload.status);
+			return { status: "processing", externalId: publishId };
+		} catch (error) {
+			// TikTok's answer can get lost after it accepted the post. Without the video that post fails; once the
+			// download has started, only the creator can tell whether it went through.
+			if (await hosted?.withdraw()) throw new AutopostError("interrupted", false);
+			throw error;
+		}
 	});
 }
 

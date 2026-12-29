@@ -36,6 +36,8 @@ function browserProviderEnvironment(environment = process.env, nodeOptions = "")
 		DISCORD_CLIENT_ID: "isolated-discord-client",
 		DISCORD_CLIENT_SECRET: "isolated-discord-secret",
 		DISCORD_BOT_TOKEN: "isolated-discord-bot",
+		TIKTOK_CLIENT_KEY: "isolated-tiktok-client",
+		TIKTOK_CLIENT_SECRET: "isolated-tiktok-secret",
 		USESEND_API_KEY: "isolated-browser-mail-key",
 		USESEND_BASE_URL: "https://mail.example.invalid",
 		USESEND_TRANSACTIONAL_FROM: "Clipify <no-reply@example.invalid>",
