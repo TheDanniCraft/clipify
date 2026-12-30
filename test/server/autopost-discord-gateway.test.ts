@@ -112,7 +112,8 @@ describe("previews that share the test bot", () => {
 		discord.commands = [];
 		globalThis.__discordPreview = undefined;
 		Object.assign(process.env, { IS_PREVIEW: "true", COOLIFY_URL: "https://beta-667.clipify.example", COOLIFY_RESOURCE_UUID: "app" });
-		jest.spyOn(globalThis, "fetch").mockImplementation(async (_url, init) => {
+		jest.spyOn(globalThis, "fetch").mockImplementation(async (url, init) => {
+			if (String(url).endsWith("/emojis")) return Response.json({ items: [] });
 			if (init?.method === "PUT") discord.commands = JSON.parse(String(init.body));
 			return Response.json(discord.commands);
 		});

@@ -1,6 +1,7 @@
 import "server-only";
 import { ButtonBuilder, ButtonStyle, ChannelType, ContainerBuilder, DiscordAPIError, TextDisplayBuilder, MessageFlags, OAuth2Scopes, PermissionFlagsBits, REST, RESTJSONErrorCodes, Routes, escapeMarkdown, type APIChannel, type APIGuildMember, type APIMessage, type APIRole, type ResponseLike } from "discord.js";
 import { discordCommands } from "./discord-commands";
+import { syncDiscordEmojis } from "./discord-emojis";
 import { chosenPreview, previewCommand, previewName } from "./discord-preview";
 import { discordPostSchema, splitRoleMentions, type DiscordStyle } from "@lib/autopost";
 import { AutopostError } from "./render";
@@ -9,6 +10,8 @@ import { autopostProviderConfiguration } from "@/auth/autopost-providers";
 declare global {
 	/** The preview that answers for the shared test bot. Undefined until Discord was asked. */
 	var __discordPreview: string | undefined;
+	/** Command IDs by name, for commands people can click in a message. */
+	var __discordCommandIds: Map<string, string> | undefined;
 }
 
 /** Twitch purple, the accent of every Clipify message. */
@@ -46,12 +49,17 @@ export async function syncDiscordCommands({ claim = false } = {}) {
 	const rest = discordRest(30000).setToken(config.botToken);
 	const route = Routes.applicationCommands(config.clientId);
 	const own = previewName();
+	const publish = async (body: unknown[]) => {
+		const published = (await rest.put(route, { body })) as { id: string; name: string }[];
+		globalThis.__discordCommandIds = new Map(published.map(({ id, name }) => [name, id]));
+		void syncDiscordEmojis(rest, config.clientId);
+	};
 	if (!own) {
-		await rest.put(route, { body: discordCommands });
+		await publish(discordCommands);
 		return true;
 	}
 	const chosen = claim ? own : (chosenPreview(await rest.get(route)) ?? own);
-	if (chosen === own) await rest.put(route, { body: [...discordCommands, previewCommand(own)] });
+	if (chosen === own) await publish([...discordCommands, previewCommand(own)]);
 	globalThis.__discordPreview = chosen;
 	return chosen === own;
 }

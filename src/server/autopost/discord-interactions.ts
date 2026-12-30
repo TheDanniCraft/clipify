@@ -8,12 +8,13 @@ import { db } from "@/db/client";
 import { account as authAccountTable } from "@/db/auth-schema";
 import { autopostConnectionsTable, autopostPostsTable, settingsTable, usersTable } from "@/db/schema";
 import { readStreamClips } from "./runs";
-import { canBotPostIn, discordServerInstallUrl } from "./discord";
-import { answer, bold, buttonRow, byViews, clipLink, clipListCard, linkButton, reply, shortText, textCard } from "./discord-cards";
+import { canBotPostIn } from "./discord";
+import { answer, bold, buttonRow, byViews, clipLink, clipListCard, reply, shortText } from "./discord-cards";
 import { approvalsCommand, handleApprovalButton } from "./discord-approvals";
 import { chooseOverlay, choosePlaylist, connectCommand, handleConnectButton, handleOverlayButton, managedNames, overlayCommand, saveToPlaylist, statsCommand } from "./discord-creator-tools";
 import { CLIPS_PERIODS, MESSAGE_CLIPS_COMMAND, MESSAGE_PLAY_COMMAND, MESSAGE_SAVE_COMMAND, USER_CLIPS_COMMAND, USER_RANDOM_COMMAND } from "./discord-commands";
 import { activeCreator, creatorFields, findCreator, findCreatorById, findFollowableCreator, serverCreators, suggestCreators, type DiscordCreator } from "./discord-creators";
+import { helpCommand, helpPage } from "./discord-help";
 import { MAX_FOLLOWS, followCreator, followedCreators, listFollows, unfollowCreator } from "./discord-follows";
 
 const optionSchema = z.object({ name: z.string(), value: z.unknown(), focused: z.boolean().optional() });
@@ -168,16 +169,6 @@ async function followingCommand(interaction: Interaction) {
 	return reply(`## Followed streamers\n${followed.map((follow) => `${bold(follow.username)} in <#${follow.channelId}>\n-# ${describePosts(follow.postClips, follow.postLive)}`).join("\n")}`);
 }
 
-function helpCommand() {
-	const url = discordServerInstallUrl();
-	const lines = ["`/clips` shows a streamer's most watched clips", "`/random` posts a random clip", "`/vote` lets the server pick the best clip", "`/follow` posts the best clips after every stream, or tells you when it starts", "`/following` and `/unfollow` manage those streamers"];
-	const creatorLines = ["`/connect` links your Clipify account", "`/overlay` controls your overlay: pause, skip, volume and queue", "`/posts` shows clips that wait for your approval", "`/stats` shows how your clips are doing"];
-	const menus = [`**${USER_CLIPS_COMMAND}** and **${USER_RANDOM_COMMAND}** on a person`, `**${MESSAGE_CLIPS_COMMAND}** on a message with a Twitch link`, `**${MESSAGE_PLAY_COMMAND}** on a clip, to show it in the streamer's Clipify overlay`, `**${MESSAGE_SAVE_COMMAND}** on a clip, to add it to one of your playlists`];
-	const card = textCard(`## What Clipify can do\n${lines.join("\n")}\n### For streamers and their teams\n${creatorLines.join("\n")}\n### Right-click, then Apps\n${menus.join("\n")}`);
-	const buttons = [...(url ? [linkButton("Add to a server", url)] : []), linkButton("Clipify for streamers", "https://clipify.us")];
-	return answer(card, { row: buttonRow(...buttons) });
-}
-
 /** The person who connected this server, or the streamer with the same name. Who runs which channel stays inside their own server. */
 async function creatorOfUser(interaction: Interaction): Promise<DiscordCreator | APIInteractionResponse | null> {
 	const target = interaction.data?.target_id ?? "";
@@ -305,7 +296,7 @@ export async function handleDiscordInteraction(raw: unknown, now = new Date()): 
 	const parsed = interactionSchema.safeParse(raw);
 	if (!parsed.success) return null;
 	const interaction = parsed.data;
-	if (interaction.type === InteractionType.MessageComponent) return button(interaction, now);
+	if (interaction.type === InteractionType.MessageComponent) return helpPage(interaction.data?.custom_id) ?? button(interaction, now);
 	if (interaction.type === InteractionType.ApplicationCommandAutocomplete) return autocomplete(interaction);
 	if (interaction.type !== InteractionType.ApplicationCommand) return null;
 	const { name, type = ApplicationCommandType.ChatInput } = interaction.data ?? {};
