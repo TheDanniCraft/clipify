@@ -151,10 +151,20 @@ it("shows clips to everyone only through the button and only to people who may w
 	expect(JSON.stringify(await press(SEND))).toContain("no public clips on Clipify");
 });
 
-it("posts a random clip as a plain link, so Discord can play it", async () => {
+it("shows a random clip only to the person until it is shared", async () => {
 	readStreamClips.mockResolvedValue([clip("a", 5)]);
 	queueRows([creatorRow]);
-	expect(await handleDiscordInteraction(slash("random", [streamer]))).toEqual({ type: 4, data: { content: "A random clip from **streamer**: [Clip a](https://clips.twitch.tv/a)", allowed_mentions: { parse: [] } } });
+	const content = "A random clip from **streamer**: [Clip a](https://clips.twitch.tv/a)";
+	const buttons = [{ components: [{ custom_id: "clip:1:a" }, { custom_id: "random:1" }] }];
+	expect(await handleDiscordInteraction(slash("random", [streamer]))).toMatchObject({ type: 4, data: { content, flags: 64, components: buttons } });
+	const press = (custom_id: string, permissions = SEND) => handleDiscordInteraction({ type: 3, guild_id: "9", channel: { type: 0 }, member: { permissions }, data: { custom_id } });
+	queueRows([], [creatorRow]);
+	expect(await press("random:1", "1024")).toMatchObject({ type: 7, data: { content, components: buttons } });
+	queueRows([], [creatorRow]);
+	expect(await press("clip:1:a")).toEqual({ type: 4, data: { content, allowed_mentions: { parse: [] } } });
+	queueRows([], [creatorRow]);
+	expect(JSON.stringify(await press("clip:1:gone"))).toContain("not available anymore");
+	expect(JSON.stringify(await press("clip:1:a", "1024"))).toContain("cannot write in this channel");
 	readStreamClips.mockResolvedValue([]);
 	queueRows([creatorRow]);
 	expect(JSON.stringify(await handleDiscordInteraction(slash("random", [streamer])))).toContain("has no clips yet");

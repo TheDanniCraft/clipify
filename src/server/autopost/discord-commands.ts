@@ -39,7 +39,7 @@ export const discordCommands = [
 				.addChoices(...periods),
 		)
 		.toJSON(),
-	anywhere(slash("random", "Post a random Twitch clip of a streamer"))
+	anywhere(slash("random", "Get a random Twitch clip of a streamer"))
 		.addStringOption((option) => option.setName("streamer").setDescription("Twitch name of the streamer").setMinLength(3).setMaxLength(25).setAutocomplete(true))
 		.toJSON(),
 	inServer(slash("vote", "Let the server vote for the best clip"), PermissionFlagsBits.ManageMessages)

@@ -13,11 +13,11 @@ const PAGES: Record<string, Page> = {
 		label: "Clips",
 		icon: "clips",
 		title: "Watch and share clips",
-		intro: "Leave the name empty to get the streamer of this server.",
+		intro: "Only you see the answers until you share them.",
 		entries: [
 			{ icon: "clips", command: "clips", text: "The most watched clips of a day, week or month" },
-			{ icon: "random", command: "random", text: "A surprise clip for the whole channel" },
-			{ icon: "vote", command: "vote", text: "A poll that finds the best clip" },
+			{ icon: "random", command: "random", text: "A surprise clip" },
+			{ icon: "vote", command: "vote", text: "A poll for everyone in the channel" },
 		],
 	},
 	follow: {
