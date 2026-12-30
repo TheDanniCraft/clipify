@@ -15,7 +15,9 @@ async function main() {
 	Object.assign(process.env, { DATABASE_URL: fixture.url, APP_ENV: "test", NEXT_PUBLIC_BASE_URL: origin, BETTER_AUTH_SECRET: "isolated-sign-in-auth-secret-32-characters", OAUTH_PROXY_SECRET: "isolated-sign-in-proxy-secret-32-characters", TWITCH_CLIENT_ID: "fixture-client", TWITCH_CLIENT_SECRET: "fixture-secret", DISABLE_BACKGROUND_JOBS: "true", USESEND_API_KEY: "" });
 	delete process.env.COOLIFY_URL;
 	let identity: TwitchIdentity;
+	let twitchRefresh: () => Response = () => assert.fail("Unexpected token refresh");
 	globalThis.fetch = (async (value: RequestInfo | URL) => {
+		if (String(value) === "https://id.twitch.tv/oauth2/token") return twitchRefresh();
 		assert.equal(String(value), "https://api.twitch.tv/helix/users");
 		return Response.json({ data: [{ id: identity.subject, created_at: "2012-04-15T13:45:00.000Z" }] });
 	}) as typeof fetch;
@@ -151,6 +153,19 @@ async function main() {
 		results.deliverAfterOwner = await recipientStillApplies(notice("account-access"));
 		const provenCreator = (await saved("130")).creator as string;
 		results.deliverConfirmed = await recipientStillApplies({ ...notice("pro-membership", "proven@example.invalid"), payload: { userId: provenCreator } });
+
+		// A Runner grant survives sign-ins until Twitch itself refuses it.
+		const runnerSignIn = async (refresh: () => Response) => {
+			twitchRefresh = refresh;
+			await fixture.pool.query("UPDATE auth.account SET scope='openid,user:read:email,channel:read:stream_key,channel:manage:broadcast',access_token='runner-access',refresh_token='runner-refresh',access_token_expires_at=now() - interval '1 day' WHERE account_id='150'");
+			const attempt = await signIn({ subject: "150", email: "runner@example.invalid", verified: true });
+			const [row] = (await fixture.pool.query("SELECT a.scope,a.refresh_token='runner-refresh' AS kept,u.disabled FROM auth.account a JOIN users u ON u.id=a.account_id WHERE a.account_id='150'")).rows;
+			return { signedIn: attempt.signedIn, error: attempt.error, runner: row.scope.includes("channel:manage:broadcast"), kept: row.kept, disabled: row.disabled };
+		};
+		await signIn({ subject: "150", email: "runner@example.invalid", verified: true });
+		results.runnerRenewed = await runnerSignIn(() => Response.json({ access_token: "renewed-access", refresh_token: "renewed-refresh", expires_in: 3600, token_type: "bearer" }));
+		results.runnerOutage = await runnerSignIn(() => new Response(null, { status: 503 }));
+		results.runnerRefused = await runnerSignIn(() => Response.json({ status: 400, message: "Invalid refresh token" }, { status: 400 }));
 
 		// Nobody can get a code for the address that fills an unconfirmed login.
 		const { rows } = await fixture.pool.query("SELECT recipient FROM notification_outbox WHERE recipient LIKE '%unconfirmed.invalid'");

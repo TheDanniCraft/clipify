@@ -78,4 +78,10 @@ describe.each(["production", "preview"])("Twitch sign-in through the %s callback
 		expect(results.channels).toEqual([confirmed("110", "channels@example.invalid"), signedIn(twitchOnly("111", "channels@example.invalid", true)), signedIn(twitchOnly("112", "channels@example.invalid", true))]);
 		expect(results.codeForChannels).toEqual(codeSignIn("channels@example.invalid", ["110"]));
 	});
+
+	test("a Runner grant that Twitch refuses no longer blocks signing in", () => {
+		expect(results.runnerRenewed).toEqual({ signedIn: true, error: null, runner: true, kept: false, disabled: false });
+		expect(results.runnerOutage).toEqual({ signedIn: false, error: "FAILED_TO_GET_ACCESS_TOKEN", runner: true, kept: true, disabled: false });
+		expect(results.runnerRefused).toEqual({ signedIn: true, error: null, runner: false, kept: false, disabled: false });
+	});
 });

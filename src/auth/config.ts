@@ -168,13 +168,30 @@ export const auth = betterAuth({
 			if ((source.action !== "sign-in" && !keepsAccount) || source.method !== "oauth" || (providerId !== "twitch" && providerId !== "google")) return;
 			const state = await getOAuthState();
 			if (!state || (state.link && !keepsAccount) || typeof user.id !== "string" || typeof source.oauth?.profile?.sub !== "string") return;
-			const [account] = await db
-				.select()
-				.from(schema.account)
-				.where(and(eq(schema.account.userId, user.id), eq(schema.account.providerId, providerId), eq(schema.account.accountId, source.oauth.profile.sub)))
-				.limit(1);
+			const authUserId = user.id;
+			const providerAccountId = source.oauth.profile.sub;
+			const readAccount = async () =>
+				(
+					await db
+						.select()
+						.from(schema.account)
+						.where(and(eq(schema.account.userId, authUserId), eq(schema.account.providerId, providerId), eq(schema.account.accountId, providerAccountId)))
+						.limit(1)
+				)[0];
+			let account = await readAccount();
 			const requiredScopes = providerId === "google" ? ["https://www.googleapis.com/auth/youtube.force-ssl"] : ["channel:read:stream_key", "channel:manage:broadcast"];
-			if (!account || !requiredScopes.every((scope) => (account.scope ?? "").split(/[ ,]+/).includes(scope))) return;
+			const scopes = (account?.scope ?? "").split(/[ ,]+/);
+			if (!account || !requiredScopes.every((scope) => scopes.includes(scope))) return;
+			if (providerId === "twitch" && account.accessTokenExpiresAt && account.accessTokenExpiresAt.getTime() - Date.now() < 60_000) {
+				const { twitchGrantWasRejected } = await import("@/server/provider-credentials");
+				if (await twitchGrantWasRejected(providerAccountId, authUserId)) {
+					// Keeping a grant Twitch no longer accepts would block every sign-in. The Runner asks to reconnect instead.
+					state.serverContext = { ...state.serverContext, signInScopes: scopes.filter((scope) => !requiredScopes.includes(scope)).join(",") };
+					return;
+				}
+				// The check may have renewed the saved tokens.
+				account = (await readAccount()) ?? account;
+			}
 			// This request-local state is already consumed and is never sent back to the provider.
 			state.serverContext = { ...state.serverContext, runnerAccountTokens: { accessToken: account.accessToken, refreshToken: account.refreshToken, accessTokenExpiresAt: account.accessTokenExpiresAt, refreshTokenExpiresAt: account.refreshTokenExpiresAt } };
 		},
@@ -249,6 +266,8 @@ export const auth = betterAuth({
 				before: async (account, context) => {
 					if ((account.providerId !== "twitch" && account.providerId !== "google") || !isOAuthCallback(context?.path)) return;
 					const state = await getOAuthState();
+					const signInScopes = state?.serverContext?.signInScopes;
+					if (typeof signInScopes === "string") return { data: { ...account, scope: signInScopes } };
 					const preserved = state?.serverContext?.runnerAccountTokens;
 					if (!preserved || (state?.link && !state.emailRefresh && !state.serverContext?.joinedLogins)) return;
 					return { data: { ...account, ...preserved } };
