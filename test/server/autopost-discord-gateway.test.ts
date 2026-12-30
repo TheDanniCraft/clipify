@@ -103,7 +103,8 @@ it("asks Discord to wait when a button takes longer", async () => {
 describe("previews that share the test bot", () => {
 	const environment = { ...process.env };
 	const discord = { commands: [] as { name: string; description?: string }[] };
-	const command = (number: string) => ({ t: "INTERACTION_CREATE", d: { id: number, token: "t", type: 2, data: { name: "preview", type: 1, options: [{ name: "number", value: number }] } } });
+	const choose = (number: string) => ({ t: "INTERACTION_CREATE", d: { id: number, token: "t", type: 5, data: { custom_id: "preview", components: [{ type: 18, component: { type: 4, custom_id: "number", value: number } }] } } });
+	const menu = { t: "INTERACTION_CREATE", d: { id: "menu", token: "t", type: 2, data: { name: "Set preview (now 700)", type: 2 } } };
 	const help = { t: "INTERACTION_CREATE", d: { id: "help", token: "t", type: 2, data: { name: "help", type: 1 } } };
 	const answers = () => clients[0].rest.post.mock.calls.map(([, { body }]) => body.text ?? body.type);
 	const names = () => discord.commands.map(({ name }) => name);
@@ -124,25 +125,29 @@ describe("previews that share the test bot", () => {
 
 	it("claims a bot nobody uses and stays quiet once another preview was chosen", async () => {
 		await expect(syncDiscordCommands()).resolves.toBe(true);
-		expect(discord.commands.at(-1)).toMatchObject({ name: "preview", description: "Choose which preview answers, now 667", default_member_permissions: "32" });
+		expect(discord.commands.at(-1)).toMatchObject({ name: "Set preview (now 667)", type: 2, default_member_permissions: "32" });
 		await connectDiscordBot();
 		clients[0].emit("raw", help);
 		await flush();
 		expect(answers()).toEqual([4]);
 
-		discord.commands = [{ name: "preview", description: "Choose which preview answers, now 700" }];
+		discord.commands = [{ name: "Set preview (now 700)" }];
 		await expect(syncDiscordCommands()).resolves.toBe(false);
-		expect(names()).toEqual(["preview"]);
+		expect(names()).toEqual(["Set preview (now 700)"]);
 		clients[0].emit("raw", help);
 		await flush();
 		expect(answers()).toEqual([4]);
 	});
 
 	it("takes over when it is chosen and publishes its own commands", async () => {
-		discord.commands = [{ name: "preview", description: "Choose which preview answers, now 700" }];
+		discord.commands = [{ name: "Set preview (now 700)" }];
 		await syncDiscordCommands();
 		await connectDiscordBot();
-		clients[0].emit("raw", command("#667"));
+		clients[0].emit("raw", menu);
+		await flush();
+		expect(clients[0].rest.post.mock.calls[0][1].body).toMatchObject({ type: 9, data: { custom_id: "preview" } });
+		clients[0].rest.post.mockClear();
+		clients[0].emit("raw", choose("#667"));
 		await new Promise((resolve) => setTimeout(resolve, 100));
 		expect(answers()).toEqual(["Preview 667 answers now."]);
 		expect(names()).toContain("help");
@@ -154,14 +159,14 @@ describe("previews that share the test bot", () => {
 	it("hands over to a running preview and says when the chosen one is not running", async () => {
 		await syncDiscordCommands();
 		await connectDiscordBot();
-		clients[0].emit("raw", command("999"));
+		clients[0].emit("raw", choose("999"));
 		await new Promise((resolve) => setTimeout(resolve, 2200));
 		expect(answers()).toEqual(["This preview is not running. Nothing changed."]);
 		expect(globalThis.__discordPreview).toBe("667");
 
 		clients[0].rest.post.mockRejectedValueOnce(new DiscordAPIError({ code: 40060, message: "x" }, 40060, 400, "POST", "https://discord.com", { body: undefined, files: undefined }));
-		clients[0].emit("raw", command("700"));
-		discord.commands = [{ name: "preview", description: "Choose which preview answers, now 700" }];
+		clients[0].emit("raw", choose("700"));
+		discord.commands = [{ name: "Set preview (now 700)" }];
 		await new Promise((resolve) => setTimeout(resolve, 2200));
 		expect(globalThis.__discordPreview).toBe("700");
 		expect(capture).not.toHaveBeenCalled();
