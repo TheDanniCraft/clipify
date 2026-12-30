@@ -38,7 +38,7 @@ export function discordUserInstallUrl() {
 
 /**
  * Publishes the slash commands for server and user installs. The overwrite is idempotent.
- * Previews share one bot: only the chosen one publishes its commands, so Discord shows what that preview can do. The first preview, or one chosen with /preview, claims the bot.
+ * Previews share one bot: only the chosen one publishes its commands, so Discord shows what that preview can do. The first preview, or one chosen with "Set preview", claims the bot.
  */
 export async function syncDiscordCommands({ claim = false } = {}) {
 	const config = autopostProviderConfiguration("discord");

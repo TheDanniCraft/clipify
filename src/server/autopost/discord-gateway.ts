@@ -4,7 +4,7 @@ import { captureUnexpectedError } from "@lib/sentryServer";
 import { autopostProviderConfiguration } from "@/auth/autopost-providers";
 import { syncDiscordCommands } from "./discord";
 import { answerDiscordInteraction, discordReply } from "./discord-interactions";
-import { previewName, requestedPreview } from "./discord-preview";
+import { opensPreviewChoice, previewModal, previewName, requestedPreview } from "./discord-preview";
 
 declare global {
 	var __discordBot: Client | undefined;
@@ -13,10 +13,10 @@ declare global {
 /** During a deployment more than one server is connected; the first answer wins and Discord turns the other down. */
 const alreadyAnswered = (error: unknown) => error instanceof DiscordAPIError && (error.code === RESTJSONErrorCodes.InteractionHasAlreadyBeenAcknowledged || error.code === RESTJSONErrorCodes.UnknownInteraction);
 
-/** The chosen preview gets this long to answer /preview before the others say that it is not running. */
+/** The chosen preview gets this long to answer before the others say that it is not running. */
 const PREVIEW_WAIT_MS = 2000;
 
-/** Every preview hears /preview. The chosen one takes over the test bot, the others check afterwards whether that happened. */
+/** Every preview hears which one somebody chose. The chosen one takes over the test bot, the others check afterwards whether that happened. */
 async function answerPreviewChoice(own: string, requested: string, respond: (body: unknown) => Promise<unknown>) {
 	if (requested === own) {
 		await syncDiscordCommands({ claim: true });
@@ -48,6 +48,8 @@ export async function connectDiscordBot() {
 			const respond = (body: unknown) => client.rest.post(Routes.interactionCallback(packet.d.id, packet.d.token), { body, auth: false });
 			const own = previewName();
 			if (own) {
+				// Every preview offers the window, so it also opens when the chosen one is gone.
+				if (opensPreviewChoice(packet.d)) return void (await respond(previewModal()));
 				const requested = requestedPreview(packet.d);
 				if (requested !== null) return void (await answerPreviewChoice(own, requested, respond));
 				if (globalThis.__discordPreview !== own) return;
