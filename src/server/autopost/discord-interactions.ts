@@ -9,7 +9,7 @@ import { account as authAccountTable } from "@/db/auth-schema";
 import { autopostConnectionsTable, autopostPostsTable, settingsTable, usersTable } from "@/db/schema";
 import { readStreamClips } from "./runs";
 import { canBotPostIn } from "./discord";
-import { answer, bold, buttonRow, byViews, clipLink, clipListCard, reply, shortText } from "./discord-cards";
+import { answer, bold, buttonRow, byViews, clipLink, clipListCard, reply, shortText, type CardClip } from "./discord-cards";
 import { approvalsCommand, handleApprovalButton } from "./discord-approvals";
 import { chooseOverlay, choosePlaylist, connectCommand, handleConnectButton, handleOverlayButton, managedNames, overlayCommand, saveToPlaylist, statsCommand } from "./discord-creator-tools";
 import { CLIPS_PERIODS, MESSAGE_CLIPS_COMMAND, MESSAGE_PLAY_COMMAND, MESSAGE_SAVE_COMMAND, USER_CLIPS_COMMAND, USER_RANDOM_COMMAND } from "./discord-commands";
@@ -108,15 +108,29 @@ async function shareClips(interaction: Interaction, now: Date) {
 	return creator ? topClips(creator, now, periodOption(period), true) : reply("This streamer has no public clips on Clipify.");
 }
 
-/** Plain text with the link, because Discord then plays the clip right in the chat. */
-async function randomClip(interaction: Interaction, creator: DiscordCreator, now: Date): Promise<APIInteractionResponse> {
+const clipText = (creator: DiscordCreator, clip: CardClip) => ({ content: `A random clip from ${bold(creator.username)}: ${clipLink(clip)}`, allowed_mentions: { parse: [] } });
+
+/** Plain text with the link, because Discord then plays the clip right in the chat. "Another clip" replaces it in the same message. */
+async function randomClip(creator: DiscordCreator, now: Date, again = false): Promise<APIInteractionResponse> {
 	const clips = await readStreamClips(creator.id, new Date(0), now);
 	if (!clips.length) return reply(`${bold(creator.username)} has no clips yet.`);
 	const clip = clips[randomInt(clips.length)];
-	return {
-		type: InteractionResponseType.ChannelMessageWithSource,
-		data: { content: `A random clip from ${bold(creator.username)}: ${clipLink(clip)}`, allowed_mentions: { parse: [] }, ...(mayWrite(interaction) ? {} : { flags: MessageFlags.Ephemeral }) },
-	};
+	const button = (label: string, id: string) => new ButtonBuilder().setStyle(ButtonStyle.Secondary).setLabel(label).setCustomId(id);
+	const share = `clip:${creator.id}:${clip.id}`;
+	const data = { ...clipText(creator, clip), components: [buttonRow(...(share.length <= 100 ? [button("Show in this chat", share)] : []), button("Another clip", `random:${creator.id}`))] };
+	return again ? { type: InteractionResponseType.UpdateMessage, data } : { type: InteractionResponseType.ChannelMessageWithSource, data: { ...data, flags: MessageFlags.Ephemeral } };
+}
+
+/** The buttons under a random clip, or null when the button belongs to something else. */
+async function randomClipButton(interaction: Interaction, now: Date): Promise<APIInteractionResponse | null> {
+	const [, action, id, clipId] = interaction.data?.custom_id?.match(/^(clip|random):([^:]{1,60})(?::([\w-]{1,100}))?$/) ?? [];
+	if (!id) return null;
+	if (action === "clip" && !mayWrite(interaction)) return reply("You cannot write in this channel.");
+	const creator = await findCreatorById(id, await serverCreators(interaction.guild_id));
+	if (!creator) return reply("This streamer has no public clips on Clipify.");
+	if (action === "random") return randomClip(creator, now, true);
+	const clip = (await readStreamClips(creator.id, new Date(0), now)).find((entry) => entry.id === clipId);
+	return clip ? { type: InteractionResponseType.ChannelMessageWithSource, data: clipText(creator, clip) } : reply("This clip is not available anymore.");
 }
 
 async function voteCommand(interaction: Interaction, creator: DiscordCreator, now: Date): Promise<APIInteractionResponse> {
@@ -283,7 +297,7 @@ async function slashCommand(interaction: Interaction, now: Date) {
 		case "vote": {
 			const creator = await chosenCreator(interaction);
 			if (isResponse(creator)) return creator;
-			if (interaction.data.name === "random") return randomClip(interaction, creator, now);
+			if (interaction.data.name === "random") return randomClip(creator, now);
 			if (interaction.data.name === "vote") return voteCommand(interaction, creator, now);
 			return topClips(creator, now, periodOption(stringOption(interaction, "period")));
 		}
@@ -296,7 +310,7 @@ export async function handleDiscordInteraction(raw: unknown, now = new Date()): 
 	const parsed = interactionSchema.safeParse(raw);
 	if (!parsed.success) return null;
 	const interaction = parsed.data;
-	if (interaction.type === InteractionType.MessageComponent) return helpPage(interaction.data?.custom_id) ?? button(interaction, now);
+	if (interaction.type === InteractionType.MessageComponent) return helpPage(interaction.data?.custom_id) ?? (await randomClipButton(interaction, now)) ?? button(interaction, now);
 	if (interaction.type === InteractionType.ApplicationCommandAutocomplete) return autocomplete(interaction);
 	if (interaction.type !== InteractionType.ApplicationCommand) return null;
 	const { name, type = ApplicationCommandType.ChatInput } = interaction.data ?? {};
@@ -304,7 +318,7 @@ export async function handleDiscordInteraction(raw: unknown, now = new Date()): 
 	if (type === ApplicationCommandType.User && (name === USER_CLIPS_COMMAND || name === USER_RANDOM_COMMAND)) {
 		const creator = await creatorOfUser(interaction);
 		if (!creator || isResponse(creator)) return creator;
-		return name === USER_RANDOM_COMMAND ? randomClip(interaction, creator, now) : topClips(creator, now);
+		return name === USER_RANDOM_COMMAND ? randomClip(creator, now) : topClips(creator, now);
 	}
 	if (type === ApplicationCommandType.Message && name === MESSAGE_CLIPS_COMMAND) return messageClips(interaction, now);
 	if (type === ApplicationCommandType.Message && name === MESSAGE_PLAY_COMMAND) return playOnStream(interaction);
