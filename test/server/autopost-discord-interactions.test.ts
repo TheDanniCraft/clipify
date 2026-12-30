@@ -206,7 +206,12 @@ it("sends a clip to the overlay only for the streamer of this server", async () 
 });
 
 it("explains what it can do and leaves server commands to people who manage the server", async () => {
-	expect(JSON.stringify(await handleDiscordInteraction(slash("help", [])))).toContain("/follow");
+	expect(JSON.stringify(await handleDiscordInteraction(slash("help", [])))).toContain("`/clips`");
+	globalThis.__discordCommandIds = new Map([["follow", "42"]]);
+	const page = (await handleDiscordInteraction({ type: 3, data: { custom_id: "help:follow" } })) as { type: number };
+	expect(page.type).toBe(7);
+	expect(JSON.stringify(page)).toContain("🔔 </follow:42>");
+	globalThis.__discordCommandIds = undefined;
 	const restricted = Object.fromEntries(discordCommands.map((entry) => [entry.name, entry.default_member_permissions]));
 	expect(restricted).toMatchObject({ follow: "32", unfollow: "32", following: "32", "Play on stream": "32", vote: "8192" });
 	for (const entry of discordCommands.filter(({ default_member_permissions }) => default_member_permissions)) expect(entry).toMatchObject({ integration_types: [0], contexts: [0] });

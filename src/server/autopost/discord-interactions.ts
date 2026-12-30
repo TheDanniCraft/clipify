@@ -8,10 +8,11 @@ import { db } from "@/db/client";
 import { account as authAccountTable } from "@/db/auth-schema";
 import { autopostConnectionsTable, autopostPostsTable, settingsTable, usersTable } from "@/db/schema";
 import { readStreamClips } from "./runs";
-import { canBotPostIn, discordServerInstallUrl } from "./discord";
+import { canBotPostIn } from "./discord";
 import { buttonRow, byViews, clipLink, clipListCard, shortText, textCard } from "./discord-cards";
 import { CLIPS_PERIODS, MESSAGE_CLIPS_COMMAND, MESSAGE_PLAY_COMMAND, USER_CLIPS_COMMAND, USER_RANDOM_COMMAND } from "./discord-commands";
 import { activeCreator, creatorFields, findCreator, findCreatorById, findFollowableCreator, serverCreators, suggestCreators, type DiscordCreator } from "./discord-creators";
+import { helpCommand, helpPage } from "./discord-help";
 import { MAX_FOLLOWS, followCreator, followedCreators, listFollows, unfollowCreator } from "./discord-follows";
 
 const optionSchema = z.object({ name: z.string(), value: z.unknown(), focused: z.boolean().optional() });
@@ -173,15 +174,6 @@ async function followingCommand(interaction: Interaction) {
 	return reply(`## Followed streamers\n${followed.map((follow) => `${bold(follow.username)} in <#${follow.channelId}>\n-# ${describePosts(follow.postClips, follow.postLive)}`).join("\n")}`);
 }
 
-function helpCommand() {
-	const url = discordServerInstallUrl();
-	const lines = ["`/clips` shows a streamer's most watched clips", "`/random` posts a random clip", "`/vote` lets the server pick the best clip", "`/follow` posts the best clips after every stream, or tells you when it starts", "`/following` and `/unfollow` manage those streamers"];
-	const menus = [`**${USER_CLIPS_COMMAND}** and **${USER_RANDOM_COMMAND}** on a person`, `**${MESSAGE_CLIPS_COMMAND}** on a message with a Twitch link`, `**${MESSAGE_PLAY_COMMAND}** on a clip, to show it in the streamer's Clipify overlay`];
-	const card = textCard(`## What Clipify can do\n${lines.join("\n")}\n### Right-click, then Apps\n${menus.join("\n")}`);
-	const buttons = [...(url ? [new ButtonBuilder().setStyle(ButtonStyle.Link).setLabel("Add to a server").setURL(url)] : []), new ButtonBuilder().setStyle(ButtonStyle.Link).setLabel("Clipify for streamers").setURL("https://clipify.us")];
-	return answer(card, { row: buttonRow(...buttons) });
-}
-
 /** The person who connected this server, or the streamer with the same name. Who runs which channel stays inside their own server. */
 async function creatorOfUser(interaction: Interaction): Promise<DiscordCreator | APIInteractionResponse | null> {
 	const target = interaction.data?.target_id ?? "";
@@ -282,7 +274,7 @@ export async function handleDiscordInteraction(raw: unknown, now = new Date()): 
 	const parsed = interactionSchema.safeParse(raw);
 	if (!parsed.success) return null;
 	const interaction = parsed.data;
-	if (interaction.type === InteractionType.MessageComponent) return shareClips(interaction, now);
+	if (interaction.type === InteractionType.MessageComponent) return helpPage(interaction.data?.custom_id) ?? shareClips(interaction, now);
 	if (interaction.type === InteractionType.ApplicationCommandAutocomplete) return autocomplete(interaction);
 	if (interaction.type !== InteractionType.ApplicationCommand) return null;
 	const { name, type = ApplicationCommandType.ChatInput } = interaction.data ?? {};
