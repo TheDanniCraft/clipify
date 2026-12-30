@@ -1,9 +1,18 @@
 import "server-only";
-import { ButtonBuilder, ButtonStyle, ChannelType, ContainerBuilder, DiscordAPIError, TextDisplayBuilder, MessageFlags, OAuth2Scopes, PermissionFlagsBits, REST, Routes, escapeMarkdown, type APIChannel, type APIGuildMember, type APIMessage, type APIRole, type ResponseLike } from "discord.js";
+import { ButtonBuilder, ButtonStyle, ChannelType, ContainerBuilder, DiscordAPIError, TextDisplayBuilder, MessageFlags, OAuth2Scopes, PermissionFlagsBits, REST, RESTJSONErrorCodes, Routes, escapeMarkdown, type APIChannel, type APIGuildMember, type APIMessage, type APIRole, type ResponseLike } from "discord.js";
 import { discordCommands } from "./discord-commands";
+import { syncDiscordEmojis } from "./discord-emojis";
+import { chosenPreview, previewCommand, previewName } from "./discord-preview";
 import { discordPostSchema, splitRoleMentions, type DiscordStyle } from "@lib/autopost";
 import { AutopostError } from "./render";
 import { autopostProviderConfiguration } from "@/auth/autopost-providers";
+
+declare global {
+	/** The preview that answers for the shared test bot. Undefined until Discord was asked. */
+	var __discordPreview: string | undefined;
+	/** Command IDs by name, for commands people can click in a message. */
+	var __discordCommandIds: Map<string, string> | undefined;
+}
 
 /** Twitch purple, the accent of every Clipify message. */
 export const DISCORD_ACCENT = 0x9146ff;
@@ -30,12 +39,29 @@ export function discordUserInstallUrl() {
 	return url.toString();
 }
 
-/** Publishes the slash commands for server and user installs. The overwrite is idempotent. */
-export async function syncDiscordCommands() {
+/**
+ * Publishes the slash commands for server and user installs. The overwrite is idempotent.
+ * Previews share one bot: only the chosen one publishes its commands, so Discord shows what that preview can do. The first preview, or one chosen with "Set preview", claims the bot.
+ */
+export async function syncDiscordCommands({ claim = false } = {}) {
 	const config = autopostProviderConfiguration("discord");
 	if (!config?.botToken) return false;
-	await discordRest(30000).setToken(config.botToken).put(Routes.applicationCommands(config.clientId), { body: discordCommands });
-	return true;
+	const rest = discordRest(30000).setToken(config.botToken);
+	const route = Routes.applicationCommands(config.clientId);
+	const own = previewName();
+	const publish = async (body: unknown[]) => {
+		const published = (await rest.put(route, { body })) as { id: string; name: string }[];
+		globalThis.__discordCommandIds = new Map(published.map(({ id, name }) => [name, id]));
+		void syncDiscordEmojis(rest, config.clientId);
+	};
+	if (!own) {
+		await publish(discordCommands);
+		return true;
+	}
+	const chosen = claim ? own : (chosenPreview(await rest.get(route)) ?? own);
+	if (chosen === own) await publish([...discordCommands, previewCommand(own)]);
+	globalThis.__discordPreview = chosen;
+	return chosen === own;
 }
 
 /** Viewers write clip titles, so their text must not turn into formatting or into a link that hides its target. */
@@ -127,6 +153,33 @@ export async function listDiscordRoles(guildId: string) {
 	} catch {
 		return [];
 	}
+}
+
+/** Whether the bot may post in a channel of this server. Null when Discord does not tell in time. */
+export async function canBotPostIn(guildId: string, channelId: string) {
+	const timeout = new Promise<null>((resolve) => setTimeout(resolve, 1500, null));
+	const channels = await Promise.race([listDiscordChannels(guildId), timeout]);
+	return channels?.find(({ id }) => id === channelId)?.postable ?? null;
+}
+
+/** Posts a finished card without notifying anyone. The nonce keeps a repeated request from posting twice. */
+export async function sendDiscordCard(channelId: string, card: ContainerBuilder, nonce: string) {
+	const { rest } = botRest(15000, 1);
+	try {
+		await rest.post(Routes.channelMessages(channelId), { body: { flags: MessageFlags.IsComponentsV2, nonce, enforce_nonce: true, components: [card.toJSON()], allowed_mentions: { parse: [] } } });
+	} catch (error) {
+		if (error instanceof DiscordAPIError && error.code === RESTJSONErrorCodes.UnknownChannel) throw new AutopostError("discord_channel_gone", false);
+		throw discordError(error);
+	}
+}
+
+/** Adds the bot to any server, without a Clipify account. */
+export function discordServerInstallUrl() {
+	const config = autopostProviderConfiguration("discord");
+	if (!config) return null;
+	const url = new URL("https://discord.com/oauth2/authorize");
+	url.search = new URLSearchParams({ client_id: config.clientId, scope: `${OAuth2Scopes.Bot} ${OAuth2Scopes.ApplicationsCommands}`, permissions: POST_PERMISSIONS.reduce((all, permission) => all | permission, BigInt(0)).toString() }).toString();
+	return url.toString();
 }
 
 /** Posts the rendered clip, or its preview and link when Discord does not accept the file. */

@@ -5,13 +5,20 @@ jest.mock("@/db/client", () => ({ db: { select: (...args: unknown[]) => select(.
 jest.mock("@/server/autopost/accounts", () => ({ creatorNotSuspended: () => undefined }));
 const readStreamClips = jest.fn();
 jest.mock("@/server/autopost/runs", () => ({ readStreamClips: (...args: unknown[]) => readStreamClips(...args) }));
+const [handleClip, canUseChatCommands, addToQueue, sendMessage] = [jest.fn(), jest.fn(), jest.fn(), jest.fn()];
+jest.mock("@actions/twitch", () => ({ handleClip: (...args: unknown[]) => handleClip(...args) }));
+jest.mock("@actions/commands", () => ({ canUseChatCommands: (...args: unknown[]) => canUseChatCommands(...args) }));
+jest.mock("@actions/websocket", () => ({ sendMessage: (...args: unknown[]) => sendMessage(...args) }));
+jest.mock("@/server/clip-queue", () => ({ addVerifiedDiscordClipToModQueue: (...args: unknown[]) => addToQueue(...args) }));
+import { discordCommands } from "@/server/autopost/discord-commands";
 import { handleDiscordInteraction } from "@/server/autopost/discord-interactions";
+import { runMcpProbe } from "../support/mcp/probe";
 
 /** Each select() resolves to the next queued rows, whatever the chained query looks like. */
 function queueRows(...results: unknown[][]) {
 	for (const rows of results) {
 		const chain: Record<string, unknown> = {};
-		for (const method of ["from", "innerJoin", "where", "limit"]) chain[method] = () => chain;
+		for (const method of ["from", "innerJoin", "leftJoin", "where", "orderBy", "limit"]) chain[method] = () => chain;
 		chain.then = (resolve: (value: unknown) => unknown) => Promise.resolve(rows).then(resolve);
 		select.mockReturnValueOnce(chain);
 	}
@@ -54,11 +61,11 @@ it("falls back to older clips unless a period was chosen", async () => {
 	expect(readStreamClips.mock.lastCall![1]).toEqual(new Date("2026-12-13T12:00:00Z"));
 });
 
-it("does not reveal streamers who do not share clips through Clipify", async () => {
+it("does not reveal streamers without a public page", async () => {
 	queueRows([], []);
 	const response = await handleDiscordInteraction(command([{ name: "streamer", value: "someone_else" }]));
 	expect(response).toMatchObject({ type: 4, data: { flags: (1 << 15) | (1 << 6) } });
-	expect(JSON.stringify(response)).toContain("does not share clips through Clipify yet");
+	expect(JSON.stringify(response)).toContain("has no public clips on Clipify");
 	expect(readStreamClips).not.toHaveBeenCalled();
 });
 
@@ -78,7 +85,7 @@ it("shows the clips of a person from the right-click menu only to whoever asked"
 	queueRows([{ id: "creator-2", username: "Discord_Name" }]);
 	expect((await answer(menu(2, "Show clips", person))).json).toContain("Top clips from Discord");
 	queueRows([], []);
-	expect((await answer(menu(2, "Show clips", person, "123456789012345678"))).json).toContain("does not share clips through Clipify yet");
+	expect((await answer(menu(2, "Show clips", person, "123456789012345678"))).json).toContain("has no public clips on Clipify");
 });
 
 it("finds the streamer behind a message", async () => {
@@ -90,7 +97,7 @@ it("finds the streamer behind a message", async () => {
 	queueRows([], [{ id: "creator-2", username: "linked" }]);
 	expect((await answer(message("look https://www.twitch.tv/linked/clip/Other-Clip"))).json).toContain("Top clips from linked");
 	queueRows([]);
-	expect((await answer(message("https://twitch.tv/unknown_one"))).json).toContain("does not share clips");
+	expect((await answer(message("https://twitch.tv/unknown_one"))).json).toContain("no public clips");
 	expect((await answer(message("hello"))).json).toContain("no Twitch link");
 	expect(select).toHaveBeenCalledTimes(4);
 });
@@ -105,5 +112,130 @@ it("keeps a clip title from adding its own link", async () => {
 	queueRows([{ id: "1", username: "streamer" }]);
 	readStreamClips.mockResolvedValue([{ ...clip("a", 5), title: "x](https://evil.example) [y" }]);
 	const content = JSON.stringify(await handleDiscordInteraction(command([{ name: "streamer", value: "streamer" }])));
-	expect(content).toContain(String.raw`[x\\](https://evil.example) \\[y](https://clips.twitch.tv/a)`);
+	expect(content).toContain(String.raw`[x\\](evil.example) \\[y](https://clips.twitch.tv/a)`);
+});
+
+it("links to the creator page only while it is public", async () => {
+	readStreamClips.mockResolvedValue([clip("a", 5)]);
+	const ask = () => handleDiscordInteraction(command([{ name: "streamer", value: "streamer" }]));
+	queueRows([{ id: "1", username: "Streamer", publicPage: true }]);
+	expect(JSON.stringify(await ask())).toContain("https://clipify.us/creators/streamer");
+	queueRows([{ id: "1", username: "Streamer", publicPage: false }]);
+	expect(JSON.stringify(await ask())).not.toContain("/creators/");
+});
+
+it("follows the creator page settings", () => {
+	expect(runMcpProbe("discord-command-probe", [], 60000)).toEqual({ ok: true });
+}, 65000);
+
+const slash = (name: string, options: { name: string; value: string | number }[], more: object = {}) => ({ type: 2, data: { name, options }, ...more });
+const streamer = { name: "streamer", value: "streamer" };
+const creatorRow = { id: "1", username: "streamer", publicPage: true };
+const SEND = String(1 << 11);
+
+it("shows clips to everyone only through the button and only to people who may write", async () => {
+	readStreamClips.mockResolvedValue([clip("a", 5)]);
+	queueRows([creatorRow]);
+	const own = await handleDiscordInteraction(slash("clips", [streamer, { name: "period", value: "30" }]));
+	expect(own).toMatchObject({ data: { flags: 32768 | 64, components: [{}, { components: [{ custom_id: "share:1:30" }] }] } });
+	const press = (permissions: string, custom_id = "share:1:30", type = 0) => handleDiscordInteraction({ type: 3, guild_id: "9", channel: { type }, member: { permissions }, data: { custom_id } });
+	queueRows([], [creatorRow]);
+	const shared = await press(SEND);
+	expect(shared).toMatchObject({ type: 4, data: { flags: 32768 } });
+	expect(JSON.stringify(shared)).toContain("the last 30 days");
+	expect(JSON.stringify(shared)).not.toContain("custom_id");
+	expect(JSON.stringify(await press("1024"))).toContain("cannot write in this channel");
+	expect(JSON.stringify(await press(SEND, "share:1:30", 11))).toContain("cannot write in this channel");
+	expect(JSON.stringify(await press(SEND, "other"))).toContain("does not work anymore");
+	queueRows([], []);
+	expect(JSON.stringify(await press(SEND))).toContain("no public clips on Clipify");
+});
+
+it("shows a random clip only to the person until it is shared", async () => {
+	readStreamClips.mockResolvedValue([clip("a", 5)]);
+	queueRows([creatorRow]);
+	const content = "A random clip from **streamer**: [Clip a](https://clips.twitch.tv/a)";
+	const buttons = [{ components: [{ custom_id: "clip:1:a" }, { custom_id: "random:1" }] }];
+	expect(await handleDiscordInteraction(slash("random", [streamer]))).toMatchObject({ type: 4, data: { content, flags: 64, components: buttons } });
+	const press = (custom_id: string, permissions = SEND) => handleDiscordInteraction({ type: 3, guild_id: "9", channel: { type: 0 }, member: { permissions }, data: { custom_id } });
+	queueRows([], [creatorRow]);
+	expect(await press("random:1", "1024")).toMatchObject({ type: 7, data: { content, components: buttons } });
+	queueRows([], [creatorRow]);
+	expect(await press("clip:1:a")).toEqual({ type: 4, data: { content, allowed_mentions: { parse: [] } } });
+	queueRows([], [creatorRow]);
+	expect(JSON.stringify(await press("clip:1:gone"))).toContain("not available anymore");
+	expect(JSON.stringify(await press("clip:1:a", "1024"))).toContain("cannot write in this channel");
+	readStreamClips.mockResolvedValue([]);
+	queueRows([creatorRow]);
+	expect(JSON.stringify(await handleDiscordInteraction(slash("random", [streamer])))).toContain("has no clips yet");
+	readStreamClips.mockResolvedValue([clip("a", 5)]);
+	queueRows([creatorRow]);
+	expect(JSON.stringify(await handleDiscordInteraction(menu(2, "Random clip", { users: { "42": { username: "streamer" } } })))).toContain("A random clip from");
+});
+
+it("starts a vote with the most watched clips", async () => {
+	const vote = async (clips: unknown[], options: { name: string; value: string | number }[] = []) => {
+		readStreamClips.mockResolvedValue(clips);
+		queueRows([creatorRow]);
+		return handleDiscordInteraction(slash("vote", [streamer, ...options]));
+	};
+	const seven = Array.from({ length: 7 }, (_, index) => ({ ...clip(String(index), index), title: `${index} ${"long ".repeat(20)}` }));
+	const response = (await vote(seven, [{ name: "hours", value: 48 }])) as { data: { content: string; poll: { duration: number; answers: { poll_media: { text: string } }[] } } };
+	expect(response.data.poll).toMatchObject({ duration: 48, allow_multiselect: false });
+	expect(response.data.poll.answers).toHaveLength(5);
+	expect(response.data.poll.answers[0].poll_media.text).toMatch(/^1\. 6 long/);
+	expect(Math.max(...response.data.poll.answers.map(({ poll_media }) => poll_media.text.length))).toBeLessThanOrEqual(55);
+	expect(response.data.content.length).toBeLessThanOrEqual(2000);
+	expect(await vote([clip("a", 1), clip("b", 2)])).toMatchObject({ data: { poll: { duration: 24 } } });
+	expect(JSON.stringify(await vote([clip("a", 1)]))).toContain("at least two clips");
+});
+
+it("sends a clip to the overlay only for the streamer of this server", async () => {
+	const press = (content: string) => handleDiscordInteraction(menu(3, "Play on stream", { messages: { "42": { content } } }, "9"));
+	const link = "https://clips.twitch.tv/Some-Clip";
+	expect(JSON.stringify(await press("hello"))).toContain("no Twitch clip");
+	queueRows([]);
+	expect(JSON.stringify(await press(link))).toContain("connected it on the Clipify Automations page");
+	expect(handleClip).not.toHaveBeenCalled();
+	const other = { id: "2", username: "other", publicPage: true };
+	handleClip.mockImplementation(async (_url, id) => (id === "2" ? { id: "Some-Clip", title: "Clutch" } : { errorCode: 4 }));
+	canUseChatCommands.mockResolvedValue(true);
+	addToQueue.mockResolvedValueOnce(true).mockResolvedValueOnce(false);
+	queueRows([creatorRow, other]);
+	expect(JSON.stringify(await press(link))).toContain("will play in the overlay of **other**");
+	expect(addToQueue).toHaveBeenCalledWith("2", "Some-Clip");
+	expect(sendMessage).toHaveBeenCalledWith("command", { name: "play", data: { clip: { id: "Some-Clip", title: "Clutch" } } }, "2");
+	queueRows([other]);
+	expect(JSON.stringify(await press(link))).toContain("already waiting");
+	canUseChatCommands.mockResolvedValue(false);
+	queueRows([other]);
+	expect(JSON.stringify(await press(link))).toContain("needs Clipify Pro");
+	queueRows([creatorRow]);
+	expect(JSON.stringify(await press(link))).toContain("Only clips from **streamer**");
+	expect(sendMessage).toHaveBeenCalledTimes(1);
+});
+
+it("explains what it can do and leaves server commands to people who manage the server", async () => {
+	expect(JSON.stringify(await handleDiscordInteraction(slash("help", [])))).toContain("`/clips`");
+	globalThis.__discordCommandIds = new Map([["follow", "42"]]);
+	const page = (await handleDiscordInteraction({ type: 3, data: { custom_id: "help:follow" } })) as { type: number };
+	expect(page.type).toBe(7);
+	expect(JSON.stringify(page)).toContain("🔔 </follow:42>");
+	globalThis.__discordCommandIds = undefined;
+	const restricted = Object.fromEntries(discordCommands.map((entry) => [entry.name, entry.default_member_permissions]));
+	expect(restricted).toMatchObject({ follow: "32", unfollow: "32", following: "32", "Play on stream": "32", vote: "8192" });
+	for (const entry of discordCommands.filter(({ default_member_permissions }) => default_member_permissions)) expect(entry).toMatchObject({ integration_types: [0], contexts: [0] });
+});
+
+it("keeps links working for titles with emojis or addresses", async () => {
+	const linkFor = async (title: string) => {
+		readStreamClips.mockResolvedValue([{ ...clip("a", 5), title }]);
+		queueRows([creatorRow]);
+		return ((await handleDiscordInteraction(slash("random", [streamer]))) as { data: { content: string } }).data.content.split(": ").slice(1).join(": ");
+	};
+	const url = "(https://clips.twitch.tv/a)";
+	expect(await linkFor("Pro Nate 😈")).toBe(`[Pro Nate]${url}`);
+	expect(await linkFor("GG 🇩🇪 1️⃣ 👍🏽 easy")).toBe(`[GG 1 easy]${url}`);
+	expect(await linkFor("😂😂")).toBe(`[Twitch clip]${url}`);
+	expect(await linkFor("see https://example.com now")).toBe(`[see example.com now]${url}`);
 });
