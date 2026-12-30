@@ -4,7 +4,7 @@ import { withoutDatabaseRequest } from "@/db/request-scope";
 
 import { db, dbPool } from "@/db/client";
 import { account as authAccountTable } from "@/db/auth-schema";
-import { creatorIdentityLinksTable } from "@/db/schema";
+import { creatorIdentityLinksTable, usersTable } from "@/db/schema";
 import { and, eq } from "drizzle-orm";
 import type { Pool } from "pg";
 
@@ -93,4 +93,16 @@ export async function getBetterAuthProviderAccessToken(creatorId: string, signIn
 		const { auth } = await import("@/auth/config");
 		return observeTwitchRefresh(creatorId, () => auth.api.getAccessToken({ body: { accountId, userId: authUserId } }));
 	});
+}
+
+/** True only when Twitch itself refused the saved grant. An outage or timeout keeps it. */
+export async function twitchGrantWasRejected(creatorId: string, authUserId: string) {
+	try {
+		await getBetterAuthProviderAccessToken(creatorId, authUserId);
+		return false;
+	} catch {
+		// A refused refresh disconnects the creator automatically; signing in connects them again.
+		const [creator] = await db.select({ disabled: usersTable.disabled, disableType: usersTable.disableType }).from(usersTable).where(eq(usersTable.id, creatorId)).limit(1);
+		return creator?.disabled === true && creator.disableType === "automatic";
+	}
 }
