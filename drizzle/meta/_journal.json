@@ -309,6 +309,13 @@
       "when": 1798164985324,
       "tag": "0043_bouncy_khan",
       "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "7",
+      "when": 1798595856674,
+      "tag": "0044_illegal_ultimo",
+      "breakpoints": true
     }
   ]
 }
