@@ -8,7 +8,7 @@ const shape = /^[MmLlHhVvCcSsQqTtAaZz\d\s.,+-]+$/;
 
 describe("gift themes", () => {
 	it("keeps the ids that gifts already remember", () => {
-		expect(GIFT_THEMES.map(({ id }) => id)).toEqual(["classic", "christmas", "christmas-fireplace", "valentine"]);
+		expect(GIFT_THEMES.map(({ id }) => id)).toEqual(["classic", "christmas", "christmas-fireplace", "new-year", "new-year-party", "new-year-sunrise", "valentine"]);
 	});
 
 	it.each(GIFT_THEMES.map((theme) => [theme.id, theme] as const))("has everything it needs: %s", (_, { colors, shapes, words, background }) => {
