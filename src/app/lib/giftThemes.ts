@@ -59,6 +59,8 @@ export const CLASSIC_THEME: GiftTheme = {
 const CHRISTMAS_WORDS = { present: "Christmas present", greeting: "Merry Christmas!", title: "Put Pro under your buddy's tree", text: "Merry Christmas! Make someone's stream a little brighter.", example: "Enjoy the holidays!" };
 const SNOWFLAKES = { print: "M12 7v10M7.7 9.5l8.6 5M16.3 9.5l-8.6 5", twinkle: "M0-8V8M-7-4 7 4M7-4-7 4M-2.5-7 0-4.5 2.5-7M-2.5 7 0 4.5 2.5 7", confetti: null, areLines: true };
 
+const NEW_YEAR_WORDS = { present: "New Year's present", greeting: "Happy New Year!", title: "Start your friend's year with Pro", text: "Happy New Year! Here's to a year full of good clips.", example: "To a great year!" };
+
 /** Every theme there is. To add one, see docs/campaigns.md. */
 export const GIFT_THEMES: GiftTheme[] = [
 	CLASSIC_THEME,
@@ -78,6 +80,30 @@ export const GIFT_THEMES: GiftTheme[] = [
 		// Indoors, so sparks and stars instead of snow.
 		shapes: { print: "M12 6Q12 12 18 12 12 12 12 18 12 12 6 12 12 12 12 6Z", twinkle: CLASSIC_THEME.shapes.twinkle, confetti: null, areLines: false },
 		background: "/gifts/christmas-fireplace.svg",
+	},
+	{
+		id: "new-year",
+		name: "Fireworks",
+		words: NEW_YEAR_WORDS,
+		colors: { sky: ["#050421", "#17105a", "#6b2a86"], ground: ["#120d3d", "#080520"], isGroundLight: false, accent: "#4a34c2", paper: ["#ffe9a8", "#f5b01e"], print: "#241a6359", ribbon: "#2f2196", knot: "#ffd230", inside: "#120d3d", card: ["#2f2196", "#120d3d", "#000000"], edge: ["#fff7e0", "#f5b01e", "#ffe9a8"], word: "#ffd230", label: "#fff1c4", confetti: ["#ffd230", "#ffffff", "#ff637e", "#53eafd"] },
+		shapes: { print: "M12 6v3.5M12 14.5V18M6 12h3.5M14.5 12H18M7.8 7.8l2.4 2.4M13.8 13.8l2.4 2.4M16.2 7.8l-2.4 2.4M10.2 13.8l-2.4 2.4", twinkle: "M0-8V-3M0 3V8M-8 0H-3M3 0H8M-5.5-5.5-2.5-2.5M2.5 2.5 5.5 5.5M5.5-5.5 2.5-2.5M-2.5 2.5-5.5 5.5", confetti: null, areLines: true },
+		background: "/gifts/new-year.svg",
+	},
+	{
+		id: "new-year-party",
+		name: "Party",
+		words: NEW_YEAR_WORDS,
+		colors: { sky: ["#021a18", "#06403a", "#0d6b5e"], ground: ["#04211e", "#020f0e"], isGroundLight: false, accent: "#0a6b5e", paper: ["#ff8fc4", "#e0408f"], print: "#ffffff8c", ribbon: "#ffd230", knot: "#fff7e0", inside: "#4a0a2c", card: ["#0b5c51", "#04211e", "#000000"], edge: ["#fff7e0", "#f5b01e", "#ffe9a8"], word: "#ffd230", label: "#d8fff5", confetti: ["#ffd230", "#ffffff", "#ff7ab8", "#5eead4"] },
+		shapes: { print: "M6.7 8A1.3 1.3 0 1 0 9.3 8A1.3 1.3 0 1 0 6.7 8ZM14.2 8A1.3 1.3 0 1 0 16.8 8A1.3 1.3 0 1 0 14.2 8ZM10.7 12A1.3 1.3 0 1 0 13.3 12A1.3 1.3 0 1 0 10.7 12ZM6.7 16A1.3 1.3 0 1 0 9.3 16A1.3 1.3 0 1 0 6.7 16ZM14.2 16A1.3 1.3 0 1 0 16.8 16A1.3 1.3 0 1 0 14.2 16Z", twinkle: CLASSIC_THEME.shapes.twinkle, confetti: null, areLines: false },
+		background: "/gifts/new-year-party.svg",
+	},
+	{
+		id: "new-year-sunrise",
+		name: "First sunrise",
+		words: NEW_YEAR_WORDS,
+		colors: { sky: ["#241d5c", "#7a2f74", "#f58a66"], ground: ["#fff4ea", "#ffdfcc"], isGroundLight: true, accent: "#a82e5c", paper: ["#2f7fc4", "#1c3f86"], print: "#ffffff59", ribbon: "#fff7ed", knot: "#ffb900", inside: "#10234f", card: ["#93407e", "#2b2467", "#120d33"], edge: ["#fff7ed", "#ff9e6b", "#ffd9c2"], word: "#ffd9a8", label: "#ffe9dc", confetti: ["#ffb900", "#ffffff", "#e8395f", "#9a5cff"] },
+		shapes: { print: "M8 14.5A4 4 0 0 1 16 14.5ZM11.5 9V6.5H12.5V9ZM7.7 10.7 6 9 6.7 8.3 8.4 10ZM16.3 10.7 18 9 17.3 8.3 15.6 10Z", twinkle: CLASSIC_THEME.shapes.twinkle, confetti: null, areLines: false },
+		background: "/gifts/new-year-sunrise.svg",
 	},
 	{
 		id: "valentine",

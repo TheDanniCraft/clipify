@@ -18,6 +18,9 @@ const scenes: Record<string, ComponentType> = {
 	classic: dynamic(() => load(import("./scenes/classic.json"))),
 	christmas: dynamic(() => load(import("./scenes/christmas.json"))),
 	"christmas-fireplace": dynamic(() => load(import("./scenes/christmas-fireplace.json"))),
+	"new-year": dynamic(() => load(import("./scenes/new-year.json"))),
+	"new-year-party": dynamic(() => load(import("./scenes/new-year-party.json"))),
+	"new-year-sunrise": dynamic(() => load(import("./scenes/new-year-sunrise.json"))),
 	valentine: dynamic(() => load(import("./scenes/valentine.json"))),
 };
 
