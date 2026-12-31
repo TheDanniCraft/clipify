@@ -41,7 +41,7 @@ export function availableAutopostProviders(environment: Readonly<Record<string, 
 
 /** What a provider callback tells Clipify about the account it may post to. */
 export type AutopostAccount = { externalId: string; name: string };
-export type AutopostProfile = { subject: string; account: AutopostAccount } | { subject: string; error: string };
+export type AutopostProfile = { subject: string; account: AutopostAccount } | { subject: string; person: true } | { subject: string; error: string };
 
 function linkedUser(provider: AutopostAccountProvider, profile: AutopostProfile) {
 	// These providers share no email, and Better Auth's preview proxy refuses a callback without one.
@@ -124,13 +124,15 @@ export function autopostGenericProviders(environment: Readonly<Record<string, st
 	];
 }
 
-/** Accepts a posting account only as the answer to a connection started on the Automations page. */
-export async function admitAutopostAccount(provider: AutopostAccountProvider, source: { action?: string; oauth?: { profile?: Record<string, unknown> } }, state: { link?: { userId: string }; autopostConnectionIntent?: unknown } | null): Promise<{ error: string; errorDescription: string } | { account: AutopostAccount }> {
-	if (source.action !== "link-account" || !state?.link || typeof state.autopostConnectionIntent !== "string") return { error: "autopost_link_only", errorDescription: "This account can only be connected on the Automations page." };
+/** Accepts a posting account only as the answer to a connection started on the Automations page, and a Discord person only from the settings. */
+export async function admitAutopostAccount(provider: AutopostAccountProvider, source: { action?: string; oauth?: { profile?: Record<string, unknown> } }, state: { link?: { userId: string }; autopostConnectionIntent?: unknown; discordPerson?: unknown } | null): Promise<{ error: string; errorDescription: string } | { account: AutopostAccount } | { person: true }> {
+	const person = provider === "discord" && state?.discordPerson === true;
+	if (source.action !== "link-account" || !state?.link || (!person && typeof state.autopostConnectionIntent !== "string")) return { error: "autopost_link_only", errorDescription: "This account can only be connected on the Automations page." };
 	// Runs only where the account is saved, so production still answers for previews.
 	const { autopostProvidersFor } = await import("./autopost-access");
 	if (!(await autopostProvidersFor(state.link.userId))[provider]) return { error: "autopost_unavailable", errorDescription: "This connection is not available yet." };
 	const profile = source.oauth?.profile?.autopost as AutopostProfile | undefined;
-	if (!profile || !("account" in profile)) return { error: profile?.error ?? "unable_to_get_user_info", errorDescription: "The account could not be connected." };
+	if (person && profile && "person" in profile) return { person: true };
+	if (person || !profile || !("account" in profile)) return { error: profile && "error" in profile ? profile.error : "unable_to_get_user_info", errorDescription: "The account could not be connected." };
 	return { account: profile.account };
 }

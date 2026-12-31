@@ -225,6 +225,8 @@ async function collectAdditionalAccountData(input: { authUserId: string; creator
 		autopostDestinations,
 		autopostRuns,
 		autopostPosts,
+		approvalNotices,
+		mutedDiscordMessages,
 	] = await Promise.all([
 		db
 			.select()
@@ -272,10 +274,15 @@ async function collectAdditionalAccountData(input: { authUserId: string; creator
 			.where(inArray(tables.autopostDestinationsTable.automationId, db.select({ id: tables.autopostAutomationsTable.id }).from(tables.autopostAutomationsTable).where(eq(tables.autopostAutomationsTable.creatorId, input.creatorId)))),
 		db.select().from(tables.autopostRunsTable).where(eq(tables.autopostRunsTable.creatorId, input.creatorId)),
 		db.select().from(tables.autopostPostsTable).where(eq(tables.autopostPostsTable.creatorId, input.creatorId)),
+		db
+			.select()
+			.from(tables.discordApprovalNoticesTable)
+			.where(inArray(tables.discordApprovalNoticesTable.runId, db.select({ id: tables.autopostRunsTable.id }).from(tables.autopostRunsTable).where(eq(tables.autopostRunsTable.creatorId, input.creatorId)))),
+		db.select().from(tables.discordMutedPeopleTable).where(eq(tables.discordMutedPeopleTable.authUserId, input.authUserId)),
 	]);
 	return {
 		runner: { brandingAssets, brandingProfiles, destinations, providerConnections, providerStates, scheduleEvents, scheduleDestinations, sessionDestinations, broadcastAdmissions },
-		autopost: { automations: autopostAutomations, connections: autopostConnections, connectionStates: autopostConnectionStates, destinations: autopostDestinations, runs: autopostRuns, posts: autopostPosts },
+		autopost: { automations: autopostAutomations, connections: autopostConnections, connectionStates: autopostConnectionStates, destinations: autopostDestinations, runs: autopostRuns, posts: autopostPosts, approvalNotices, mutedDiscordMessages },
 		clipStorage: { cache: clipCache, crawlJobs, effectJobs },
 		resourceAuditEvents,
 		addressedNotifications,

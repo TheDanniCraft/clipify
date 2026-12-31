@@ -117,6 +117,7 @@ jest.mock("@/app/dashboard/settings/security-panel", () => ({ __esModule: true, 
 jest.mock("@/app/dashboard/settings/connected-apps-panel", () => ({ __esModule: true, default: () => <p>Connected AI apps panel</p> }));
 jest.mock("@/app/dashboard/settings/mcp-activity-panel", () => ({ __esModule: true, default: () => <p>AI app activity panel</p> }));
 jest.mock("@/app/dashboard/settings/linked-accounts-panel", () => ({ __esModule: true, default: () => <p>Linked accounts panel</p> }));
+jest.mock("@/app/dashboard/settings/discord-account-panel", () => ({ __esModule: true, default: () => <p>Discord account panel</p> }));
 import SettingsPage from "@/app/dashboard/settings/page";
 import { requestAccountDataExport, requestAccountDeletion } from "@actions/subscription";
 import { authClient } from "@/auth/client";

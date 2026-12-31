@@ -2,15 +2,17 @@ import "server-only";
 import { randomInt } from "node:crypto";
 import { z } from "zod";
 import { and, eq, inArray } from "drizzle-orm";
-import { ApplicationCommandType, ButtonBuilder, ButtonStyle, ChannelType, InteractionResponseType, InteractionType, MessageFlags, PermissionFlagsBits, PollLayoutType, escapeMarkdown, type APIInteractionResponse, type ContainerBuilder } from "discord.js";
+import { ApplicationCommandType, ButtonBuilder, ButtonStyle, ChannelType, InteractionResponseType, InteractionType, MessageFlags, PermissionFlagsBits, PollLayoutType, escapeMarkdown, type APIInteractionResponse } from "discord.js";
 import { captureUnexpectedError } from "@lib/sentryServer";
 import { db } from "@/db/client";
 import { account as authAccountTable } from "@/db/auth-schema";
 import { autopostConnectionsTable, autopostPostsTable, settingsTable, usersTable } from "@/db/schema";
 import { readStreamClips } from "./runs";
 import { canBotPostIn } from "./discord";
-import { buttonRow, byViews, clipLink, clipListCard, shortText, textCard, type CardClip } from "./discord-cards";
-import { CLIPS_PERIODS, MESSAGE_CLIPS_COMMAND, MESSAGE_PLAY_COMMAND, USER_CLIPS_COMMAND, USER_RANDOM_COMMAND } from "./discord-commands";
+import { answer, bold, buttonRow, byViews, clipLink, clipListCard, reply, shortText, type CardClip } from "./discord-cards";
+import { approvalsCommand, handleApprovalButton } from "./discord-approvals";
+import { chooseOverlay, choosePlaylist, connectCommand, handleConnectButton, handleOverlayButton, managedNames, overlayCommand, saveToPlaylist, statsCommand } from "./discord-creator-tools";
+import { CLIPS_PERIODS, MESSAGE_CLIPS_COMMAND, MESSAGE_PLAY_COMMAND, MESSAGE_SAVE_COMMAND, USER_CLIPS_COMMAND, USER_RANDOM_COMMAND } from "./discord-commands";
 import { activeCreator, creatorFields, findCreator, findCreatorById, findFollowableCreator, serverCreators, suggestCreators, type DiscordCreator } from "./discord-creators";
 import { helpCommand, helpPage } from "./discord-help";
 import { MAX_FOLLOWS, followCreator, followedCreators, listFollows, unfollowCreator } from "./discord-follows";
@@ -21,11 +23,13 @@ const interactionSchema = z.object({
 	guild_id: z.string().optional(),
 	channel_id: z.string().optional(),
 	channel: z.object({ type: z.number() }).optional(),
-	member: z.object({ permissions: z.string().regex(/^\d+$/) }).optional(),
+	member: z.object({ permissions: z.string().regex(/^\d+$/), user: z.object({ id: z.string() }).optional() }).optional(),
+	user: z.object({ id: z.string() }).optional(),
 	data: z
 		.object({
 			name: z.string().optional(),
 			custom_id: z.string().optional(),
+			values: z.array(z.string()).optional(),
 			type: z.number().optional(),
 			options: z.array(optionSchema).optional(),
 			target_id: z.string().optional(),
@@ -38,18 +42,9 @@ type ClipsPeriod = keyof typeof CLIPS_PERIODS;
 
 const NAME = /^[a-zA-Z0-9_]{3,25}$/;
 const CLIPS_SHOWN = 5;
-const bold = (name: string) => `**${escapeMarkdown(name)}**`;
 const noClips = (name: string) => `${bold(name)} has no public clips on Clipify.`;
 
-/** Only the person who asked sees the answer, unless they chose to show it to everyone. */
-function answer(card: ContainerBuilder, options: { everyone?: boolean; row?: ReturnType<typeof buttonRow> } = {}): APIInteractionResponse {
-	return {
-		type: InteractionResponseType.ChannelMessageWithSource,
-		data: { flags: options.everyone ? MessageFlags.IsComponentsV2 : MessageFlags.IsComponentsV2 | MessageFlags.Ephemeral, components: [card.toJSON(), ...(options.row ? [options.row] : [])], allowed_mentions: { parse: [] } },
-	};
-}
-export const discordReply = (text: string) => answer(textCard(text));
-const reply = discordReply;
+export { reply as discordReply };
 
 const stringOption = (interaction: Interaction, name: string) => {
 	const value = interaction.data?.options?.find((option) => option.name === name)?.value;
@@ -253,11 +248,30 @@ async function playOnStream(interaction: Interaction) {
 	return reply(`Only clips from ${own.map(({ username }) => bold(username)).join(" or ")} can be played here.`);
 }
 
+const userId = (interaction: Interaction) => interaction.member?.user?.id ?? interaction.user?.id;
+const suggestions = (names: string[]): APIInteractionResponse => ({ type: InteractionResponseType.ApplicationCommandAutocompleteResult, data: { choices: names.slice(0, 25).map((name) => ({ name, value: name })) } });
+
+/** Every button carries what it is for; who may use it is checked again on each press. */
+async function button(interaction: Interaction, now: Date): Promise<APIInteractionResponse> {
+	const id = interaction.data?.custom_id ?? "";
+	const [scope, action = "", target = ""] = id.split(":");
+	const user = userId(interaction);
+	const value = interaction.data?.values?.[0];
+	if (scope === "share") return shareClips(interaction, now);
+	if (scope === "overlay") return handleOverlayButton(user, action, target);
+	if (scope === "overlays" && value) return chooseOverlay(user, value);
+	if (scope === "playlist" && value) return choosePlaylist(user, id.slice("playlist:".length), value);
+	if (scope === "post") return handleApprovalButton(user, action, target);
+	if (scope === "messages") return handleConnectButton(user, action === "on");
+	return reply("This button does not work anymore.");
+}
+
 async function autocomplete(interaction: Interaction): Promise<APIInteractionResponse> {
 	const focused = interaction.data?.options?.find((option) => option.focused);
 	const typed = typeof focused?.value === "string" ? focused.value.trim().replace(/^@/, "") : "";
+	if (focused?.name === "channel") return suggestions(await managedNames(userId(interaction), typed));
 	const names = interaction.data?.name === "unfollow" ? (interaction.guild_id ? await listFollows(interaction.guild_id) : []).map(({ username }) => username).filter((name) => name.toLowerCase().startsWith(typed.toLowerCase())) : await suggestCreators(typed);
-	return { type: InteractionResponseType.ApplicationCommandAutocompleteResult, data: { choices: names.slice(0, 25).map((name) => ({ name, value: name })) } };
+	return suggestions(names);
 }
 
 async function slashCommand(interaction: Interaction, now: Date) {
@@ -270,6 +284,14 @@ async function slashCommand(interaction: Interaction, now: Date) {
 			return unfollowCommand(interaction);
 		case "following":
 			return followingCommand(interaction);
+		case "connect":
+			return connectCommand(userId(interaction));
+		case "overlay":
+			return overlayCommand(userId(interaction), stringOption(interaction, "channel"));
+		case "stats":
+			return statsCommand(userId(interaction), stringOption(interaction, "channel"), now);
+		case "posts":
+			return approvalsCommand(userId(interaction), stringOption(interaction, "channel"));
 		case "clips":
 		case "random":
 		case "vote": {
@@ -288,7 +310,7 @@ export async function handleDiscordInteraction(raw: unknown, now = new Date()): 
 	const parsed = interactionSchema.safeParse(raw);
 	if (!parsed.success) return null;
 	const interaction = parsed.data;
-	if (interaction.type === InteractionType.MessageComponent) return helpPage(interaction.data?.custom_id) ?? (await randomClipButton(interaction, now)) ?? shareClips(interaction, now);
+	if (interaction.type === InteractionType.MessageComponent) return helpPage(interaction.data?.custom_id) ?? (await randomClipButton(interaction, now)) ?? button(interaction, now);
 	if (interaction.type === InteractionType.ApplicationCommandAutocomplete) return autocomplete(interaction);
 	if (interaction.type !== InteractionType.ApplicationCommand) return null;
 	const { name, type = ApplicationCommandType.ChatInput } = interaction.data ?? {};
@@ -300,6 +322,7 @@ export async function handleDiscordInteraction(raw: unknown, now = new Date()): 
 	}
 	if (type === ApplicationCommandType.Message && name === MESSAGE_CLIPS_COMMAND) return messageClips(interaction, now);
 	if (type === ApplicationCommandType.Message && name === MESSAGE_PLAY_COMMAND) return playOnStream(interaction);
+	if (type === ApplicationCommandType.Message && name === MESSAGE_SAVE_COMMAND) return saveToPlaylist(userId(interaction), messageLinks(interaction)?.slugs[0]);
 	return reply("This command is not available anymore.");
 }
 

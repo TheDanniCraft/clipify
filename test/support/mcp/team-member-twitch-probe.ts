@@ -173,6 +173,7 @@ async function main() {
 
 		await rows("UPDATE auth.account SET scope='channel:read:stream_key,channel:manage:broadcast', access_token='runner-token' WHERE user_id=$1", [beforeUser]);
 		await rows("INSERT INTO auth.passkey(id,public_key,user_id,credential_id,counter,device_type,backed_up) VALUES('old-passkey','key',$1,'old-credential',0,'singleDevice',false)", [beforeUser]);
+		await rows("INSERT INTO discord_muted_people(auth_user_id) VALUES($1)", [beforeUser]);
 		await rows("INSERT INTO auth.member(id,organization_id,user_id,role,created_at) VALUES('joiner-own','creator:301',$1,'operations',now())", [await userOf(joiner)]);
 		await rows("UPDATE auth.session SET created_at=now()-interval '6 minutes' WHERE user_id=$1", [await userOf(joiner)]);
 		const staleJoin = await connect(streamer, joiner);
@@ -187,6 +188,7 @@ async function main() {
 			oldSession: await userOf(before.cookie),
 			oldLogin: (await rows('SELECT id FROM auth."user" WHERE id=$1', [beforeUser])).length,
 			oldPasskeys: (await rows("SELECT id FROM auth.passkey WHERE id='old-passkey'")).length,
+			mutedDiscord: (await rows("SELECT u.email FROM discord_muted_people m JOIN auth.user u ON u.id=m.auth_user_id")).map((row) => row.email),
 			login: await login("joiner@example.invalid"),
 			roles: (await rows("SELECT organization_id,role FROM auth.member WHERE user_id=$1 ORDER BY organization_id", [await userOf(recent)])).map((row) => `${row.organization_id} ${row.role}`),
 			contact: await rows("SELECT email,email_unconfirmed AS unconfirmed FROM users WHERE id='301'"),

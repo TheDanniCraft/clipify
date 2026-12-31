@@ -21,6 +21,8 @@ export async function readDiscordInstall(tokens: Tokens): Promise<AutopostProfil
 	if (!tokens.accessToken) return null;
 	const user = z.object({ id: z.string().regex(/^\d{5,30}$/) }).safeParse(await readJson("https://discord.com/api/v10/users/@me", bearer(tokens.accessToken)));
 	if (!user.success) return null;
+	// Without the bot the person only proved who they are, to use the creator commands.
+	if (typeof tokens.raw?.scope === "string" && !tokens.raw.scope.split(" ").includes("bot")) return { subject: user.data.id, person: true };
 	const guild = guildSchema.safeParse(tokens.raw?.guild);
 	if (!guild.success) return { subject: user.data.id, error: "discord_install_failed" };
 	// One person can connect several servers, and one server can serve several creators.

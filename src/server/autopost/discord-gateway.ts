@@ -1,5 +1,5 @@
 import "server-only";
-import { Client, DiscordAPIError, DiscordjsError, DiscordjsErrorCodes, ActivityType, Events, GatewayDispatchEvents, RESTJSONErrorCodes, Routes, type GatewayDispatchPayload } from "discord.js";
+import { Client, DiscordAPIError, DiscordjsError, DiscordjsErrorCodes, ActivityType, Events, GatewayDispatchEvents, InteractionResponseType, InteractionType, RESTJSONErrorCodes, Routes, type GatewayDispatchPayload } from "discord.js";
 import { captureUnexpectedError } from "@lib/sentryServer";
 import { autopostProviderConfiguration } from "@/auth/autopost-providers";
 import { syncDiscordCommands } from "./discord";
@@ -9,6 +9,8 @@ import { opensPreviewChoice, previewModal, previewName, requestedPreview } from 
 declare global {
 	var __discordBot: Client | undefined;
 }
+
+const SLOW_BUTTON_MS = 2000;
 
 /** During a deployment more than one server is connected; the first answer wins and Discord turns the other down. */
 const alreadyAnswered = (error: unknown) => error instanceof DiscordAPIError && (error.code === RESTJSONErrorCodes.InteractionHasAlreadyBeenAcknowledged || error.code === RESTJSONErrorCodes.UnknownInteraction);
@@ -45,7 +47,8 @@ export async function connectDiscordBot() {
 	client.on(Events.Raw as string, (packet: GatewayDispatchPayload) => {
 		if (packet.t !== GatewayDispatchEvents.InteractionCreate) return;
 		void (async () => {
-			const respond = (body: unknown) => client.rest.post(Routes.interactionCallback(packet.d.id, packet.d.token), { body, auth: false });
+			const { id, token: reply } = packet.d;
+			const respond = (body: unknown) => client.rest.post(Routes.interactionCallback(id, reply), { body, auth: false });
 			const own = previewName();
 			if (own) {
 				// Every preview offers the window, so it also opens when the chosen one is gone.
@@ -54,8 +57,15 @@ export async function connectDiscordBot() {
 				if (requested !== null) return void (await answerPreviewChoice(own, requested, respond));
 				if (globalThis.__discordPreview !== own) return;
 			}
-			const response = await answerDiscordInteraction(packet.d);
-			if (response) await respond(response);
+			const answer = answerDiscordInteraction(packet.d);
+			const first = packet.d.type === InteractionType.MessageComponent ? await Promise.race([answer, new Promise<"slow">((resolve) => setTimeout(resolve, SLOW_BUTTON_MS, "slow"))]) : await answer;
+			if (first !== "slow") return void (first && (await respond(first)));
+			// Discord waits 3 seconds. A button that asks Twitch first can take longer, so its answer follows.
+			await respond({ type: InteractionResponseType.DeferredMessageUpdate });
+			const late = await answer;
+			if (!late || !("data" in late)) return;
+			if (late.type === InteractionResponseType.UpdateMessage) await client.rest.patch(Routes.webhookMessage(packet.d.application_id, reply), { body: late.data, auth: false });
+			else await client.rest.post(Routes.webhook(packet.d.application_id, reply), { body: late.data, auth: false });
 		})().catch((error) => {
 			if (!alreadyAnswered(error)) captureUnexpectedError(error, "discord-bot", "answer-command");
 		});

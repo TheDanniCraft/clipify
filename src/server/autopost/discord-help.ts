@@ -2,7 +2,7 @@ import "server-only";
 import { ButtonBuilder, ButtonStyle, ContainerBuilder, InteractionResponseType, MessageFlags, SeparatorSpacingSize, type TextDisplayBuilder, type APIInteractionResponse } from "discord.js";
 import { resolveBaseUrl } from "@lib/baseUrl";
 import { DISCORD_ACCENT, discordServerInstallUrl } from "./discord";
-import { MESSAGE_CLIPS_COMMAND, MESSAGE_PLAY_COMMAND, USER_CLIPS_COMMAND, USER_RANDOM_COMMAND } from "./discord-commands";
+import { MESSAGE_CLIPS_COMMAND, MESSAGE_PLAY_COMMAND, MESSAGE_SAVE_COMMAND, USER_CLIPS_COMMAND, USER_RANDOM_COMMAND } from "./discord-commands";
 import { buttonEmoji, emoji, type BotEmoji } from "./discord-emojis";
 
 type Entry = { icon: BotEmoji; text: string } & ({ command: string } | { menu: string });
@@ -31,6 +31,18 @@ const PAGES: Record<string, Page> = {
 			{ icon: "unfollow", command: "unfollow", text: "Stop the posts about a streamer" },
 		],
 	},
+	creators: {
+		label: "For streamers",
+		icon: "creators",
+		title: "Run your channel from Discord",
+		intro: "For streamers with Clipify and their teams.",
+		entries: [
+			{ icon: "connect", command: "connect", text: "Link your Clipify account, once" },
+			{ icon: "overlay", command: "overlay", text: "Pause, skip, volume and queue of your overlay" },
+			{ icon: "posts", command: "posts", text: "Clips that wait for your approval" },
+			{ icon: "stats", command: "stats", text: "How your clips are doing" },
+		],
+	},
 	menus: {
 		label: "Context menu",
 		icon: "menu",
@@ -40,6 +52,7 @@ const PAGES: Record<string, Page> = {
 			{ icon: "person", menu: `${USER_CLIPS_COMMAND} or ${USER_RANDOM_COMMAND}`, text: "On a person who streams" },
 			{ icon: "message", menu: MESSAGE_CLIPS_COMMAND, text: "On a message with a Twitch link" },
 			{ icon: "play", menu: MESSAGE_PLAY_COMMAND, text: "On a clip, to show it in the streamer's overlay" },
+			{ icon: "save", menu: MESSAGE_SAVE_COMMAND, text: "On a clip, to add it to one of your playlists" },
 		],
 	},
 };

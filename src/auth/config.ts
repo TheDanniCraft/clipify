@@ -82,6 +82,7 @@ async function recordRunnerAccount(account: { id: string; userId: string; provid
 async function recordAutopostConnection(account: { id: string; userId: string; providerId: string }, path?: string) {
 	if (!isAutopostAccountProvider(account.providerId) || !isOAuthCallback(path)) return;
 	const state = await getOAuthState();
+	if (state?.serverContext?.discordPerson && state.link?.userId === account.userId) return (await import("@/server/autopost/discord-person")).recordDiscordPerson(account);
 	const autopostAccount = state?.serverContext?.autopostAccount as AutopostAccount | undefined;
 	if (!autopostAccount || state?.link?.userId !== account.userId || typeof state.autopostConnectionIntent !== "string") return;
 	const { recordAutopostAccount } = await import("@/server/autopost/oauth");
@@ -136,7 +137,7 @@ export const auth = betterAuth({
 				const admitted = await admitAutopostAccount(providerId, source, state);
 				if ("error" in admitted) return admitted;
 				// This request-local state is already consumed and is never sent back to the provider.
-				if (state) state.serverContext = { ...state.serverContext, autopostAccount: admitted.account };
+				if (state) state.serverContext = { ...state.serverContext, ...("person" in admitted ? { discordPerson: true } : { autopostAccount: admitted.account }) };
 				return;
 			}
 			if (source.method === "oauth" && providerId === "twitch" && source.action !== "link-account") {
