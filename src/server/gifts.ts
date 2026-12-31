@@ -298,12 +298,18 @@ export async function startDueSavedGifts(now = new Date()) {
 	for (const { userId } of due) await startSavedGifts(userId, now);
 }
 
-/** Checks a gift that needs a card before its checkout opens. Someone who already has Pro opens it without one. */
-export async function checkCardGift(code: string, recipientId: string, now = new Date()): Promise<{ ok: true; gift: GiftLink } | { ok: false; code: OpenGiftProblem }> {
+/** Creem accepts no longer trial. */
+const MAX_TRIAL_DAYS = 400;
+
+/** Checks a gift that needs a card before its checkout opens. Someone who already has Pro opens it without one. The trial also covers free Pro time that is still running, so nobody pays before both are used up. */
+export async function checkCardGift(code: string, recipientId: string, now = new Date()): Promise<{ ok: true; gift: GiftLink; trialDays: number } | { ok: false; code: OpenGiftProblem }> {
 	const [gift] = await db.select().from(giftLinksTable).where(eq(giftLinksTable.code, code.trim().toUpperCase())).limit(1);
 	const problem = await findProblem(gift, recipientId, now, db);
 	if (problem) return { ok: false, code: problem };
-	return (await savesGifts(recipientId, now)) ? { ok: false, code: "ALREADY_PRO" } : { ok: true, gift };
+	const startsAt = (await savesGifts(recipientId, now)) ? null : await giftStart(recipientId, now, db);
+	if (!startsAt) return { ok: false, code: "ALREADY_PRO" };
+	const freeDaysLeft = Math.ceil((startsAt.getTime() - now.getTime()) / 86_400_000);
+	return { ok: true, gift, trialDays: Math.min(freeDaysLeft + gift.months * 30, MAX_TRIAL_DAYS) };
 }
 
 /** Counts a card gift once Creem confirms its checkout. The Pro time comes from the subscription's trial. */

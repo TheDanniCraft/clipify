@@ -290,6 +290,16 @@ describe("gift links (embedded PostgreSQL)", () => {
 		expect(await grants()).toHaveLength(0);
 	});
 
+	it("adds free Pro time that is still running to the trial of a card gift", async () => {
+		const card = await adminGift({ requiresCard: true });
+		expect(await checkCardGift(card.code, "friend", NOW)).toMatchObject({ ok: true, trialDays: 30 });
+		expect(await open((await adminGift()).code)).toMatchObject({ ok: true, period: { endsAt: "2027-01-25T10:00:00.000Z" } });
+		expect(await checkCardGift(card.code, "friend", NOW)).toMatchObject({ ok: true, trialDays: 61 });
+		expect(await checkCardGift(card.code, "friend", new Date("2027-01-15T22:00:00Z"))).toMatchObject({ ok: true, trialDays: 40 });
+		await grant("free", "2029-01-01");
+		expect(await checkCardGift(card.code, "free", NOW)).toMatchObject({ ok: true, trialDays: 400 });
+	});
+
 	it("lets people with Pro open a card gift without a card and saves it", async () => {
 		const gift = await adminGift({ requiresCard: true, months: 2 });
 		expect(await savesGifts("payer2", NOW)).toBe(true);
