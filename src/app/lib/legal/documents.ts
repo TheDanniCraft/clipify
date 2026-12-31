@@ -25,7 +25,7 @@ export const legalDocumentRoutes = {
 } as const;
 
 export const legalDocuments: readonly LegalDocumentManifestEntry[] = [
-	{ id: "privacy", route: legalDocumentRoutes.privacy, title: "Privacy Policy", description: "How Clipify collects, uses, shares, and protects personal data.", ...initialPolicyMetadata, version: "1.10.0", effectiveDate: "2026-12-29", updatedDate: "2026-12-29" },
+	{ id: "privacy", route: legalDocumentRoutes.privacy, title: "Privacy Policy", description: "How Clipify collects, uses, shares, and protects personal data.", ...initialPolicyMetadata, version: "1.11.0", effectiveDate: "2026-12-31", updatedDate: "2026-12-31" },
 	{ id: "cookies", route: legalDocumentRoutes.cookies, title: "Cookie Policy", description: "Which services and browser storage Clipify uses, and how you can manage optional choices.", ...initialPolicyMetadata, version: "1.4.0", effectiveDate: "2026-11-14", updatedDate: "2026-11-14" },
 	{ id: "terms", route: legalDocumentRoutes.terms, title: "Terms of Service", description: "The rules that apply when you use Clipify and the self-hosted Runner.", ...initialPolicyMetadata, version: "1.3.0", effectiveDate: "2026-12-22", updatedDate: "2026-12-22" },
 	{ id: "privacy-requests", route: legalDocumentRoutes.privacyRequests, title: "Privacy Requests", description: "How to exercise your privacy rights and what to expect after contacting us.", ...initialPolicyMetadata },
@@ -121,7 +121,11 @@ export const privacyPolicySections: readonly LegalDocumentSection[] = [
 		id: "communications-and-support",
 		title: "7. Support, service messages, and email",
 		summary: "We use the contact details and messages you provide to answer requests and deliver communications you selected.",
-		details: ["The optional live-support widget is provided through Clipify's self-hosted Chatwoot service and loads only after functionality consent. A conversation can include your message, contact details, account context, and technical information relevant to the request.", "Newsletter and product-update subscriptions are managed through our configured UseSend service. You can change the product-update choice in account settings or use the unsubscribe link in an email."],
+		details: [
+			"The optional live-support widget is provided through Clipify's self-hosted Chatwoot service and loads only after functionality consent. A conversation can include your message, contact details, account context, and technical information relevant to the request.",
+			"Newsletter and product-update subscriptions are managed through our configured UseSend service. You can change the product-update choice in account settings or use the unsubscribe link in an email.",
+			"Surveys run on our self-hosted Formbricks service and are voluntary. When you open one from your Clipify account, your answers are linked to that account so that we can understand them and add a promised thank-you, such as free Pro time.",
+		],
 	},
 	{
 		id: "security-and-consent-records",
@@ -160,7 +164,7 @@ export const privacyPolicySections: readonly LegalDocumentSection[] = [
 			"Stripe group companies for subscriptions started before the move to Creem, and for refunds, disputes, and records of earlier payments.",
 			"Cloudflare, Inc. for Turnstile abuse prevention and network security on protected flows.",
 			"Functional Software, Inc. (Sentry) for error monitoring and, after consent, browser measurement and Session Replay. The Clipify Sentry project uses the EU data region.",
-			"Clipify-operated infrastructure for hosting, PostgreSQL storage, Umami statistics, Chatwoot support, and UseSend communications.",
+			"Clipify-operated infrastructure for hosting, PostgreSQL storage, Umami statistics, Chatwoot support, Formbricks surveys, and UseSend communications.",
 			"Authorities, courts, advisers, or a successor operator where disclosure is legally required or necessary to protect rights and complete a lawful business transfer.",
 		],
 		details: ["For transparency, the provider notices below explain how these providers handle personal data in their own roles. Clipify remains responsible for the processing described in this policy, and these provider notices do not replace Clipify's disclosures."],
