@@ -182,7 +182,7 @@ export const auth = betterAuth({
 			const requiredScopes = providerId === "google" ? ["https://www.googleapis.com/auth/youtube.force-ssl"] : ["channel:read:stream_key", "channel:manage:broadcast"];
 			const scopes = (account?.scope ?? "").split(/[ ,]+/);
 			if (!account || !requiredScopes.every((scope) => scopes.includes(scope))) return;
-			if (providerId === "twitch" && account.accessTokenExpiresAt && account.accessTokenExpiresAt.getTime() - Date.now() < 60_000) {
+			if (providerId === "twitch") {
 				const { twitchGrantWasRejected } = await import("@/server/provider-credentials");
 				if (await twitchGrantWasRejected(providerAccountId, authUserId)) {
 					// Keeping a grant Twitch no longer accepts would block every sign-in. The Runner asks to reconnect instead.

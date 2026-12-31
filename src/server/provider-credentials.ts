@@ -95,9 +95,26 @@ export async function getBetterAuthProviderAccessToken(creatorId: string, signIn
 	});
 }
 
+/** Only a clear refusal counts. An outage or timeout says nothing about the token. */
+async function twitchRefusesToken(accessToken: string) {
+	try {
+		const response = await fetch("https://id.twitch.tv/oauth2/validate", { headers: { Authorization: `Bearer ${accessToken}` }, signal: AbortSignal.timeout(10_000) });
+		return response.status === 401;
+	} catch {
+		return false;
+	}
+}
+
 /** True only when Twitch itself refused the saved grant. An outage or timeout keeps it. */
 export async function twitchGrantWasRejected(creatorId: string, authUserId: string) {
 	try {
+		const token = await getBetterAuthProviderAccessToken(creatorId, authUserId);
+		if (!token?.accessToken || !(await twitchRefusesToken(token.accessToken))) return false;
+		// Twitch can end a token hours before its saved expiry. Marking it expired makes the next read renew it.
+		await db
+			.update(authAccountTable)
+			.set({ accessTokenExpiresAt: new Date(0) })
+			.where(and(eq(authAccountTable.userId, authUserId), eq(authAccountTable.providerId, "twitch"), eq(authAccountTable.accountId, creatorId)));
 		await getBetterAuthProviderAccessToken(creatorId, authUserId);
 		return false;
 	} catch {

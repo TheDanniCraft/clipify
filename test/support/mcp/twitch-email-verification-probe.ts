@@ -16,8 +16,12 @@ async function main() {
 	delete process.env.COOLIFY_URL;
 	let identity: TwitchIdentity;
 	let twitchRefresh: () => Response = () => assert.fail("Unexpected token refresh");
-	globalThis.fetch = (async (value: RequestInfo | URL) => {
+	let revokedToken: string | null = null;
+	globalThis.fetch = (async (value: RequestInfo | URL, init?: RequestInit) => {
 		if (String(value) === "https://id.twitch.tv/oauth2/token") return twitchRefresh();
+		const refused = revokedToken !== null && new Headers(init?.headers).get("authorization")?.endsWith(` ${revokedToken}`);
+		if (refused) return Response.json({ status: 401, message: "invalid access token" }, { status: 401 });
+		if (String(value) === "https://id.twitch.tv/oauth2/validate") return Response.json({ expires_in: 3600 });
 		assert.equal(String(value), "https://api.twitch.tv/helix/users");
 		return Response.json({ data: [{ id: identity.subject, created_at: "2012-04-15T13:45:00.000Z" }] });
 	}) as typeof fetch;
@@ -155,9 +159,10 @@ async function main() {
 		results.deliverConfirmed = await recipientStillApplies({ ...notice("pro-membership", "proven@example.invalid"), payload: { userId: provenCreator } });
 
 		// A Runner grant survives sign-ins until Twitch itself refuses it.
-		const runnerSignIn = async (refresh: () => Response) => {
+		const runnerSignIn = async (refresh: () => Response, revokedEarly = false) => {
 			twitchRefresh = refresh;
-			await fixture.pool.query("UPDATE auth.account SET scope='openid,user:read:email,channel:read:stream_key,channel:manage:broadcast',access_token='runner-access',refresh_token='runner-refresh',access_token_expires_at=now() - interval '1 day' WHERE account_id='150'");
+			revokedToken = revokedEarly ? "runner-access" : null;
+			await fixture.pool.query("UPDATE auth.account SET scope='openid,user:read:email,channel:read:stream_key,channel:manage:broadcast',access_token='runner-access',refresh_token='runner-refresh',access_token_expires_at=now() + $1::interval WHERE account_id='150'", [revokedEarly ? "1 hour" : "-1 day"]);
 			const attempt = await signIn({ subject: "150", email: "runner@example.invalid", verified: true });
 			const [row] = (await fixture.pool.query("SELECT a.scope,a.refresh_token='runner-refresh' AS kept,u.disabled FROM auth.account a JOIN users u ON u.id=a.account_id WHERE a.account_id='150'")).rows;
 			return { signedIn: attempt.signedIn, error: attempt.error, runner: row.scope.includes("channel:manage:broadcast"), kept: row.kept, disabled: row.disabled };
@@ -166,6 +171,10 @@ async function main() {
 		results.runnerRenewed = await runnerSignIn(() => Response.json({ access_token: "renewed-access", refresh_token: "renewed-refresh", expires_in: 3600, token_type: "bearer" }));
 		results.runnerOutage = await runnerSignIn(() => new Response(null, { status: 503 }));
 		results.runnerRefused = await runnerSignIn(() => Response.json({ status: 400, message: "Invalid refresh token" }, { status: 400 }));
+
+		// Twitch can also end a grant hours before the saved expiry.
+		results.revokedRenewed = await runnerSignIn(() => Response.json({ access_token: "renewed-access", refresh_token: "renewed-refresh", expires_in: 3600, token_type: "bearer" }), true);
+		results.revokedRefused = await runnerSignIn(() => Response.json({ status: 400, message: "Invalid refresh token" }, { status: 400 }), true);
 
 		// Nobody can get a code for the address that fills an unconfirmed login.
 		const { rows } = await fixture.pool.query("SELECT recipient FROM notification_outbox WHERE recipient LIKE '%unconfirmed.invalid'");

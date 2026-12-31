@@ -84,4 +84,9 @@ describe.each(["production", "preview"])("Twitch sign-in through the %s callback
 		expect(results.runnerOutage).toEqual({ signedIn: false, error: "FAILED_TO_GET_ACCESS_TOKEN", runner: true, kept: true, disabled: false });
 		expect(results.runnerRefused).toEqual({ signedIn: true, error: null, runner: false, kept: false, disabled: false });
 	});
+
+	test("a Runner grant that Twitch ended before it expired no longer blocks signing in", () => {
+		expect(results.revokedRenewed).toEqual({ signedIn: true, error: null, runner: true, kept: false, disabled: false });
+		expect(results.revokedRefused).toEqual({ signedIn: true, error: null, runner: false, kept: false, disabled: false });
+	});
 });
