@@ -53,6 +53,7 @@ describe.each(["production", "preview"])("team members with Twitch through the %
 			oldSession: null,
 			oldLogin: 0,
 			oldPasskeys: 0,
+			mutedDiscord: ["joiner@example.invalid"],
 			login: login("301", "joiner@example.invalid", ["creator:100", "creator:301"]),
 			roles: ["creator:100 operations", "creator:301 owner"],
 			contact: [{ email: "joiner@example.invalid", unconfirmed: false }],
@@ -89,6 +90,7 @@ describe.each(["production", "preview"])("team members with Twitch through the %
 			"public.audit_events.actor_user_id",
 			"public.connected_app_grants.provisioned_by",
 			"public.creator_identity_links.auth_user_id",
+			"public.discord_muted_people.auth_user_id",
 			"public.mcp_connection_grants.auth_user_id",
 			"public.mcp_mutation_retries.auth_user_id",
 		]);

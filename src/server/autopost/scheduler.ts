@@ -1,6 +1,7 @@
 import "server-only";
 import { sql } from "drizzle-orm";
 import { db } from "@/db/client";
+import { autopostProviderConfiguration } from "@/auth/autopost-providers";
 import { previewName } from "./discord-preview";
 import { captureUnexpectedError } from "@lib/sentryServer";
 import { renderWorkerCapacity } from "@/server/render-worker/broker";
@@ -10,6 +11,7 @@ declare global {
 	var __autopostSchedulerStarted: boolean | undefined;
 	var __autopostSchedulerRunning: boolean | undefined;
 	var __discordFollowsRunning: boolean | undefined;
+	var __discordApprovalsRunning: boolean | undefined;
 	var __autopostSchedulerTimer: ReturnType<typeof setInterval> | undefined;
 }
 
@@ -57,6 +59,19 @@ export function startAutopostScheduler() {
 			globalThis.__discordFollowsRunning = false;
 		}
 	};
+	const runApprovals = async () => {
+		if (globalThis.__discordApprovalsRunning) return;
+		globalThis.__discordApprovalsRunning = true;
+		try {
+			const schema = await db.execute<{ present: boolean }>(sql`SELECT to_regclass('public.discord_approval_notices') IS NOT NULL AS present`);
+			if (!schema.rows[0]?.present || !autopostProviderConfiguration("discord")) return;
+			await (await import("./discord-approvals")).announceWaitingPosts();
+		} catch (error) {
+			captureUnexpectedError(error, "autopost-scheduler", "announce-waiting-posts");
+		} finally {
+			globalThis.__discordApprovalsRunning = false;
+		}
+	};
 	globalThis.__autopostSchedulerStarted = true;
 	// Production and the test environments each have their own Discord app, so every server serves the commands of its own bot.
 	const syncCommands = () => void import("./discord").then(({ syncDiscordCommands }) => syncDiscordCommands()).catch((error) => captureUnexpectedError(error, "autopost-scheduler", "sync-discord-commands"));
@@ -64,6 +79,7 @@ export function startAutopostScheduler() {
 	const tick = () => {
 		void run();
 		void runFollows();
+		void runApprovals();
 		void import("./discord-gateway").then(({ connectDiscordBot }) => connectDiscordBot()).catch((error) => captureUnexpectedError(error, "autopost-scheduler", "connect-discord-bot"));
 	};
 	tick();

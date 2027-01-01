@@ -114,9 +114,9 @@ describe("gift actions", () => {
 	});
 
 	it("starts a free trial for a gift that needs a card", async () => {
-		mocks.check.mockResolvedValue({ ok: true, gift: { id: "gift-1", months: 2, requiresCard: true } });
+		mocks.check.mockResolvedValue({ ok: true, gift: { id: "gift-1", months: 2, requiresCard: true }, trialDays: 75 });
 		expect(await startCardGift(code)).toEqual({ ok: true, url: "https://creem.io/pay" });
-		expect(mocks.checkout).toHaveBeenCalledWith(expect.objectContaining({ productId: "prod_monthly", trialPeriodDays: 60, metadata: expect.objectContaining({ cardGiftId: "gift-1", userId: "me" }) }));
+		expect(mocks.checkout).toHaveBeenCalledWith(expect.objectContaining({ productId: "prod_monthly", trialPeriodDays: 75, metadata: expect.objectContaining({ cardGiftId: "gift-1", userId: "me" }) }));
 		mocks.check.mockResolvedValue({ ok: true, gift: { id: "gift-1", months: 2, requiresCard: false } });
 		expect(await startCardGift(code)).toEqual({ ok: false, code: "FAILED" });
 		mocks.check.mockResolvedValue({ ok: false, code: "ALREADY_PRO" });

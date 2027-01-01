@@ -126,7 +126,7 @@ export async function startCardGift(code: string): Promise<{ ok: true; url: stri
 			requestId: `card_gift_${result.gift.id}_${user.id}_${Date.now()}`,
 			email: user.email,
 			successUrl: new URL("/dashboard/settings?tab=billing&checkout=success", await getBaseUrl()).toString(),
-			trialPeriodDays: result.gift.months * 30,
+			trialPeriodDays: result.trialDays,
 			metadata: { userId: user.id, cardGiftId: result.gift.id, source: "gift", billingCycle: "monthly", products: BillingProduct.Pro },
 		});
 		if (!checkout.checkoutUrl) throw new Error("Creem returned no checkout URL");

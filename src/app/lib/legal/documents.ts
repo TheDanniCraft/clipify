@@ -25,7 +25,7 @@ export const legalDocumentRoutes = {
 } as const;
 
 export const legalDocuments: readonly LegalDocumentManifestEntry[] = [
-	{ id: "privacy", route: legalDocumentRoutes.privacy, title: "Privacy Policy", description: "How Clipify collects, uses, shares, and protects personal data.", ...initialPolicyMetadata, version: "1.9.0", effectiveDate: "2026-12-29", updatedDate: "2026-12-29" },
+	{ id: "privacy", route: legalDocumentRoutes.privacy, title: "Privacy Policy", description: "How Clipify collects, uses, shares, and protects personal data.", ...initialPolicyMetadata, version: "1.11.0", effectiveDate: "2026-12-31", updatedDate: "2026-12-31" },
 	{ id: "cookies", route: legalDocumentRoutes.cookies, title: "Cookie Policy", description: "Which services and browser storage Clipify uses, and how you can manage optional choices.", ...initialPolicyMetadata, version: "1.4.0", effectiveDate: "2026-11-14", updatedDate: "2026-11-14" },
 	{ id: "terms", route: legalDocumentRoutes.terms, title: "Terms of Service", description: "The rules that apply when you use Clipify and the self-hosted Runner.", ...initialPolicyMetadata, version: "1.3.0", effectiveDate: "2026-12-22", updatedDate: "2026-12-22" },
 	{ id: "privacy-requests", route: legalDocumentRoutes.privacyRequests, title: "Privacy Requests", description: "How to exercise your privacy rights and what to expect after contacting us.", ...initialPolicyMetadata },
@@ -58,6 +58,7 @@ export const privacyPolicySections: readonly LegalDocumentSection[] = [
 			"Clipify configuration and content, including overlays, playlists, clip references, playback rules, themes, commands, moderation queues, creator-page settings, and self-hosted Runner configuration.",
 			"Twitch interaction data needed for enabled features, including clips, channel events, rewards, chat messages and commands, moderator status, and EventSub delivery metadata.",
 			"Discord data if you connect a server for Automations, including the ID and name of the server and the channel you choose, the ID of a role you choose to mention, the Discord user ID of the person who added Clipify, and for each post the message ID and link, the clip, its text, the Twitch names of the viewers who created it, and the delivery status.",
+			"Your Discord user ID if you link your Discord account to your Clipify account, and whether you turned off messages from the bot.",
 			"YouTube data if you connect your Google account and use it for Automations, including the ID and name of your channel, access and refresh tokens, your upload settings, and for each upload the video ID and link, its title and description, and whether the upload succeeded.",
 			"YouTube data if you connect your Google account for the Runner, including the ID and name of your channel, access and refresh tokens, your live streams and their stream keys, and the status, title, description, and thumbnail of the broadcast you stream to.",
 			"TikTok data if you connect your account for Automations, including your TikTok ID and display name, access and refresh tokens, the posting options TikTok reports for your account, the choices you make before each post, and for each post its ID, link, caption, and status.",
@@ -98,6 +99,7 @@ export const privacyPolicySections: readonly LegalDocumentSection[] = [
 			"Public overlays, galleries, and creator pages can disclose content and profile information that you choose to publish. Review those settings before sharing a public URL.",
 			"If you turn on Automations for Discord, Clipify selects clips after your stream ends, renders them as videos, and sends the video or a preview image with its title, text, and links to the Discord channel you chose. The text can contain the Twitch name of the viewer who created the clip. Posts stay in Discord until they are deleted there.",
 			"To let you choose a channel and a role, Clipify reads the channels it can see and the roles that everyone may mention. Clipify does not read messages or member lists in your server. When someone uses a Clipify command, Discord sends us the command, its options, the server, details of the person who used it and, for commands on a message or a person, that message or profile. We answer with public clip information and do not store who used the command or the message. If a server follows a streamer, we store the ID of the server and the channel, the streamer, and what to post, until the server unfollows the streamer or the channel is deleted. Clips of streamers with a public creator page can be shown and followed this way; a streamer can stop this by turning off the creator page or its visibility in the settings.",
+			"If you link your Discord account, Clipify uses your Discord user ID to recognize you when you use the bot, so that you can control your overlay, add clips to playlists, approve posts, and see statistics with the permissions you have on Clipify. We do not keep access to your Discord account. If clips wait for your approval after a stream, the bot can send you a direct message with their titles, preview images, and links. You can turn these messages off with the bot and remove the link in the settings at any time.",
 			"If you turn on Automations for YouTube, Clipify uses YouTube API Services to read the name of your channel and upload the videos with the title, description, and visibility you set. We do not use this data for advertising and do not sell it. The Google Privacy Policy (http://www.google.com/policies/privacy) applies to YouTube. You can disconnect Google in Settings → Connections or revoke access in your Google security settings (https://security.google.com/settings/security/permissions).",
 			"If you connect YouTube for the Runner, Clipify uses YouTube API Services to read the name of your channel, let you choose one of your live streams, find the matching broadcast, and change its title, description, and thumbnail when you ask for it. A connection test creates a private test broadcast and deletes it afterwards. The same rules on advertising, sale, and disconnecting apply.",
 			"If you turn on Automations for TikTok, Clipify reads your display name and the posting options available to you, and sends a video with its caption and your choices only after you approve that post. You can disconnect TikTok in Automations or remove Clipify in the TikTok app.",
@@ -119,7 +121,11 @@ export const privacyPolicySections: readonly LegalDocumentSection[] = [
 		id: "communications-and-support",
 		title: "7. Support, service messages, and email",
 		summary: "We use the contact details and messages you provide to answer requests and deliver communications you selected.",
-		details: ["The optional live-support widget is provided through Clipify's self-hosted Chatwoot service and loads only after functionality consent. A conversation can include your message, contact details, account context, and technical information relevant to the request.", "Newsletter and product-update subscriptions are managed through our configured UseSend service. You can change the product-update choice in account settings or use the unsubscribe link in an email."],
+		details: [
+			"The optional live-support widget is provided through Clipify's self-hosted Chatwoot service and loads only after functionality consent. A conversation can include your message, contact details, account context, and technical information relevant to the request.",
+			"Newsletter and product-update subscriptions are managed through our configured UseSend service. You can change the product-update choice in account settings or use the unsubscribe link in an email.",
+			"Surveys run on our self-hosted Formbricks service and are voluntary. When you open one from your Clipify account, your answers are linked to that account so that we can understand them and add a promised thank-you, such as free Pro time.",
+		],
 	},
 	{
 		id: "security-and-consent-records",
@@ -158,7 +164,7 @@ export const privacyPolicySections: readonly LegalDocumentSection[] = [
 			"Stripe group companies for subscriptions started before the move to Creem, and for refunds, disputes, and records of earlier payments.",
 			"Cloudflare, Inc. for Turnstile abuse prevention and network security on protected flows.",
 			"Functional Software, Inc. (Sentry) for error monitoring and, after consent, browser measurement and Session Replay. The Clipify Sentry project uses the EU data region.",
-			"Clipify-operated infrastructure for hosting, PostgreSQL storage, Umami statistics, Chatwoot support, and UseSend communications.",
+			"Clipify-operated infrastructure for hosting, PostgreSQL storage, Umami statistics, Chatwoot support, Formbricks surveys, and UseSend communications.",
 			"Authorities, courts, advisers, or a successor operator where disclosure is legally required or necessary to protect rights and complete a lawful business transfer.",
 		],
 		details: ["For transparency, the provider notices below explain how these providers handle personal data in their own roles. Clipify remains responsible for the processing described in this policy, and these provider notices do not replace Clipify's disclosures."],
@@ -189,6 +195,7 @@ export const privacyPolicySections: readonly LegalDocumentSection[] = [
 		items: [
 			"Authentication nonces normally expire after ten minutes and active account-session cookies after two hours.",
 			"Consent choices are retained for six months before renewal is requested.",
+			"The link to your Discord account is kept until you disconnect it in the settings or your account is deleted.",
 			"Discord connections, the chosen channel, and the list of posts are kept until you remove the destination, disconnect the server, or your account is deleted. Automation settings and records of processed streams are kept until your account is deleted.",
 			"YouTube, TikTok, and Instagram tokens are deleted when you disconnect the account or your Clipify account is deleted. The list of posts is kept until you remove the destination, disconnect the account, or your Clipify account is deleted.",
 			"Support conversations are kept until resolved or deletion is requested, unless a legal or dispute-related need requires longer retention.",

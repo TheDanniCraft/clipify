@@ -65,6 +65,8 @@ async function main() {
 				const destination = await insert("INSERT INTO autopost_destinations(automation_id,provider,connection_id,target,target_name) VALUES($1,'discord',$2,'1',$3)", [automation, connection, `${name} channel`]);
 				const run = await insert("INSERT INTO autopost_runs(automation_id,creator_id,stream_started_at,stream_ended_at,due_at,last_error) VALUES($1,$2,$3,$3,$3,$4)", [automation, creator, now, `${name} run`]);
 				await insert("INSERT INTO autopost_posts(run_id,destination_id,creator_id,clip_id,clip_title,rank,status) VALUES($1,$2,$3,'clip',$4,1,'posted')", [run, destination, creator, `${name} post`]);
+				await insert("INSERT INTO discord_approval_notices(run_id) VALUES($1)", [run]);
+				await insert("INSERT INTO discord_muted_people(auth_user_id) VALUES($1)", [actor]);
 			}
 			await fixture.pool.query("INSERT INTO auth.oauth_client(id,client_id,name,client_secret,user_id,redirect_uris,created_at) VALUES('owned-client','owned-client','My app','owned-client-secret','owner',ARRAY['https://myapp.example/callback'],$1)", [now]);
 			await fixture.pool.query("INSERT INTO auth.account(id,account_id,provider_id,user_id,access_token,created_at,updated_at) VALUES('legacy-account','legacy','google','owner','$ba$unavailable',$1,$1)", [now]);

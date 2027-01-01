@@ -1456,6 +1456,22 @@ export const autopostPostsTable = pgTable(
 	(table) => [unique("autopost_posts_clip_destination").on(table.destinationId, table.clipId), index("autopost_posts_due_idx").on(table.status, table.scheduledAt), index("autopost_posts_run_idx").on(table.runId), index("autopost_posts_creator_idx").on(table.creatorId, table.createdAt), check("autopost_posts_status_valid", sql`${table.status} IN ('awaiting_approval','queued','claimed','processing','posted','failed','dismissed')`)],
 );
 
+/** A person who does not want approval requests as a direct message. The Discord account itself is linked in the auth schema. */
+export const discordMutedPeopleTable = pgTable("discord_muted_people", {
+	authUserId: text("auth_user_id")
+		.primaryKey()
+		.references(() => authUserTable.id, { onDelete: "cascade" }),
+	createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+});
+
+/** Streams whose waiting posts were already announced in Discord. */
+export const discordApprovalNoticesTable = pgTable("discord_approval_notices", {
+	runId: uuid("run_id")
+		.primaryKey()
+		.references(() => autopostRunsTable.id, { onDelete: "cascade" }),
+	createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+});
+
 /** A Discord server that follows a streamer. Any server with the bot can follow a public creator, without a Clipify account. */
 export const discordFollowsTable = pgTable(
 	"discord_follows",
