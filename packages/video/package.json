@@ -46,7 +46,11 @@
 		"flow:master:feed": "remotion render src/index.ts ClipifyFlowFeed out/clipify-flow-feed-master.mov --concurrency=4 --codec=prores --prores-profile=4444 --pixel-format=yuv444p10le --image-format=png --color-space=bt709",
 		"flow:thumbnail:feed": "remotion still src/index.ts ClipifyFlowFeed out/clipify-flow-feed-thumbnail.png --frame=900",
 		"flow:thumbnail": "remotion still src/index.ts ClipifyFlow out/clipify-flow-thumbnail.png --frame=900",
-		"fonts:prepare": "bun scripts/prepare-fonts.mjs"
+		"fonts:prepare": "bun scripts/prepare-fonts.mjs",
+		"shorts:setup": "bun scripts/clipify-shorts/setup.mjs",
+		"shorts:voice": "bun scripts/clipify-shorts/voice.mjs",
+		"shorts:stills": "bun scripts/clipify-shorts/stills.mjs",
+		"shorts:render": "bun scripts/clipify-shorts/render.mjs"
 	},
 	"dependencies": {
 		"@tabler/icons-react": "3.59.0",
@@ -55,7 +59,9 @@
 		"remotion": "4.0.550"
 	},
 	"devDependencies": {
+		"@remotion/bundler": "4.0.550",
 		"@remotion/cli": "4.0.550",
+		"@remotion/renderer": "4.0.550",
 		"@types/react": "19.3.4",
 		"typescript": "6.0.3"
 	}

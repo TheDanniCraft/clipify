@@ -1,0 +1,13 @@
+{
+	"voice": "am_fenrir",
+	"lines": [
+		["hook", "Who clipped you the most this year?", "Who clipped you the most this year?"],
+		["intro", "Clipped 2026 is here. Your whole year in Twitch clips.", "Clipped twenty twenty-six is here. Your whole year, in Twitch clips."],
+		["year", "See every clip, and everyone who made one.", "See every clip, and everyone who made one."],
+		["night", "Relive your biggest night, and the moment everyone hit clip.", "Relive your biggest night, and the moment everyone hit clip."],
+		["vote", "Then it's your turn. Guess who wins your viewer awards.", "Then it's your turn. Guess who wins your viewer awards."],
+		["win", "And meet the people who really made your year.", "And meet the people who really made your year."],
+		["share", "Save the picture, and thank your chat.", "Save the picture, and thank your chat."],
+		["cta", "Watch your recap for free, at clipify.us/recap.", "Watch your recap for free, at Clipify dot U S, slash recap."]
+	]
+}

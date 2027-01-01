@@ -1,0 +1,98 @@
+[
+	{
+		"path": "fonts/inter.woff2",
+		"url": "https://cdn.jsdelivr.net/npm/@fontsource-variable/inter@5.3.2/files/inter-latin-wght-normal.woff2",
+		"sha256": "7607354f1c7c3affaa83d5efbc70b35528d5f4a9d2976f5537c21a5ffc9caa90",
+		"credit": "Inter by The Inter Project Authors",
+		"license": "OFL-1.1",
+		"source": "https://fontsource.org/fonts/inter"
+	},
+	{
+		"path": "music/house-vibez.mp3",
+		"url": "https://assets.mixkit.co/music/745/745.mp3",
+		"sha256": "eff4aceea32ed5f9651673cedfd86f5b2de143dd865f56d7b5c79d43dd9e81f5",
+		"credit": "House Vibez by Lily J",
+		"license": "Mixkit Stock Music Free License",
+		"source": "https://mixkit.co/license/#musicFree"
+	},
+	{
+		"path": "music/this-our-year.mp3",
+		"url": "https://assets.mixkit.co/music/927/927.mp3",
+		"sha256": "ffadc3e3e48938e9a16f302567fe2298144382e69a643195c7a35f01b13e2ad4",
+		"credit": "This Our Year! (Happy New Year!) by Michael Ramir C.",
+		"license": "Mixkit Stock Music Free License",
+		"source": "https://mixkit.co/license/#musicFree"
+	},
+	{
+		"path": "sfx/fs-877978.mp3",
+		"url": "https://cdn.freesound.org/previews/877/877978_19512113-hq.mp3",
+		"sha256": "f53922a442064c409e7c944fb068c39168091e9fe1a49ec3302172c50a834236",
+		"credit": "Whoosh Fast Pass-By by Qvantor",
+		"license": "CC0-1.0",
+		"source": "https://freesound.org/people/Qvantor/sounds/877978/"
+	},
+	{
+		"path": "sfx/fs-687107.mp3",
+		"url": "https://cdn.freesound.org/previews/687/687107_11545182-hq.mp3",
+		"sha256": "87489f6452057091ef80f98aa84958d684def418806b9780b05e5ffaf13e728c",
+		"credit": "Mouse 2 Button Fast Click by aphom000",
+		"license": "CC0-1.0",
+		"source": "https://freesound.org/people/aphom000/sounds/687107/"
+	},
+	{
+		"path": "sfx/fs-685256.mp3",
+		"url": "https://cdn.freesound.org/previews/685/685256_12265588-hq.mp3",
+		"sha256": "1a48f213348b8b362844c6ba1f87cf30dc69873e16c8cfb58d9211dc2348f726",
+		"credit": "Riser sound effect short.wav by syntheffects",
+		"license": "CC0-1.0",
+		"source": "https://freesound.org/people/syntheffects/sounds/685256/"
+	},
+	{
+		"path": "sfx/fs-766639.mp3",
+		"url": "https://cdn.freesound.org/previews/766/766639_7862587-hq.mp3",
+		"sha256": "65cae81c6308d9c893ed1512b2dbc39035adc4d75519991c215b97ac41c16b5e",
+		"credit": "Keyboard_Tactile_8 by StavSounds",
+		"license": "CC0-1.0",
+		"source": "https://freesound.org/people/StavSounds/sounds/766639/"
+	},
+	{
+		"path": "sfx/fs-784946.mp3",
+		"url": "https://cdn.freesound.org/previews/784/784946_16752880-hq.mp3",
+		"sha256": "bd95684b3f8de49d2d19d69967d8d48f50af9f72bf55857dee437686a74ac8e7",
+		"credit": "Camera Shutter Snap by SecureSubset",
+		"license": "CC0-1.0",
+		"source": "https://freesound.org/people/SecureSubset/sounds/784946/"
+	},
+	{
+		"path": "sfx/fs-879797.mp3",
+		"url": "https://cdn.freesound.org/previews/879/879797_19512113-hq.mp3",
+		"sha256": "75f261b9a84f2b86096ebcf848dc0cec28ff35491c9965b5931e137f7c5bc6ff",
+		"credit": "Shine Chime by Qvantor",
+		"license": "CC0-1.0",
+		"source": "https://freesound.org/people/Qvantor/sounds/879797/"
+	},
+	{
+		"path": "sfx/fs-728515.mp3",
+		"url": "https://cdn.freesound.org/previews/728/728515_2393492-hq.mp3",
+		"sha256": "37fb2e64859dee353614d2e7e2e462508db4ab90a8fe9f45d3df7f7cdf11729c",
+		"credit": "Impact Hit at soft but big material by doudar41",
+		"license": "CC0-1.0",
+		"source": "https://freesound.org/people/doudar41/sounds/728515/"
+	},
+	{
+		"path": "../../out/clipify-shorts/models/kokoro-v1.0.onnx",
+		"url": "https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/kokoro-v1.0.onnx",
+		"sha256": "7d5df8ecf7d4b1878015a32686053fd0eebe2bc377234608764cc0ef3636a6c5",
+		"credit": "Kokoro 82M by hexgrad",
+		"license": "Apache-2.0",
+		"source": "https://huggingface.co/hexgrad/Kokoro-82M"
+	},
+	{
+		"path": "../../out/clipify-shorts/models/voices-v1.0.bin",
+		"url": "https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/voices-v1.0.bin",
+		"sha256": "bca610b8308e8d99f32e6fe4197e7ec01679264efed0cac9140fe9c29f1fbf7d",
+		"credit": "Kokoro 82M voices by hexgrad",
+		"license": "Apache-2.0",
+		"source": "https://huggingface.co/hexgrad/Kokoro-82M"
+	}
+]

@@ -1,0 +1,4 @@
+faster-whisper==1.2.1
+kokoro-onnx==0.7.0
+numpy==2.6.0
+soundfile==0.14.0

@@ -1,0 +1,16 @@
+{
+	"voice": "af_heart",
+	"lines": [
+		["hook", "Are you only using your clips once?", "Are you only using your clips once?"],
+		["clip", "A viewer clips your best moment, and chat goes crazy.", "A viewer clips your best moment, and chat goes crazy."],
+		["buried", "A week later? Nobody ever sees it again.", "A week later? Nobody ever sees it again."],
+		["brb", "And when you take a break, your viewers just stare at this.", "And when you take a break, your viewers just stare at this."],
+		["intro", "That's where Clipify comes in. It turns your Twitch clips into a break screen that plays right on your stream.", "That's where Clipify comes in. It turns your Twitch clips into a break screen that plays right on your stream."],
+		["s1", "Connect Twitch.", "Connect Twitch."],
+		["s2", "Clipify picks your top clips for you.", "Clipify picks your top clips for you."],
+		["s3", "Then paste one link into your streaming software.", "Then paste one link into your streaming software."],
+		["live", "Now, you grab a coffee, and your best moments keep the show going.", "Now, you grab a coffee, and your best moments keep the show going."],
+		["more", "You can also put those clips in a gallery on your website, or export them for social media.", "You can also put those clips in a gallery on your website, or export them for social media."],
+		["cta", "So stop using your clips just once. Start free, at clipify dot us.", "So stop using your clips just once. Start free, at Clipify dot U S."]
+	]
+}
