@@ -17,10 +17,10 @@
 		"puppeteer-stream": "^4.0.0"
 	},
 	"devDependencies": {
-		"@yao-pkg/pkg": "6.26.3",
+		"@yao-pkg/pkg": "6.27.0",
 		"esbuild": "^0.28.2",
 		"resedit": "^3.1.1",
-		"@swc/core": "^1.16.31",
+		"@swc/core": "^1.16.32",
 		"@swc/jest": "^0.2.39",
 		"@types/jest": "^30.0.0",
 		"@types/node": "^26.6.12",
@@ -33,12 +33,12 @@
 		]
 	},
 	"patchedDependencies": {
-		"@yao-pkg/pkg@6.26.3": "patches/yao-pkg-qemu.patch"
+		"@yao-pkg/pkg@6.27.0": "patches/yao-pkg-qemu.patch"
 	},
 	"overrides": {
 		"@puppeteer/browsers": "^3.3.3",
 		"undici": "^8.14.1",
 		"zod": "4.6.7",
-		"tar": "8.1.9"
+		"tar": "8.2.1"
 	}
 }
